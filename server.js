@@ -1,3 +1,5 @@
+require("dotenv").config({ quiet: true });
+
 const express = require("express");
 const app = express();
 app.use(express.json());
@@ -14,9 +16,24 @@ const { calcularEstadisticas } = require("./utils/estadisticas");
 const Analisis = require("./models/analisis");
 const CorridaControl = require("./models/corridaControl");
 
+const { obtenerParametrosVigentes } = require("./utils/parametrosControl");
+
+const {
+  clasificarNivelesControl,
+  ejecutarEvaluacionWestgard,
+} = require("./utils/integracionWestgard");
+
+const { calcularZScoreDecimal } = require("./utils/precisionEstadistica");
+
 const mongoose = require("mongoose");
 
-require("dotenv").config();
+
+const {
+  obtenerFechaLaboratorio,
+  validarFechaCalendario,
+  normalizarFechaLaboratorio,
+  esFechaFuturaLaboratorio,
+} = require("./utils/fechasLaboratorio");
 
 const conectarDB = require("./config/database");
 
@@ -28,10 +45,77 @@ const PORT = 3000;
  * ==========================================
  */
 
-app.post("/api/control/registrar-corrida", async (req, res) => {
-  let session = null;
-  try {
-    // Obtener los datos enviados desde la web
+
+// identificar los endpoints antiguos que no deben utilizarse
+
+const endpointsDeshabilitados = [
+  {
+    metodo: "GET",
+    ruta: /^\/api\/control\/probar-grubbs-20\/?$/i,
+  },
+  {
+    metodo: "POST",
+    ruta: /^\/api\/control\/registrar\/?$/i,
+  },
+  {
+    metodo: "POST",
+    ruta: /^\/api\/control\/iniciar-analito\/?$/i,
+  },
+  {
+    metodo: "POST",
+    ruta: /^\/api\/control\/registrar-diario(?:\/[^/]+)?\/?$/i,
+  },
+  {
+    metodo: "POST",
+    ruta: /^\/api\/control\/registrar-lote\/?$/i,
+  },
+  {
+    metodo: "POST",
+    ruta: /^\/api\/control\/finalizar-analisis\/[^/]+\/?$/i,
+  },
+  {
+  metodo: "POST",
+  ruta: /^\/api\/levey-jennings\/calcular\/?$/i,
+},
+];
+
+// bloquear el acceso a los endpoints antiguos
+
+app.use((req, res, next) => {
+
+  const endpointDeshabilitado =
+    endpointsDeshabilitados.some((endpoint) =>
+      endpoint.metodo === req.method &&
+      endpoint.ruta.test(req.path)
+    );
+
+  if (endpointDeshabilitado) {
+
+    return res.status(410).json({
+
+      mensaje:
+        "Este endpoint ha sido deshabilitado. Utiliza el procedimiento actualizado de control de calidad.",
+
+      codigo: "ENDPOINT_DESHABILITADO",
+
+    });
+
+  }
+
+  next();
+
+});
+
+
+// construir errores de validacion del registro
+function errorRegistroL4(status, mensaje, codigo = null) {
+  return Object.assign(new Error(mensaje), { status, codigo });
+}
+
+// procesar una corrida dentro de la transaccion del solicitante
+async function procesarCorridaL4(datos, session, historico = false) {
+    // obtener los datos enviados desde la web
+
     const {
       prueba,
       lote,
@@ -41,343 +125,837 @@ app.post("/api/control/registrar-corrida", async (req, res) => {
       medicionesPorNivel,
       N,
       mediciones,
-    } = req.body || {};
+    } = datos || {};
 
-    // ==========================================
-    // VALIDAR DATOS GENERALES DE LA CORRIDA
-    // ==========================================
+    // validar la identificacion del conjunto de control
 
-    // Validar prueba, lote y equipo
     if (
-      typeof prueba !== "string" ||
-      !prueba.trim() ||
-      typeof lote !== "string" ||
-      !lote.trim() ||
-      typeof equipo !== "string" ||
-      !equipo.trim()
+      [prueba, lote, equipo].some(
+        (campo) => typeof campo !== "string" || !campo.trim(),
+      )
     ) {
-      return res.status(400).json({
-        mensaje: "Debes proporcionar prueba, lote y equipo.",
-      });
+      throw errorRegistroL4(400, "Debes proporcionar prueba, lote y equipo.");
     }
 
-    // Validar fecha de la corrida
-    const fechaValida =
-      typeof fechaCorrida === "string" &&
-      /^\d{4}-\d{2}-\d{2}$/.test(fechaCorrida) &&
-      !Number.isNaN(Date.parse(`${fechaCorrida}T12:00:00.000Z`)) &&
-      new Date(`${fechaCorrida}T12:00:00.000Z`).toISOString().slice(0, 10) ===
-        fechaCorrida;
-
-    if (!fechaValida) {
-      return res.status(400).json({
-        mensaje: "La fecha de la corrida no es válida.",
-      });
-    }
-
-    // Validar cantidad de niveles
-    if (![2, 3].includes(numeroNiveles)) {
-      return res.status(400).json({
-        mensaje: "La corrida debe tener 2 o 3 niveles de control.",
-      });
-    }
-
-    // Validar mediciones por nivel
-    if (![1, 2].includes(medicionesPorNivel)) {
-      return res.status(400).json({
-        mensaje: "Debe existir 1 o 2 mediciones por nivel.",
-      });
-    }
-
-    // Calcular N automáticamente
-    const nCalculado = numeroNiveles * medicionesPorNivel;
-
-    if (N !== nCalculado) {
-      return res.status(400).json({
-        mensaje: `El valor de N debe ser ${nCalculado}.`,
-      });
-    }
-
-    // ==========================================
-    // VALIDAR MEDICIONES DE CADA NIVEL
-    // ==========================================
-
-    // Comprobar que recibimos exactamente N mediciones
-    if (!Array.isArray(mediciones) || mediciones.length !== N) {
-      return res.status(400).json({
-        mensaje: `Debes enviar exactamente ${N} mediciones.`,
-      });
-    }
-
-    const nivelesEncontrados = new Map();
-
-    for (let i = 0; i < mediciones.length; i++) {
-      const medicion = mediciones[i];
-
-      if (!medicion || typeof medicion !== "object") {
-        return res.status(400).json({
-          mensaje: `La medición ${i + 1} no es válida.`,
-        });
-      }
-
-      const { nivelControl, tipoNivel, numeroMedicion, fecha, valor } =
-        medicion;
-
-      // Validar el nombre del nivel
-      const numeroNivel = Number(
-        typeof nivelControl === "string"
-          ? /^Nivel ([1-3])$/.exec(nivelControl)?.[1]
-          : NaN,
-      );
-
-      if (!Number.isInteger(numeroNivel) || numeroNivel > numeroNiveles) {
-        return res.status(400).json({
-          mensaje: `Nivel de control inválido en la medición ${i + 1}.`,
-        });
-      }
-
-      // Validar el tipo de nivel
-      if (!["bajo", "normal", "alto"].includes(tipoNivel)) {
-        return res.status(400).json({
-          mensaje: `Tipo de nivel inválido en la medición ${i + 1}.`,
-        });
-      }
-
-      // Validar el número de medición
-      if (
-        !Number.isInteger(numeroMedicion) ||
-        numeroMedicion < 1 ||
-        numeroMedicion > medicionesPorNivel
-      ) {
-        return res.status(400).json({
-          mensaje: `Número de medición inválido en la posición ${i + 1}.`,
-        });
-      }
-
-      // Validar el resultado numérico
-      if (typeof valor !== "number" || !Number.isFinite(valor)) {
-        return res.status(400).json({
-          mensaje: `Resultado inválido en la medición ${i + 1}.`,
-        });
-      }
-
-      // Validar que la fecha coincida con la corrida
-      if (fecha !== fechaCorrida) {
-        return res.status(400).json({
-          mensaje: `La fecha de la medición ${i + 1} no coincide con la corrida.`,
-        });
-      }
-
-      // Agrupar las mediciones por nivel
-      if (!nivelesEncontrados.has(nivelControl)) {
-        nivelesEncontrados.set(nivelControl, {
-          tipo: tipoNivel,
-          numeros: new Set(),
-        });
-      }
-
-      const nivel = nivelesEncontrados.get(nivelControl);
-
-      // Un mismo nivel debe conservar su tipo
-      if (nivel.tipo !== tipoNivel) {
-        return res.status(400).json({
-          mensaje: `El nivel ${nivelControl} tiene tipos diferentes.`,
-        });
-      }
-
-      // No permitir dos mediciones con el mismo número
-      if (nivel.numeros.has(numeroMedicion)) {
-        return res.status(400).json({
-          mensaje: `La medición ${numeroMedicion} está duplicada en ${nivelControl}.`,
-        });
-      }
-
-      nivel.numeros.add(numeroMedicion);
-    }
-
-    // Comprobar que están presentes todos los niveles
-    if (nivelesEncontrados.size !== numeroNiveles) {
-      return res.status(400).json({
-        mensaje: `Debes proporcionar los ${numeroNiveles} niveles configurados.`,
-      });
-    }
-
-    // Comprobar que cada nivel tenga todas sus mediciones
-    for (let numero = 1; numero <= numeroNiveles; numero++) {
-      const nombreNivel = `Nivel ${numero}`;
-      const nivel = nivelesEncontrados.get(nombreNivel);
-
-      if (!nivel || nivel.numeros.size !== medicionesPorNivel) {
-        return res.status(400).json({
-          mensaje: `${nombreNivel} debe contener ${medicionesPorNivel} mediciones.`,
-        });
-      }
-    }
-
-    // ==========================================
-    // GUARDAR CORRIDA Y MEDICIONES EN MONGODB
-    // ==========================================
-
-    // Preparar los niveles configurados
-    const niveles = [];
-
-    for (let numero = 1; numero <= numeroNiveles; numero++) {
-      const nombre = `Nivel ${numero}`;
-
-      niveles.push({
-        nombre,
-        tipo: nivelesEncontrados.get(nombre).tipo,
-      });
-    }
-
-    // Generar el identificador de la corrida
-    const corridaId = new mongoose.Types.ObjectId();
-
- 
-    // Preparar los documentos de las mediciones
-    // Conservamos el orden analítico recibido desde la web.
-
-    const nuevasMediciones = mediciones.map((medicion, indice) => ({
+    const identificacion = {
       prueba: prueba.trim(),
       lote: lote.trim(),
       equipo: equipo.trim(),
+    };
 
-      nivelControl: medicion.nivelControl,
+    // validar la fecha de la corrida
 
-      valor: medicion.valor,
+    // validar la fecha de calendario del laboratorio
 
-      fecha: new Date(
-        `${medicion.fecha}T12:00:00.000Z`
-      ),
+    const fechaValida = validarFechaCalendario(fechaCorrida);
 
-      corridaId,
+    if (!fechaValida) {
+      throw errorRegistroL4(400, "La fecha de la corrida no es valida.");
+    }
 
-      // Número de medición dentro de su nivel
-      numeroMedicion: medicion.numeroMedicion,
+    // obtener la fecha actual del laboratorio
 
-      // Posición en la secuencia de captura
-      ordenAnalitico: indice + 1,
+    const fechaHoy = obtenerFechaLaboratorio();
+    if (historico ? fechaCorrida > fechaHoy : fechaCorrida !== fechaHoy) {
+      throw errorRegistroL4(400, historico ? "La fecha no puede ser futura." : "El registro diario debe corresponder a la fecha actual.");
+    }
 
-      // Sin hora real confirmada, no inventamos una
-      fechaHoraMedicion: null,
+    // validar la cantidad de niveles
 
-      tipoMedicion: "inicial",
+    if (![1, 2, 3].includes(numeroNiveles)) {
+      throw errorRegistroL4(400, "La corrida debe tener uno, dos o tres niveles.");
+    }
 
-      // Estado inicial del flujo de Grubbs;
-      // no representa aceptación por Westgard
-      estado: "valida",
-    }));
+    // validar la cantidad total de mediciones
+    if (!Number.isSafeInteger(N) || N < 1 || N > 6 ||
+        !Array.isArray(mediciones) || mediciones.length !== N) {
+      throw errorRegistroL4(400, "Debes proporcionar entre una y seis mediciones coherentes con N.");
+    }
 
-    // Iniciar sesión y transacción
-    session = await mongoose.startSession();
-    session.startTransaction();
+    // construir la configuracion individual de cada nivel
+    const grupos = new Map();
+    for (const medicion of mediciones) {
+      if (!medicion ||
+          !["Nivel 1", "Nivel 2", "Nivel 3"].includes(medicion.nivelControl) ||
+          !["bajo", "normal", "alto"].includes(medicion.tipoNivel) ||
+          ![1, 2].includes(medicion.numeroMedicion) ||
+          medicion.fecha !== fechaCorrida || !Number.isFinite(medicion.valor)) {
+        throw errorRegistroL4(400, "Se encontro una medicion invalida.");
+      }
+      if (!grupos.has(medicion.nivelControl)) {
+        grupos.set(medicion.nivelControl, { nombre: medicion.nivelControl, tipo: medicion.tipoNivel, numeros: new Set() });
+      }
+      const grupo = grupos.get(medicion.nivelControl);
+      if (grupo.tipo !== medicion.tipoNivel || grupo.numeros.has(medicion.numeroMedicion)) {
+        throw errorRegistroL4(400, "Tipo de nivel inconsistente o numero de medicion duplicado.");
+      }
+      grupo.numeros.add(medicion.numeroMedicion);
+    }
+    if (grupos.size !== numeroNiveles || [...grupos.values()].some(g => !g.numeros.has(1))) {
+      throw errorRegistroL4(400, "Cantidad de niveles incorrecta o falta la primera medicion de un nivel.");
+    }
+    const niveles = [...grupos.values()].map(g => ({ nombre: g.nombre, tipo: g.tipo, cantidadMediciones: g.numeros.size })).sort((a,b) => a.nombre.localeCompare(b.nombre));
+    const cantidadGeneral = niveles.every(n => n.cantidadMediciones === niveles[0].cantidadMediciones) ? niveles[0].cantidadMediciones : null;
+    if (medicionesPorNivel != null && medicionesPorNivel !== cantidadGeneral) {
+      throw errorRegistroL4(400, "La cantidad general no coincide con las mediciones por nivel.");
+    }
 
-    // Guardar los datos generales de la corrida
-    const [nuevaCorrida] = await CorridaControl.create(
-      [
-        {
-          _id: corridaId,
-          prueba: prueba.trim(),
-          lote: lote.trim(),
-          equipo: equipo.trim(),
-          fechaCorrida: new Date(`${fechaCorrida}T12:00:00.000Z`),
-          niveles,
-          medicionesPorNivel,
-          N,
-          estado: "registrada",
+    // normalizar la fecha para almacenarla en mongodb
+
+    const fechaNormalizada = normalizarFechaLaboratorio(fechaCorrida);
+
+    // comprobar que no exista otra corrida diaria
+
+    const corridaExistente = await CorridaControl.findOne({
+      prueba: identificacion.prueba,
+      equipo: identificacion.equipo,
+      fechaCorrida: fechaNormalizada,
+    }).session(session);
+
+    if (corridaExistente) {
+      const error = new Error(
+        "Ya existe una corrida para este analito, equipo y fecha.",
+      );
+
+      error.status = 409;
+      error.codigo = "CORRIDA_DIARIA_DUPLICADA";
+
+      throw error;
+    }
+
+    // clasificar automaticamente los niveles
+
+    const clasificacion = await clasificarNivelesControl({
+      ...identificacion,
+      fechaCorrida,
+      niveles,
+      session,
+    });
+
+    // comprobar si existen parametros pendientes o inactivos
+
+    // comprobar si se permite registrar mediciones iniciales
+
+    for (const nivel of clasificacion.nivelesIniciales) {
+      const conjuntoControl = {
+        ...identificacion,
+        nivelControl: nivel.nombre,
+      };
+
+      // comprobar si existen parametros pendientes o inactivos
+
+      const parametrosExistentes =
+        await ParametroControl.exists(conjuntoControl).session(session);
+
+      if (parametrosExistentes) {
+        const error = new Error(
+          `Existen parametros para ${nivel.nombre}, ` +
+            "pero no hay una version activa. " +
+            "Revisa su validacion y activacion.",
+        );
+
+        error.status = 409;
+        error.codigo = "PARAMETROS_PENDIENTES";
+
+        throw error;
+      }
+
+      // comprobar si existe un analisis pendiente de resolucion
+
+      const analisisPendiente = await Analisis.findOne({
+        ...conjuntoControl,
+
+        estado: {
+          $in: [
+            "en_recopilacion",
+            "pendiente_revision",
+            "requiere_reemplazo",
+            "requiere_revision_empate",
+          ],
         },
-      ],
-      { session },
+      })
+        .session(session)
+        .lean();
+
+      if (analisisPendiente) {
+        const mensajes = {
+          en_recopilacion:
+            "Existe un analisis en recopilacion que debe revisarse.",
+
+          pendiente_revision: "Existe una medicion pendiente de investigacion.",
+
+          requiere_reemplazo:
+            "Debes registrar el reemplazo mediante el procedimiento correspondiente.",
+
+          requiere_revision_empate:
+            "Existe un empate significativo pendiente de investigacion.",
+        };
+
+        const error = new Error(
+          `${nivel.nombre}: ` + mensajes[analisisPendiente.estado],
+        );
+
+        error.status = 409;
+        error.codigo = "ANALISIS_GRUBBS_PENDIENTE";
+
+        throw error;
+      }
+
+      // comprobar si grubbs ya fue completado
+
+      const analisisCompleto = await Analisis.findOne({
+        ...conjuntoControl,
+
+        estado: "completo",
+      })
+        .session(session)
+        .lean();
+
+      if (analisisCompleto) {
+        const error = new Error(
+          `${nivel.nombre}: el analisis de Grubbs ya esta completo. ` +
+            "Debes registrar, validar y activar los parametros objetivo.",
+        );
+
+        error.status = 409;
+        error.codigo = "GRUBBS_COMPLETO_SIN_PARAMETROS";
+
+        throw error;
+      }
+
+      // contar las mediciones iniciales disponibles
+
+      const totalIniciales = await Medicion.countDocuments({
+        ...conjuntoControl,
+
+        tipoMedicion: "inicial",
+
+        estado: "valida",
+
+        corridaId: { $ne: null },
+
+        analisisId: null,
+      }).session(session);
+
+      // impedir superar el conjunto inicial de 20 mediciones
+
+      if (totalIniciales + grupos.get(nivel.nombre).numeros.size > 20) {
+        const error = new Error(
+          `${nivel.nombre}: ya existen ${totalIniciales} ` +
+            "mediciones iniciales disponibles. La corrida superaria las 20 requeridas. " +
+            "Debes revisar el conjunto antes de continuar.",
+        );
+
+        error.status = 409;
+        error.codigo = "CONJUNTO_GRUBBS_COMPLETO";
+
+        throw error;
+      }
+    }
+
+    // generar el identificador de la corrida
+
+    const corridaId = new mongoose.Types.ObjectId();
+
+    // preparar los mapas de clasificacion
+
+    const nivelesMap = new Map(
+      clasificacion.niveles.map((nivel) => [nivel.nombre, nivel]),
     );
 
-    // Guardar las mediciones relacionadas
+    const parametrosMap = new Map(
+      clasificacion.parametrosPorNivel.map((parametro) => [
+        parametro.nivelControl,
+        parametro,
+      ]),
+    );
+
+    // preparar las mediciones iniciales y de seguimiento
+
+    const nuevasMediciones = mediciones.map((medicion, indice) => {
+      const nivel = nivelesMap.get(medicion.nivelControl);
+
+      return {
+        _id: new mongoose.Types.ObjectId(),
+
+        ...identificacion,
+
+        nivelControl: medicion.nivelControl,
+
+        valor: medicion.valor,
+
+        fecha: fechaNormalizada,
+
+        corridaId,
+
+        numeroMedicion: medicion.numeroMedicion,
+
+        ordenAnalitico: indice + 1,
+
+        fechaHoraMedicion: null,
+
+        tipoMedicion: nivel.tipoMedicion,
+
+        estado: "valida",
+      };
+    });
+
+    // ejecutar westgard antes de guardar la corrida
+
+    const resultadoWestgard = await ejecutarEvaluacionWestgard({
+      corridaId,
+      fechaCorrida,
+      clasificacion,
+      medicionesActuales: nuevasMediciones,
+      session,
+    });
+
+    // completar los datos de seguimiento
+
+    for (const medicion of nuevasMediciones) {
+      if (medicion.tipoMedicion !== "seguimiento") {
+        continue;
+      }
+
+      const parametro = parametrosMap.get(medicion.nivelControl);
+
+      medicion.parametrosUtilizados = {
+        parametroId: parametro.parametroId,
+
+        version: parametro.version,
+
+        media: parametro.media,
+
+        desviacionEstandar: parametro.desviacionEstandar,
+      };
+
+      medicion.zScore = calcularZScoreDecimal(
+        medicion.valor,
+        parametro.media,
+        parametro.desviacionEstandar,
+      ).toNumber();
+
+      medicion.fechaEvaluacion =
+        resultadoWestgard.evaluacionParaGuardar.fechaEvaluacion;
+
+      medicion.versionEvaluacion =
+        resultadoWestgard.evaluacionParaGuardar.versionEvaluacion;
+    }
+
+    // preparar el documento de la corrida
+
+    const datosCorrida = {
+      _id: corridaId,
+
+      ...identificacion,
+
+      fechaCorrida: fechaNormalizada,
+
+      niveles: clasificacion.niveles.map(nivel => ({ ...nivel, cantidadMediciones: grupos.get(nivel.nombre).numeros.size })),
+
+      tipoCorrida: clasificacion.tipoCorrida,
+
+      numeroNiveles: clasificacion.niveles.length,
+
+      medicionesPorNivel: cantidadGeneral,
+
+      N,
+
+      estado: resultadoWestgard.estadoCorrida,
+    };
+
+    // incorporar la evaluacion cuando corresponda
+
+    if (resultadoWestgard.aplicaWestgard) {
+      datosCorrida.evaluacionWestgard = resultadoWestgard.evaluacionParaGuardar;
+    }
+
+    // guardar la corrida de control
+
+    const [nuevaCorrida] = await CorridaControl.create([datosCorrida], {
+      session,
+    });
+
+    // guardar las mediciones relacionadas
+
     const medicionesGuardadas = await Medicion.insertMany(nuevasMediciones, {
       session,
     });
 
-    // ==========================================
-    // CONSULTAR PROGRESO DE GRUBBS POR NIVEL
-    // ==========================================
+    // consultar el progreso de grubbs
 
-   
-    // consultar el progreso y crear análisis por nivel
     const progresoGrubbsPorNivel = [];
 
-    for (let numero = 1; numero <= numeroNiveles; numero++) {
-      const nombreNivel = `Nivel ${numero}`;
-
-      // consultar las mediciones disponibles para grubbs
+    for (const nivel of clasificacion.nivelesIniciales) {
       const conjunto = await obtenerConjuntoGrubbs({
-        prueba: prueba.trim(),
-        nivelControl: nombreNivel,
-        lote: lote.trim(),
-        equipo: equipo.trim(),
-        session
+        ...identificacion,
+        nivelControl: nivel.nombre,
+        session,
       });
 
       let analisisAutomatico = null;
 
       // ejecutar grubbs cuando existan 20 mediciones
+
       if (conjunto.conjuntoCompleto) {
         analisisAutomatico = await crearAnalisisGrubbsAutomatico({
-          prueba: prueba.trim(),
-          nivelControl: nombreNivel,
-          lote: lote.trim(),
-          equipo: equipo.trim(),
-          session
+          ...identificacion,
+          nivelControl: nivel.nombre,
+          session,
         });
       }
 
-      // preparar el resultado del nivel
       progresoGrubbsPorNivel.push({
-        nivelControl: nombreNivel,
+        nivelControl: nivel.nombre,
+
         medicionesAcumuladas: conjunto.totalSeleccionadas,
+
         medicionesRequeridas: 20,
-        medicionesFaltantes: Math.max(
-          0,
-          20 - conjunto.totalSeleccionadas
-        ),
+
+        medicionesFaltantes: Math.max(0, 20 - conjunto.totalSeleccionadas),
+
         conjuntoCompleto: conjunto.conjuntoCompleto,
-        analisisAutomatico
+
+        analisisAutomatico,
       });
     }
 
-
-    // Confirmar la transacción
-    await confirmarTransaccion(session);
-
-    return res.status(201).json({
+    return {
       mensaje: "Corrida de control registrada correctamente.",
-      corridaId: nuevaCorrida._id,
-      prueba: nuevaCorrida.prueba,
-      numeroNiveles,
-      medicionesPorNivel,
-      N,
-      totalMedicionesGuardadas: medicionesGuardadas.length,
-      estado: nuevaCorrida.estado,
-      progresoGrubbsPorNivel,
-    });
-  } catch (error) {
-    console.error("Error al registrar la corrida:", error);
 
-    if (session && session.inTransaction()) {
+      corridaId: nuevaCorrida._id,
+
+      ...identificacion,
+
+      fechaCorrida,
+
+      numeroNiveles,
+
+      medicionesPorNivel: cantidadGeneral,
+
+      N,
+
+      tipoCorrida: clasificacion.tipoCorrida,
+
+      estado: nuevaCorrida.estado,
+
+      totalMedicionesGuardadas: medicionesGuardadas.length,
+
+      niveles: clasificacion.niveles.map(nivel => ({ ...nivel, cantidadMediciones: grupos.get(nivel.nombre).numeros.size })),
+
+      aplicaGrubbs: clasificacion.aplicaGrubbs,
+
+      aplicaWestgard: clasificacion.aplicaWestgard,
+
+      progresoGrubbsPorNivel,
+
+      evaluacionWestgard: resultadoWestgard.evaluacion,
+
+      resumenHistorialWestgard: resultadoWestgard.resumenHistorial || null,
+
+      mediciones: medicionesGuardadas,
+    };
+}
+
+// conservar el registro diario con su propia transaccion
+app.post("/api/control/registrar-corrida", async (req, res) => {
+  let session = null;
+  try {
+    session = await mongoose.startSession();
+    session.startTransaction();
+    const resultado = await procesarCorridaL4(req.body, session);
+    await confirmarTransaccion(session);
+    return res.status(201).json(resultado);
+  } catch (error) {
+    console.error("Error al registrar el control:", error);
+
+    // comprobar si la confirmacion es desconocida
+
+    const confirmacionDesconocida =
+      typeof error.hasErrorLabel === "function" &&
+      error.hasErrorLabel("UnknownTransactionCommitResult");
+
+    if (confirmacionDesconocida) {
+      return res.status(503).json({
+        mensaje: "No se pudo confirmar el registro de la corrida.",
+
+        accion: "Consulta los registros antes de repetir la solicitud.",
+      });
+    }
+
+    // revertir las operaciones cuando exista un error
+
+    if (session?.inTransaction()) {
       await session.abortTransaction().catch(console.error);
     }
 
+    // controlar los conflictos de escritura
+
+    const conflicto =
+      error.code === 11000 ||
+      error.code === 112 ||
+      (typeof error.hasErrorLabel === "function" &&
+        error.hasErrorLabel("TransientTransactionError"));
+
+    if (conflicto) {
+      console.error("Diagnostico de conflicto:", {
+  codigo: error.code,
+  nombre: error.codeName,
+  mensaje: error.message,
+  indice: error.keyPattern,
+  valores: error.keyValue,
+  etiquetas: error.errorLabels
+});
+      return res.status(409).json({
+        mensaje: "Existe una corrida equivalente o un conflicto de escritura.",
+
+        accion: "Consulta los registros antes de intentar nuevamente.",
+      });
+    }
+
+    // devolver los errores de validacion controlados
+
+    if ([400, 404, 409, 422].includes(error.status)) {
+      return res.status(error.status).json({
+        mensaje: error.message,
+
+        codigo: error.codigo || null,
+      });
+    }
+
+    // controlar los errores internos
+
     return res.status(500).json({
       mensaje: "Error al procesar la corrida de control.",
+
       error: error.message,
     });
   } finally {
-    if (session) {
-      if (session.inTransaction()) {
-        await session.abortTransaction().catch(console.error);
-      }
+    // cerrar la sesion de mongodb
 
+    if (session) {
       await session.endSession();
     }
   }
 });
+
+
+
+// preparar las corridas completas antes de escribir en mongodb
+function prepararRegistroCompletoL4(datos) {
+  const { prueba, lote, equipo, niveles } = datos || {};
+  const fallo = mensaje => { throw errorRegistroL4(400, mensaje); };
+  if ([prueba,lote,equipo].some(v => typeof v !== "string" || !v.trim())) fallo("Debes proporcionar prueba, lote y equipo.");
+  if (!Array.isArray(niveles) || niveles.length < 1 || niveles.length > 3) fallo("Configura de uno a tres niveles.");
+  const nombres = new Set();
+  const dias = new Map();
+  for (const nivel of niveles) {
+    if (!nivel || !["Nivel 1","Nivel 2","Nivel 3"].includes(nivel.nombre) || nombres.has(nivel.nombre) || !["bajo","normal","alto"].includes(nivel.tipo)) fallo("Nivel invalido o duplicado.");
+    nombres.add(nivel.nombre);
+    if (!Array.isArray(nivel.mediciones) || nivel.mediciones.length !== 20) fallo(`${nivel.nombre}: se requieren exactamente 20 mediciones.`);
+    for (const m of nivel.mediciones) {
+      if (!m || !validarFechaCalendario(m.fecha) || m.fecha > obtenerFechaLaboratorio() || !Number.isFinite(m.valor)) fallo(`${nivel.nombre}: fecha o valor invalido.`);
+      if (!dias.has(m.fecha)) dias.set(m.fecha, new Map());
+      const grupos = dias.get(m.fecha);
+      if (!grupos.has(nivel.nombre)) grupos.set(nivel.nombre, []);
+      const grupo = grupos.get(nivel.nombre);
+      if (grupo.length >= 2) fallo(`${nivel.nombre}: maximo dos mediciones por fecha.`);
+      grupo.push({ nivelControl: nivel.nombre, tipoNivel: nivel.tipo, numeroMedicion: grupo.length + 1, fecha: m.fecha, valor: m.valor });
+    }
+  }
+  return [...dias.entries()].sort(([a],[b]) => a.localeCompare(b)).map(([fechaCorrida, grupos]) => {
+    if (grupos.size !== nombres.size) fallo(`${fechaCorrida}: faltan niveles de control en la corrida.`);
+    const mediciones = [...grupos.entries()].sort(([a],[b]) => a.localeCompare(b)).flatMap(([,grupo]) => grupo);
+    return { prueba: prueba.trim(), lote: lote.trim(), equipo: equipo.trim(), fechaCorrida, numeroNiveles: nombres.size, N: mediciones.length, mediciones };
+  });
+}
+
+// registrar el conjunto completo de forma atomica y cronologica
+app.post("/api/control/registrar-completo", async (req, res) => {
+  let session = null;
+  try {
+    const corridas = prepararRegistroCompletoL4(req.body);
+    session = await mongoose.startSession();
+    session.startTransaction();
+    const primera = corridas[0];
+    // impedir inserciones retrospectivas que alteren evaluaciones ya guardadas
+    const posterior = await CorridaControl.exists({ prueba: primera.prueba, equipo: primera.equipo, fechaCorrida: { $gte: normalizarFechaLaboratorio(primera.fechaCorrida) } }).session(session);
+    if (posterior) throw errorRegistroL4(409, "Existe una corrida en la fecha inicial o posterior. Consulta el historial antes de registrar.", "HISTORIAL_SUPERPUESTO");
+    const resultados = [];
+    for (const corrida of corridas) resultados.push(await procesarCorridaL4(corrida, session, true));
+  
+    await confirmarTransaccion(session);
+    return res.status(201).json({ mensaje: "Registro completo guardado correctamente.", totalCorridas: resultados.length, totalMedicionesGuardadas: resultados.reduce((n,r) => n+r.totalMedicionesGuardadas,0), corridas: resultados });
+  } catch (error) {
+    console.error("Error al registrar el control:", error);
+
+    // comprobar si la confirmacion es desconocida
+
+    const confirmacionDesconocida =
+      typeof error.hasErrorLabel === "function" &&
+      error.hasErrorLabel("UnknownTransactionCommitResult");
+
+    if (confirmacionDesconocida) {
+      return res.status(503).json({
+        mensaje: "No se pudo confirmar el registro de la corrida.",
+
+        accion: "Consulta los registros antes de repetir la solicitud.",
+      });
+    }
+
+    // revertir las operaciones cuando exista un error
+
+    if (session?.inTransaction()) {
+      await session.abortTransaction().catch(console.error);
+    }
+
+    // controlar los conflictos de escritura
+
+    const conflicto =
+      error.code === 11000 ||
+      error.code === 112 ||
+      (typeof error.hasErrorLabel === "function" &&
+        error.hasErrorLabel("TransientTransactionError"));
+
+    if (conflicto) {
+      console.error("Diagnostico de conflicto:", {
+  codigo: error.code,
+  nombre: error.codeName,
+  mensaje: error.message,
+  indice: error.keyPattern,
+  valores: error.keyValue,
+  etiquetas: error.errorLabels
+});
+      return res.status(409).json({
+        mensaje: "Existe una corrida equivalente o un conflicto de escritura.",
+
+        accion: "Consulta los registros antes de intentar nuevamente.",
+      });
+    }
+
+    // devolver los errores de validacion controlados
+
+    if ([400, 404, 409, 422].includes(error.status)) {
+      return res.status(error.status).json({
+        mensaje: error.message,
+
+        codigo: error.codigo || null,
+      });
+    }
+
+    // controlar los errores internos
+
+    return res.status(500).json({
+      mensaje: "Error al procesar la corrida de control.",
+
+      error: error.message,
+    });
+  } finally {
+    // cerrar la sesion de mongodb
+
+    if (session) {
+      await session.endSession();
+    }
+  }
+});
+
+
+
+// consultar una corrida de control y su evaluacion original
+
+app.get("/api/control/corridas/:corridaId", async (req, res) => {
+
+  try {
+
+    const { corridaId } = req.params;
+
+    // validar el identificador de la corrida
+
+    if (!mongoose.isValidObjectId(corridaId)) {
+
+      return res.status(400).json({
+        mensaje: "El identificador de la corrida no es valido.",
+        codigo: "CORRIDA_ID_INVALIDO",
+      });
+
+    }
+
+    // recuperar la corrida almacenada
+
+    const corrida = await CorridaControl.findById(
+      corridaId
+    ).lean();
+
+    if (!corrida) {
+
+      return res.status(404).json({
+        mensaje: "No se encontro la corrida de control.",
+        codigo: "CORRIDA_NO_ENCONTRADA",
+      });
+
+    }
+
+    // recuperar las mediciones asociadas a la corrida
+
+    const mediciones = await Medicion.find({
+
+      corridaId: corrida._id,
+
+    })
+      .sort({
+        nivelControl: 1,
+        numeroMedicion: 1,
+        _id: 1,
+      })
+      .lean();
+
+    // verificar la cantidad de mediciones almacenadas
+
+    if (mediciones.length !== corrida.N) {
+
+      return res.status(409).json({
+
+        mensaje:
+          "La cantidad de mediciones no coincide con la corrida registrada.",
+
+        codigo: "CORRIDA_INCONSISTENTE",
+
+        corridaId: corrida._id,
+
+        medicionesEsperadas: corrida.N,
+
+        medicionesEncontradas: mediciones.length,
+
+      });
+
+    }
+
+    // separar las mediciones por etapa de control
+
+    const medicionesIniciales = mediciones.filter(
+      (m) => m.tipoMedicion === "inicial"
+    );
+
+    const medicionesSeguimiento = mediciones.filter(
+      (m) => m.tipoMedicion === "seguimiento"
+    );
+
+    // verificar la clasificacion de las mediciones
+
+    if (
+      medicionesIniciales.length +
+      medicionesSeguimiento.length !== mediciones.length
+    ) {
+
+      return res.status(409).json({
+
+        mensaje:
+          "La corrida contiene mediciones con una clasificacion inconsistente.",
+
+        codigo: "CLASIFICACION_INCONSISTENTE",
+
+      });
+
+    }
+
+    // comprobar que exista la evaluacion cuando corresponda
+
+    if (
+  medicionesSeguimiento.length > 0 &&
+  (
+    !corrida.evaluacionWestgard ||
+    !corrida.evaluacionWestgard.estado ||
+    !corrida.evaluacionWestgard.fechaEvaluacion ||
+    !corrida.evaluacionWestgard.versionEvaluacion
+  )
+) {
+
+      return res.status(409).json({
+
+        mensaje:
+          "La corrida contiene mediciones de seguimiento sin una evaluacion almacenada.",
+
+        codigo: "EVALUACION_WESTGARD_NO_ENCONTRADA",
+
+      });
+
+    }
+
+    // devolver la evidencia original sin recalcular westgard
+
+    return res.status(200).json({
+
+      mensaje: "Corrida de control consultada correctamente.",
+
+      corridaId: corrida._id,
+
+      prueba: corrida.prueba,
+
+      lote: corrida.lote,
+
+      equipo: corrida.equipo,
+
+      fechaCorrida: corrida.fechaCorrida,
+
+      tipoCorrida: corrida.tipoCorrida,
+
+      estado: corrida.estado,
+
+      numeroNiveles: corrida.numeroNiveles,
+
+      medicionesPorNivel: corrida.medicionesPorNivel,
+
+      N: corrida.N,
+
+      niveles: corrida.niveles,
+
+      aplicaGrubbs: medicionesIniciales.length > 0,
+
+      aplicaWestgard: medicionesSeguimiento.length > 0,
+
+      resumen: {
+
+        totalMediciones: mediciones.length,
+
+        totalIniciales: medicionesIniciales.length,
+
+        totalSeguimiento: medicionesSeguimiento.length,
+
+      },
+
+     evaluacionWestgard:
+  medicionesSeguimiento.length > 0
+    ? corrida.evaluacionWestgard
+    : null,
+
+      mediciones,
+
+      fechaRegistro: corrida.createdAt,
+
+      consultaRetrospectiva: true,
+
+      evaluacionRecalculada: false,
+
+    });
+
+  } catch (error) {
+
+    console.error(
+      "Error al consultar la corrida de control:",
+      error
+    );
+
+    return res.status(500).json({
+
+      mensaje:
+        "Ocurrio un error al consultar la corrida de control.",
+
+    });
+
+  }
+
+});
+
 
 // Endpoint para consultar las mediciones de un nivel específico de una corrida
 
@@ -437,23 +1015,21 @@ app.get("/api/control/mediciones-por-nivel", async (req, res) => {
       .select("_id estado medicionesRequeridas totalMedicionesValidas")
       .lean();
 
-
     // consultar el último análisis completo del nivel
     const ultimoAnalisisCompleto = await Analisis.findOne({
       prueba: pruebaLimpia,
       nivelControl: nivelLimpio,
       lote: loteLimpio,
       equipo: equipoLimpio,
-      estado: "completo"
+      estado: "completo",
     })
       .sort({ createdAt: -1, _id: -1 })
       .select(
         "_id estado media desviacionEstandar coeficienteVariacion " +
-        "totalMediciones totalMedicionesValidas medicionesRequeridas " +
-        "mediciones analisisGrubbs createdAt"
+          "totalMediciones totalMedicionesValidas medicionesRequeridas " +
+          "mediciones analisisGrubbs createdAt",
       )
       .lean();
-
 
     // ==========================================
     // 3. CONSULTAR MEDICIONES EN MONGODB
@@ -462,16 +1038,19 @@ app.get("/api/control/mediciones-por-nivel", async (req, res) => {
     // Buscar mediciones válidas que pertenezcan
     // a una corrida y no tengan análisis asignado
 
+    // consultar exclusivamente mediciones iniciales disponibles para grubbs
+
     const mediciones = await Medicion.find({
       prueba: pruebaLimpia,
       nivelControl: nivelLimpio,
       lote: loteLimpio,
       equipo: equipoLimpio,
+      tipoMedicion: "inicial",
       estado: "valida",
       corridaId: { $ne: null },
       analisisId: null,
     })
-      .sort({ fecha: 1, _id: 1 })
+      .sort({ fecha: 1, ordenAnalitico: 1, _id: 1 })
       .lean();
 
     // ==========================================
@@ -551,6 +1130,12 @@ app.get("/api/control/mediciones-por-nivel", async (req, res) => {
         mensajeGrubbs =
           "Se detectó un resultado atípico. " +
           "Es necesario investigar y documentar la medición.";
+      } else if (resultadoGrubbs.requiereRevisionEmpate) {
+        estadoGrubbs = "requiere_revision_empate";
+
+        mensajeGrubbs =
+          "Se detectó un empate significativo entre los valores extremos. " +
+          "Es necesario investigar el conjunto de mediciones.";
       } else {
         mensajeGrubbs =
           "Prueba de Grubbs realizada correctamente. " +
@@ -576,14 +1161,13 @@ app.get("/api/control/mediciones-por-nivel", async (req, res) => {
       lote: loteLimpio,
       equipo: equipoLimpio,
 
-     
       // devolver la información del análisis activo
       analisisActivo: analisisActivo
         ? {
             id: analisisActivo._id,
             estado: analisisActivo.estado,
             medicionesRequeridas: analisisActivo.medicionesRequeridas,
-            totalMedicionesValidas: analisisActivo.totalMedicionesValidas
+            totalMedicionesValidas: analisisActivo.totalMedicionesValidas,
           }
         : null,
 
@@ -593,24 +1177,19 @@ app.get("/api/control/mediciones-por-nivel", async (req, res) => {
             id: ultimoAnalisisCompleto._id,
             estado: ultimoAnalisisCompleto.estado,
             media: ultimoAnalisisCompleto.media,
-            desviacionEstandar:
-              ultimoAnalisisCompleto.desviacionEstandar,
-            coeficienteVariacion:
-              ultimoAnalisisCompleto.coeficienteVariacion,
-            totalMediciones:
-              ultimoAnalisisCompleto.totalMediciones,
+            desviacionEstandar: ultimoAnalisisCompleto.desviacionEstandar,
+            coeficienteVariacion: ultimoAnalisisCompleto.coeficienteVariacion,
+            totalMediciones: ultimoAnalisisCompleto.totalMediciones,
             totalMedicionesValidas:
               ultimoAnalisisCompleto.totalMedicionesValidas,
-            medicionesRequeridas:
-              ultimoAnalisisCompleto.medicionesRequeridas,
+            medicionesRequeridas: ultimoAnalisisCompleto.medicionesRequeridas,
             mediciones: ultimoAnalisisCompleto.mediciones,
             analisisGrubbs: ultimoAnalisisCompleto.analisisGrubbs,
-            fechaCreacion: ultimoAnalisisCompleto.createdAt
+            fechaCreacion: ultimoAnalisisCompleto.createdAt,
           }
         : null,
 
       totalMediciones,
-
 
       progresoGrubbs: {
         medicionesRequeridas,
@@ -1859,7 +2438,6 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
     const { analisisId } = req.params;
     const { fecha, valor } = req.body || {};
 
-
     // obtener la clave de idempotencia enviada en la solicitud
     const claveIdempotencia = req.get("Idempotency-Key");
 
@@ -1870,10 +2448,9 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
     ) {
       return res.status(400).json({
         mensaje:
-          "Debes proporcionar una clave Idempotency-Key válida de 8 a 100 caracteres."
+          "Debes proporcionar una clave Idempotency-Key válida de 8 a 100 caracteres.",
       });
     }
-
 
     // 1. Validar los datos recibidos
     if (!mongoose.isValidObjectId(analisisId)) {
@@ -1882,15 +2459,23 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
       });
     }
 
-    const fechaValida =
-      typeof fecha === "string" &&
-      /^\d{4}-\d{2}-\d{2}$/.test(fecha) &&
-      !Number.isNaN(Date.parse(`${fecha}T12:00:00.000Z`)) &&
-      new Date(`${fecha}T12:00:00.000Z`).toISOString().slice(0, 10) === fecha;
+    // validar la fecha y el valor del reemplazo
+
+    const fechaValida = validarFechaCalendario(fecha);
 
     if (!fechaValida || typeof valor !== "number" || !Number.isFinite(valor)) {
       return res.status(400).json({
-        mensaje: "Proporciona una fecha YYYY-MM-DD y un valor numérico válido.",
+        mensaje: "Proporciona una fecha YYYY-MM-DD y un valor numerico valido.",
+      });
+    }
+
+    // impedir reemplazos con fechas futuras
+
+    if (esFechaFuturaLaboratorio(fecha)) {
+      return res.status(400).json({
+        mensaje: "La fecha del reemplazo no puede ser futura.",
+
+        codigo: "FECHA_REEMPLAZO_FUTURA",
       });
     }
 
@@ -1898,10 +2483,9 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
     session = await mongoose.startSession();
     session.startTransaction();
 
-
     // consultar si esta solicitud de reemplazo ya fue registrada
     const medicionExistente = await Medicion.findOne({
-      claveIdempotencia
+      claveIdempotencia,
     });
 
     if (medicionExistente) {
@@ -1916,20 +2500,18 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
         return res.status(409).json({
           mensaje:
             "La clave de idempotencia ya fue utilizada con datos diferentes.",
-          codigo: "CLAVE_IDEMPOTENCIA_EN_CONFLICTO"
+          codigo: "CLAVE_IDEMPOTENCIA_EN_CONFLICTO",
         });
       }
 
       // devolver la medición existente sin registrar otra
       return res.status(200).json({
-        mensaje:
-          "Esta solicitud de reemplazo ya fue procesada anteriormente.",
+        mensaje: "Esta solicitud de reemplazo ya fue procesada anteriormente.",
         codigo: "SOLICITUD_REPETIDA",
         analisisId: medicionExistente.analisisId,
-        medicion: medicionExistente
+        medicion: medicionExistente,
       });
     }
-
 
     const analisis = await Analisis.findById(analisisId).session(session);
 
@@ -1970,12 +2552,11 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
       });
     }
 
-
     // comprobar que no existan reemplazos pendientes de revisión
     const reemplazosPendientes = await Medicion.countDocuments({
       analisisId: analisis._id,
       tipoMedicion: "inicial",
-      estado: "pendiente_revision"
+      estado: "pendiente_revision",
     }).session(session);
 
     // impedir registrar otro reemplazo mientras exista uno pendiente
@@ -1985,10 +2566,9 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
       return res.status(409).json({
         mensaje:
           "Existe una medición pendiente de revisión. Debes resolverla antes de registrar otro reemplazo.",
-        totalPendientes: reemplazosPendientes
+        totalPendientes: reemplazosPendientes,
       });
     }
-
 
     if (excluidas.length === 0 || validas.length >= requeridas) {
       await session.abortTransaction();
@@ -1996,6 +2576,86 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
         mensaje: "Este análisis no necesita reemplazos.",
       });
     }
+
+
+// identificar las mediciones que ya tienen un reemplazo
+
+const idsReemplazados = new Set(
+  mediciones
+    .filter((m) => m.reemplazaMedicionId != null)
+    .map((m) => String(m.reemplazaMedicionId))
+);
+
+// identificar las exclusiones que todavia necesitan reemplazo
+
+const exclusionesSinReemplazo = excluidas
+  .filter((m) => !idsReemplazados.has(String(m._id)))
+  .sort((a, b) => {
+
+    const diferenciaFecha =
+      a.fecha.getTime() - b.fecha.getTime();
+
+    return diferenciaFecha ||
+      String(a._id).localeCompare(String(b._id));
+
+  });
+
+// comprobar que exista una exclusion disponible
+
+if (exclusionesSinReemplazo.length === 0) {
+
+  await session.abortTransaction();
+
+  return res.status(409).json({
+    mensaje: "No existe una medicion excluida disponible para reemplazar.",
+    codigo: "EXCLUSION_NO_DISPONIBLE"
+  });
+
+}
+
+// impedir asignaciones ambiguas cuando existen reemplazos antiguos
+
+if (mediciones.some(
+  (m) => m.claveIdempotencia && !m.esReemplazo
+)) {
+
+  await session.abortTransaction();
+
+  return res.status(409).json({
+    mensaje: "Existen reemplazos anteriores sin trazabilidad. Debes revisar el historial.",
+    codigo: "TRAZABILIDAD_REEMPLAZO_INCOMPLETA"
+  });
+
+}
+
+// seleccionar la primera exclusion sin reemplazo
+
+const medicionAReemplazar = exclusionesSinReemplazo[0];
+
+// comprobar la coherencia de la fecha del reemplazo
+
+if (
+  fecha < medicionAReemplazar.fecha.toISOString().slice(0, 10)
+) {
+
+  await session.abortTransaction();
+
+  return res.status(400).json({
+    mensaje: "El reemplazo no puede ser anterior a la medicion original.",
+    codigo: "FECHA_REEMPLAZO_INVALIDA"
+  });
+
+}
+
+// determinar el siguiente numero de reemplazo
+
+const numeroReemplazo = Math.max(
+  0,
+  ...mediciones
+    .filter((m) => m.esReemplazo === true)
+    .map((m) => m.numeroReemplazo)
+) + 1;
+
 
     // 4. Bloqueo de escritura para evitar reemplazos simultáneos
     const bloqueo = await Analisis.updateOne(
@@ -2018,25 +2678,31 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
     }
 
     // 5. Crear la medición de reemplazo
-    
+
     // crear la medición de reemplazo con su clave de idempotencia
-    const [nuevaMedicion] = await Medicion.create(
-      [
-        {
-          prueba: analisis.prueba,
-          nivelControl: analisis.nivelControl,
-          lote: analisis.lote,
-          equipo: analisis.equipo,
-          fecha: new Date(`${fecha}T12:00:00.000Z`),
-          valor,
-          tipoMedicion: "inicial",
-          analisisId: analisis._id,
-          claveIdempotencia,
-          estado: "pendiente_revision"
-        }
-      ],
-      { session }
-    );
+   
+// crear la medicion de reemplazo con trazabilidad
+
+const [nuevaMedicion] = await Medicion.create(
+  [
+    {
+      prueba: analisis.prueba,
+      nivelControl: analisis.nivelControl,
+      lote: analisis.lote,
+      equipo: analisis.equipo,
+      fecha: normalizarFechaLaboratorio(fecha),
+      valor,
+      tipoMedicion: "inicial",
+      analisisId: analisis._id,
+      claveIdempotencia,
+      esReemplazo: true,
+      reemplazaMedicionId: medicionAReemplazar._id,
+      numeroReemplazo,
+      estado: "pendiente_revision",
+    },
+  ],
+  { session },
+);
 
 
     // 6. Recuperar las mediciones candidatas
@@ -2058,13 +2724,13 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
       await nuevaMedicion.save({ session });
 
       // actualizar el número de mediciones válidas
-        analisis.totalMedicionesValidas = candidatas.length;
+      analisis.totalMedicionesValidas = candidatas.length;
 
-        // contar todas las mediciones históricas, incluidas las excluidas
-        analisis.totalMediciones = mediciones.length + 1;
+      // contar todas las mediciones históricas, incluidas las excluidas
+      analisis.totalMediciones = mediciones.length + 1;
 
-        // mantener el análisis esperando los reemplazos faltantes
-        analisis.estado = "requiere_reemplazo";
+      // mantener el análisis esperando los reemplazos faltantes
+      analisis.estado = "requiere_reemplazo";
       analisis.media = null;
       analisis.desviacionEstandar = null;
       analisis.coeficienteVariacion = null;
@@ -2096,7 +2762,6 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
 
     const resultadoGrubbs = pruebaGrubbs(datosGrubbs);
 
-  
     // verificar que la prueba de grubbs se haya ejecutado correctamente
     if (!resultadoGrubbs || resultadoGrubbs.error) {
       await session.abortTransaction();
@@ -2106,22 +2771,78 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
         motivo:
           resultadoGrubbs?.error ||
           "La prueba de Grubbs no devolvió un resultado válido.",
-        reemplazoRegistrado: false
+        reemplazoRegistrado: false,
       });
     }
 
     // impedir una decisión automática cuando existe un empate significativo
-    if (resultadoGrubbs.requiereRevisionEmpate) {
-      await session.abortTransaction();
+    
+// conservar el reemplazo cuando existe un empate significativo
 
-      return res.status(422).json({
-        mensaje:
-          "La prueba de Grubbs detectó un empate que requiere revisión.",
-        motivo:
-          "No se puede seleccionar automáticamente una única medición sospechosa.",
-        reemplazoRegistrado: false
-      });
+if (resultadoGrubbs.requiereRevisionEmpate) {
+
+  nuevaMedicion.estado = "valida";
+
+  await nuevaMedicion.save({ session });
+
+  analisis.analisisGrubbs = resultadoGrubbs;
+
+  analisis.estado = "requiere_revision_empate";
+
+  analisis.media = null;
+
+  analisis.desviacionEstandar = null;
+
+  analisis.coeficienteVariacion = null;
+
+  analisis.mediciones = [];
+
+  analisis.totalMediciones = mediciones.length + 1;
+
+  // impedir considerar definitivo un conjunto con empate
+
+  analisis.totalMedicionesValidas = 0;
+
+  analisis.versionReemplazos += 1;
+
+  await analisis.save({ session });
+
+  await confirmarTransaccion(session);
+
+  return res.status(201).json({
+
+    mensaje:
+      "Reemplazo registrado. Grubbs detecto un empate significativo que requiere investigacion.",
+
+    codigo: "REQUIERE_REVISION_EMPATE",
+
+    reemplazoRegistrado: true,
+
+    analisisId: analisis._id,
+
+    medicion: nuevaMedicion,
+
+    analisisGrubbs: resultadoGrubbs,
+
+    resumen: {
+
+      totalRegistradas: mediciones.length + 1,
+
+      totalCandidatas: candidatas.length,
+
+      totalExcluidas: excluidas.length,
+
+      totalValidasConfirmadas: 0,
+
+      medicionesRequeridas: requeridas,
+
+      estado: analisis.estado
+
     }
+
+  });
+
+}
 
 
     analisis.analisisGrubbs = resultadoGrubbs;
@@ -2213,7 +2934,6 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
       estado: "excluida",
     }).session(session);
 
-  
     // actualizar el número de mediciones aceptadas
     analisis.totalMedicionesValidas = totalValidas;
 
@@ -2223,7 +2943,6 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
 
     // incrementar la versión del proceso de reemplazo
     analisis.versionReemplazos += 1;
-
 
     if (
       analisis.estado === "completo" &&
@@ -2268,12 +2987,11 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
       await session.abortTransaction().catch(console.error);
     }
 
-
     // detectar una clave de idempotencia duplicada
     if (error.code === 11000) {
       // buscar la medición que ya tiene registrada esa clave
       const medicionExistente = await Medicion.findOne({
-        claveIdempotencia: req.get("Idempotency-Key")
+        claveIdempotencia: req.get("Idempotency-Key"),
       }).catch(() => null);
 
       // comprobar si corresponde exactamente a la misma solicitud
@@ -2289,21 +3007,22 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
         // devolver la medición existente cuando sea un reintento
         if (mismaOperacion) {
           return res.status(200).json({
-            mensaje: "Esta solicitud de reemplazo ya fue procesada anteriormente.",
+            mensaje:
+              "Esta solicitud de reemplazo ya fue procesada anteriormente.",
             codigo: "SOLICITUD_REPETIDA",
             analisisId: medicionExistente.analisisId,
-            medicion: medicionExistente
+            medicion: medicionExistente,
           });
         }
       }
 
       // rechazar una clave utilizada con datos diferentes
       return res.status(409).json({
-        mensaje: "La clave de idempotencia ya fue utilizada con datos diferentes.",
-        codigo: "CLAVE_IDEMPOTENCIA_EN_CONFLICTO"
+        mensaje:
+          "La clave de idempotencia ya fue utilizada con datos diferentes.",
+        codigo: "CLAVE_IDEMPOTENCIA_EN_CONFLICTO",
       });
     }
-
 
     const conflicto =
       error.code === 112 ||
@@ -2342,6 +3061,611 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
   }
 });
 
+
+// consultar la evidencia de un empate significativo
+
+app.get("/api/control/evidencia-empate/:analisisId", async (req, res) => {
+
+  try {
+
+    const { analisisId } = req.params;
+
+    // validar el identificador del analisis
+
+    if (!mongoose.isValidObjectId(analisisId)) {
+
+      return res.status(400).json({
+        mensaje: "El identificador del analisis no es valido.",
+      });
+
+    }
+
+    // recuperar el analisis
+
+    const analisis = await Analisis.findById(
+      analisisId
+    ).lean();
+
+    if (!analisis) {
+
+      return res.status(404).json({
+        mensaje: "No se encontro el analisis.",
+      });
+
+    }
+
+    // verificar que exista un empate pendiente
+
+    if (analisis.estado !== "requiere_revision_empate") {
+
+      return res.status(409).json({
+        mensaje:
+          "El analisis no presenta un empate pendiente de investigacion.",
+        estadoActual: analisis.estado,
+      });
+
+    }
+
+    // recuperar las mediciones iniciales del analisis
+
+    const mediciones = await Medicion.find({
+      analisisId: analisis._id,
+      tipoMedicion: "inicial",
+    })
+      .sort({ fecha: 1, _id: 1 })
+      .lean();
+
+    // separar las mediciones segun su estado
+
+    const candidatas = mediciones.filter(
+      (m) => m.estado === "valida"
+    );
+
+    const excluidas = mediciones.filter(
+      (m) => m.estado === "excluida"
+    );
+
+    const pendientes = mediciones.filter(
+      (m) => m.estado === "pendiente_revision"
+    );
+
+    const requeridas = analisis.medicionesRequeridas || 20;
+
+    // comprobar la integridad del conjunto
+
+    if (
+      candidatas.length !== requeridas ||
+      pendientes.length !== 0 ||
+      candidatas.length + excluidas.length !== mediciones.length
+    ) {
+
+      return res.status(409).json({
+        mensaje:
+          "El conjunto de mediciones no es coherente con el estado del analisis.",
+      });
+
+    }
+
+    // reevaluar el conjunto para confirmar el empate
+
+    const resultadoGrubbs = pruebaGrubbs(
+      candidatas.map((m) => ({
+        fecha: m.fecha,
+        valor: m.valor,
+      }))
+    );
+
+    if (
+      !resultadoGrubbs ||
+      resultadoGrubbs.error ||
+      resultadoGrubbs.requiereRevisionEmpate !== true
+    ) {
+
+      return res.status(409).json({
+        mensaje:
+          "No se pudo confirmar el empate significativo.",
+      });
+
+    }
+
+    // identificar las mediciones extremas
+
+    const medicionesExtremas = candidatas
+      .filter(
+        (m) =>
+          m.valor === resultadoGrubbs.valorMinimo ||
+          m.valor === resultadoGrubbs.valorMaximo
+      )
+      .map((m) => ({
+
+        id: m._id,
+
+        fecha: m.fecha,
+
+        valor: m.valor,
+
+        nivelControl: m.nivelControl,
+
+        extremo:
+          m.valor === resultadoGrubbs.valorMinimo
+            ? "inferior"
+            : "superior",
+
+        distanciaRespectoMedia:
+          Math.abs(m.valor - resultadoGrubbs.media),
+
+        estado: m.estado,
+
+      }));
+
+    // generar la firma del conjunto investigado
+
+    const firmaConjunto = generarFirmaConjunto(
+      candidatas
+    );
+
+    // devolver la evidencia sin modificar los registros
+
+    return res.status(200).json({
+
+      mensaje:
+        "Evidencia del empate consultada correctamente.",
+
+      analisisId: analisis._id,
+
+      prueba: analisis.prueba,
+
+      nivelControl: analisis.nivelControl,
+
+      lote: analisis.lote,
+
+      equipo: analisis.equipo,
+
+      estado: analisis.estado,
+
+      firmaConjunto,
+
+      resumen: {
+
+        totalRegistradas: mediciones.length,
+
+        totalCandidatas: candidatas.length,
+
+        totalExcluidas: excluidas.length,
+
+        totalPendientes: pendientes.length,
+
+        totalValidasConfirmadas: 0,
+
+        medicionesRequeridas: requeridas,
+
+      },
+
+      resultadoGrubbs,
+
+      medicionesExtremas,
+
+      investigacionesAnteriores:
+        analisis.investigacionesEmpate || [],
+
+      permiteGenerarParametros: false,
+
+      requiereInvestigacion: true,
+
+    });
+
+  } catch (error) {
+
+    console.error(
+      "Error al consultar la evidencia del empate:",
+      error
+    );
+
+    return res.status(500).json({
+      mensaje:
+        "Ocurrio un error al consultar la evidencia del empate.",
+    });
+
+  }
+
+});
+
+
+// resolver una investigacion de empate significativo en grubbs
+
+app.patch("/api/control/resolver-empate/:analisisId", async (req, res) => {
+
+  let session;
+
+  try {
+
+    const { analisisId } = req.params;
+
+    const {
+      decision,
+      observaciones,
+      motivo,
+      autorizadoPor,
+      medicionId,
+      firmaConjunto,
+    } = req.body || {};
+
+    // validar el identificador del analisis
+
+    if (!mongoose.isValidObjectId(analisisId)) {
+
+      return res.status(400).json({
+        mensaje: "El identificador del analisis no es valido.",
+      });
+
+    }
+
+    // validar la decision documentada
+
+    if (!["conservar", "excluir"].includes(decision)) {
+
+      return res.status(400).json({
+        mensaje: "La decision debe ser conservar o excluir.",
+      });
+
+    }
+
+    // validar los datos de la investigacion
+
+    const camposObligatorios = [
+      observaciones,
+      motivo,
+      autorizadoPor,
+      firmaConjunto,
+    ];
+
+    if (
+      camposObligatorios.some(
+        (campo) =>
+          typeof campo !== "string" ||
+          campo.trim().length === 0
+      )
+    ) {
+
+      return res.status(400).json({
+        mensaje:
+          "Debes proporcionar observaciones, motivo, responsable y firma del conjunto.",
+      });
+
+    }
+
+    if (
+      decision === "excluir" &&
+      !mongoose.isValidObjectId(medicionId)
+    ) {
+
+      return res.status(400).json({
+        mensaje: "Debes identificar la medicion que deseas excluir.",
+      });
+
+    }
+
+    // iniciar la transaccion
+
+    session = await mongoose.startSession();
+
+    session.startTransaction();
+
+    // recuperar el analisis pendiente de investigacion
+
+    const analisis = await Analisis.findById(
+      analisisId
+    ).session(session);
+
+    if (
+      !analisis ||
+      analisis.estado !== "requiere_revision_empate"
+    ) {
+
+      await cancelarTransaccionSiActiva(session);
+
+      return res.status(409).json({
+        mensaje:
+          "El analisis no se encuentra pendiente de resolucion de empate.",
+      });
+
+    }
+
+    // recuperar el historial completo de mediciones iniciales
+
+    const mediciones = await Medicion.find({
+      analisisId: analisis._id,
+      tipoMedicion: "inicial",
+    })
+      .sort({ fecha: 1, _id: 1 })
+      .session(session);
+
+    const candidatas = mediciones.filter(
+      (m) => m.estado === "valida"
+    );
+
+    const pendientes = mediciones.filter(
+      (m) => m.estado === "pendiente_revision"
+    );
+
+    const requeridas = analisis.medicionesRequeridas || 20;
+
+    // comprobar la integridad del conjunto
+
+    if (
+      candidatas.length !== requeridas ||
+      pendientes.length !== 0
+    ) {
+
+      await cancelarTransaccionSiActiva(session);
+
+      return res.status(409).json({
+        mensaje:
+          "El conjunto no contiene las mediciones necesarias para resolver el empate.",
+      });
+
+    }
+
+    // verificar que el conjunto no haya cambiado
+
+    const firmaActual = generarFirmaConjunto(candidatas);
+
+    if (firmaConjunto !== firmaActual) {
+
+      await cancelarTransaccionSiActiva(session);
+
+      return res.status(409).json({
+        mensaje:
+          "El conjunto de mediciones ha cambiado. Consulta nuevamente el analisis.",
+        codigo: "CONJUNTO_MODIFICADO",
+      });
+
+    }
+
+    // comprobar nuevamente el resultado estadistico
+
+    const resultadoGrubbs = pruebaGrubbs(
+      candidatas.map((m) => ({
+        fecha: m.fecha,
+        valor: m.valor,
+      }))
+    );
+
+    if (
+      !resultadoGrubbs ||
+      resultadoGrubbs.error ||
+      resultadoGrubbs.requiereRevisionEmpate !== true
+    ) {
+
+      await cancelarTransaccionSiActiva(session);
+
+      return res.status(409).json({
+        mensaje:
+          "No se pudo confirmar el empate significativo.",
+      });
+
+    }
+
+    // identificar las mediciones extremas
+
+    const medicionesExtremas = candidatas.filter(
+      (m) =>
+        m.valor === resultadoGrubbs.valorMinimo ||
+        m.valor === resultadoGrubbs.valorMaximo
+    );
+
+    let medicionExcluida = null;
+
+    // impedir la exclusion de una medicion ajena al empate
+
+    if (decision === "excluir") {
+
+      medicionExcluida = medicionesExtremas.find(
+        (m) => String(m._id) === String(medicionId)
+      );
+
+      if (!medicionExcluida) {
+
+        await cancelarTransaccionSiActiva(session);
+
+        return res.status(400).json({
+          mensaje:
+            "La medicion seleccionada no pertenece a los valores extremos del empate.",
+        });
+
+      }
+
+    }
+
+    // bloquear modificaciones simultaneas del analisis
+
+    const bloqueo = await Analisis.updateOne(
+      {
+        _id: analisis._id,
+        estado: "requiere_revision_empate",
+        versionReemplazos: analisis.versionReemplazos,
+      },
+      {
+        $inc: {
+          versionReemplazos: 1,
+        },
+      },
+      { session }
+    );
+
+    if (bloqueo.modifiedCount !== 1) {
+
+      await cancelarTransaccionSiActiva(session);
+
+      return res.status(409).json({
+        mensaje:
+          "El analisis esta siendo modificado por otra solicitud.",
+      });
+
+    }
+
+    analisis.versionReemplazos += 1;
+
+    const fechaRevision = new Date();
+
+    // conservar la evidencia de la investigacion
+
+    analisis.investigacionesEmpate.push({
+
+      firmaConjunto: firmaActual,
+
+      decision,
+
+      observaciones: observaciones.trim(),
+
+      motivo: motivo.trim(),
+
+      autorizadoPor: autorizadoPor.trim(),
+
+      fechaRevision,
+
+      medicionesInvestigadas:
+        medicionesExtremas.map((m) => m._id),
+
+      medicionExcluidaId:
+        medicionExcluida?._id || null,
+
+      resultadoGrubbs,
+
+    });
+
+    // documentar la exclusion cuando corresponda
+
+    if (decision === "excluir") {
+
+      medicionExcluida.estado = "excluida";
+
+      medicionExcluida.decisionRevision = "excluir";
+
+      medicionExcluida.firmaConjuntoRevision = firmaActual;
+
+      medicionExcluida.investigacion = {
+        observaciones: observaciones.trim(),
+        fechaRevision,
+      };
+
+      medicionExcluida.exclusion = {
+        motivo: motivo.trim(),
+        autorizadoPor: autorizadoPor.trim(),
+        fechaExclusion: fechaRevision,
+      };
+
+      await medicionExcluida.save({ session });
+
+      analisis.estado = "requiere_reemplazo";
+
+      analisis.totalMedicionesValidas =
+        candidatas.length - 1;
+
+    } else {
+
+      // conservar la evidencia sin aprobar el empate significativo
+
+      analisis.estado = "requiere_revision_empate";
+
+      analisis.totalMedicionesValidas = 0;
+
+    }
+
+    // mantener bloqueadas las estadisticas definitivas
+
+    analisis.media = null;
+
+    analisis.desviacionEstandar = null;
+
+    analisis.coeficienteVariacion = null;
+
+    analisis.mediciones = [];
+
+    analisis.totalMediciones = mediciones.length;
+
+    analisis.analisisGrubbs = resultadoGrubbs;
+
+    await analisis.save({ session });
+
+    await confirmarTransaccion(session);
+
+    return res.status(200).json({
+
+      mensaje:
+        decision === "excluir"
+          ? "Exclusion documentada. Se requiere una medicion de reemplazo."
+          : "Investigacion documentada. El empate significativo permanece bloqueado.",
+
+      analisisId: analisis._id,
+
+      estado: analisis.estado,
+
+      decision,
+
+      medicionExcluidaId:
+        medicionExcluida?._id || null,
+
+      totalRegistradas: analisis.totalMediciones,
+
+      totalValidas: analisis.totalMedicionesValidas,
+
+      medicionesRequeridas: requeridas,
+
+      permiteGenerarParametros: false,
+
+    });
+
+  } catch (error) {
+
+    await cancelarTransaccionSiActiva(session);
+
+    console.error(
+      "Error al resolver el empate:",
+      error
+    );
+
+    if (
+      error.code === 112 ||
+      error.hasErrorLabel?.("TransientTransactionError")
+    ) {
+
+      return res.status(409).json({
+        mensaje:
+          "Conflicto de escritura. Consulta nuevamente el analisis.",
+      });
+
+    }
+
+    if (
+      error.hasErrorLabel?.("UnknownTransactionCommitResult")
+    ) {
+
+      return res.status(503).json({
+        mensaje:
+          "No se pudo confirmar el resultado de la transaccion. Consulta el analisis antes de reintentar.",
+      });
+
+    }
+
+    return res.status(500).json({
+      mensaje:
+        "Ocurrio un error al documentar la investigacion del empate.",
+    });
+
+  } finally {
+
+    if (session) {
+
+      await session.endSession();
+
+    }
+
+  }
+
+});
+
+
 app.patch("/api/control/revisar-medicion/:id", async (req, res) => {
   let session = null;
 
@@ -2357,17 +3681,15 @@ app.patch("/api/control/revisar-medicion/:id", async (req, res) => {
       });
     }
 
-// Iniciar la sesión de transacción
-session = await mongoose.startSession();
+    // Iniciar la sesión de transacción
+    session = await mongoose.startSession();
 
-session.startTransaction();
-   
-const medicion = await Medicion.findById(id)
-  .session(session);
+    session.startTransaction();
 
+    const medicion = await Medicion.findById(id).session(session);
 
     if (!medicion) {
-          await cancelarTransaccionSiActiva(session);
+      await cancelarTransaccionSiActiva(session);
       return res.status(404).json({
         mensaje: "No se encontró la medición.",
       });
@@ -2375,7 +3697,7 @@ const medicion = await Medicion.findById(id)
 
     // Verificar que pertenezca al conjunto inicial
     if (medicion.tipoMedicion !== "inicial") {
-          await cancelarTransaccionSiActiva(session);
+      await cancelarTransaccionSiActiva(session);
       return res.status(409).json({
         mensaje:
           "Este endpoint solo permite revisar mediciones iniciales. Las mediciones de seguimiento se evalúan mediante Levey-Jennings y Westgard.",
@@ -2384,46 +3706,42 @@ const medicion = await Medicion.findById(id)
 
     // Verificar que esté vinculada a un análisis
     if (!medicion.analisisId) {
-          await cancelarTransaccionSiActiva(session);
+      await cancelarTransaccionSiActiva(session);
       return res.status(409).json({
         mensaje: "La medición inicial no está vinculada a un análisis.",
       });
     }
 
-
-   //Verificar que el análisis exista y esté pendiente de revisión
+    //Verificar que el análisis exista y esté pendiente de revisión
 
     const analisisAsociado = await Analisis.findById(
-      medicion.analisisId
+      medicion.analisisId,
     ).session(session);
 
     if (!analisisAsociado) {
-
       await cancelarTransaccionSiActiva(session);
 
       return res.status(409).json({
         mensaje:
           "La medición tiene un análisis asociado, pero no se encontró el documento en MongoDB.",
-        codigo: "ANALISIS_NO_ENCONTRADO"
+        codigo: "ANALISIS_NO_ENCONTRADO",
       });
     }
 
     // Verificar que el análisis permita revisar mediciones
     if (analisisAsociado.estado !== "pendiente_revision") {
-
       await cancelarTransaccionSiActiva(session);
 
       return res.status(409).json({
         mensaje:
           "El análisis no se encuentra pendiente de revisión de mediciones.",
-        estadoActual: analisisAsociado.estado
+        estadoActual: analisisAsociado.estado,
       });
     }
 
-
     // Solo se pueden revisar mediciones pendientes
     if (medicion.estado !== "pendiente_revision") {
-          await cancelarTransaccionSiActiva(session);
+      await cancelarTransaccionSiActiva(session);
       return res.status(409).json({
         mensaje: "Esta medición no está pendiente de revisión.",
       });
@@ -2431,7 +3749,7 @@ const medicion = await Medicion.findById(id)
 
     // Validar la decisión
     if (!["conservar", "excluir"].includes(decision)) {
-          await cancelarTransaccionSiActiva(session);
+      await cancelarTransaccionSiActiva(session);
       return res.status(400).json({
         mensaje: "La decisión debe ser conservar o excluir.",
       });
@@ -2439,7 +3757,7 @@ const medicion = await Medicion.findById(id)
 
     // Exigir observaciones de la investigación
     if (typeof observaciones !== "string" || !observaciones.trim()) {
-          await cancelarTransaccionSiActiva(session);
+      await cancelarTransaccionSiActiva(session);
       return res.status(400).json({
         mensaje: "Debes documentar las observaciones de la investigación.",
       });
@@ -2453,7 +3771,7 @@ const medicion = await Medicion.findById(id)
         typeof autorizadoPor !== "string" ||
         !autorizadoPor.trim()
       ) {
-            await cancelarTransaccionSiActiva(session);
+        await cancelarTransaccionSiActiva(session);
         return res.status(400).json({
           mensaje:
             "Para excluir debes indicar el motivo técnico y quién autorizó.",
@@ -2461,22 +3779,21 @@ const medicion = await Medicion.findById(id)
       }
     }
 
-
     // PROTEGER CONTRA REVISIONES SIMULTÁNEAS
-   
+
     const bloqueoRevision = await Medicion.updateOne(
       {
         _id: medicion._id,
         analisisId: medicion.analisisId,
         tipoMedicion: "inicial",
-        estado: "pendiente_revision"
+        estado: "pendiente_revision",
       },
       {
         $currentDate: {
-          updatedAt: true
-        }
+          updatedAt: true,
+        },
       },
-      { session }
+      { session },
     );
 
     if (bloqueoRevision.matchedCount !== 1) {
@@ -2484,13 +3801,11 @@ const medicion = await Medicion.findById(id)
 
       return res.status(409).json({
         mensaje:
-          "La medición ya no está disponible para revisión. Consulta su estado actualizado."
+          "La medición ya no está disponible para revisión. Consulta su estado actualizado.",
       });
     }
 
-
-
-    //iniciar transaccion de revision 
+    //iniciar transaccion de revision
 
     medicion.investigacion = {
       observaciones: observaciones.trim(),
@@ -2513,12 +3828,11 @@ const medicion = await Medicion.findById(id)
       medicion.estado = "valida";
       medicion.decisionRevision = "conservar";
 
-  
       // consultar las mediciones del conjunto inicial
       const medicionesConjunto = await Medicion.find({
         analisisId: medicion.analisisId,
         tipoMedicion: "inicial",
-        estado: { $ne: "excluida" }
+        estado: { $ne: "excluida" },
       })
         .sort({ fecha: 1, _id: 1 })
         .session(session);
@@ -2526,12 +3840,10 @@ const medicion = await Medicion.findById(id)
       // comprobar que el conjunto tenga 20 mediciones
       if (medicionesConjunto.length !== 20) {
         throw new Error(
-          "No se puede conservar la medición porque el conjunto inicial no contiene exactamente 20 mediciones."
+          "No se puede conservar la medición porque el conjunto inicial no contiene exactamente 20 mediciones.",
         );
       }
 
-     
-      
       // incluir la medición investigada en el conjunto actualizado
       const conjuntoActualizado = medicionesConjunto.map((m) => {
         if (String(m._id) === String(medicion._id)) {
@@ -2547,207 +3859,232 @@ const medicion = await Medicion.findById(id)
 
     await medicion.save({ session });
 
-    // Actualizar el análisis relacionado con la medición
-    if (medicion.analisisId) {
-     const analisis = analisisAsociado;
+   
+// actualizar el analisis relacionado con la medicion
 
-      if (analisis) {
-        // Consultar únicamente las mediciones iniciales
-        // relacionadas con este análisis
-        const medicionesAnalisis = await Medicion.find({
-          analisisId: analisis._id,
-          tipoMedicion: "inicial",
-        }).session(session);
+const analisis = analisisAsociado;
 
-        // Contar las mediciones válidas
-        const totalValidas = medicionesAnalisis.filter(
-          (m) => m.estado === "valida",
-        ).length;
+// recuperar todas las mediciones iniciales del analisis
 
-        // Comprobar si hay revisiones pendientes
-        const hayPendientes = medicionesAnalisis.some(
-          (m) => m.estado === "pendiente_revision",
-        );
+const medicionesAnalisis = await Medicion.find({
+  analisisId: analisis._id,
+  tipoMedicion: "inicial",
+})
+  .sort({ fecha: 1, _id: 1 })
+  .session(session);
 
-        analisis.totalMedicionesValidas = totalValidas;
+// separar las mediciones segun su estado
 
-        
-if (hayPendientes) {
+const medicionesValidas = medicionesAnalisis.filter(
+  (m) => m.estado === "valida"
+);
 
-  analisis.estado = "pendiente_revision";
+const medicionesPendientes = medicionesAnalisis.filter(
+  (m) => m.estado === "pendiente_revision"
+);
 
-} else if (totalValidas < analisis.medicionesRequeridas) {
+const medicionesExcluidas = medicionesAnalisis.filter(
+  (m) => m.estado === "excluida"
+);
 
-  // indicar que faltan mediciones válidas
-  analisis.estado = "requiere_reemplazo";
+const requeridas = analisis.medicionesRequeridas || 20;
 
-  // eliminar estadísticas definitivas anteriores
-  analisis.media = null;
-  analisis.desviacionEstandar = null;
-  analisis.coeficienteVariacion = null;
+// actualizar los conteos historicos
 
-  // conservar el historial de las mediciones originales
-  // hasta que se complete el reemplazo obligatorio
+analisis.totalMediciones = medicionesAnalisis.length;
 
-} else if (totalValidas === analisis.medicionesRequeridas) {
+analisis.totalMedicionesValidas = medicionesValidas.length;
 
-          // Obtener únicamente las mediciones válidas
-          const medicionesValidas = medicionesAnalisis
-            .filter((m) => m.estado === "valida")
-            .sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
+// limpiar las estadisticas hasta confirmar el conjunto definitivo
 
-          // Preparar los datos para la prueba de Grubbs
-          const datosGrubbs = medicionesValidas.map((m) => ({
-            fecha: m.fecha,
-            valor: m.valor,
-          }));
+analisis.media = null;
 
-          // Reevaluar Grubbs con las 20 mediciones válidas
-          const resultadoGrubbs = pruebaGrubbs(datosGrubbs);
+analisis.desviacionEstandar = null;
 
-          if (resultadoGrubbs.error) {
-            throw new Error(resultadoGrubbs.error);
-          }
+analisis.coeficienteVariacion = null;
 
-          if (
-            resultadoGrubbs.esAtipico ||
-            resultadoGrubbs.requiereRevisionEmpate
-          ) {
-            // Conservar el resultado de Grubbs.
-            analisis.analisisGrubbs = resultadoGrubbs;
+analisis.mediciones = [];
 
-            if (resultadoGrubbs.requiereRevisionEmpate) {
-              // El empate significativo requiere revisión.
-              // No hay una única medición sospechosa.
-              analisis.estado = "requiere_revision_empate";
+// comprobar la integridad de los conteos
 
-              // No guardar estadísticas definitivas.
-              analisis.media = null;
-              analisis.desviacionEstandar = null;
-              analisis.coeficienteVariacion = null;
+if (
+  medicionesValidas.length +
+  medicionesPendientes.length +
+  medicionesExcluidas.length !== medicionesAnalisis.length
+) {
 
-              // Las 20 mediciones siguen registradas.
-              analisis.totalMedicionesValidas = medicionesValidas.length;
-            } else if (resultadoGrubbs.esAtipico === true) {
-              const medicionSospechosa =
-                medicionesValidas[resultadoGrubbs.indiceSospechoso];
-
-              if (!medicionSospechosa) {
-                throw new Error(
-                  "No se pudo identificar la medición sospechosa.",
-                );
-              }
-
-              // Generar la firma del conjunto actual de mediciones
-              const firmaActual = generarFirmaConjunto(medicionesValidas);
-
-              // Comprobar que la investigación corresponde
-              // exactamente al conjunto que estamos evaluando
-              const yaFueInvestigada =
-                medicionSospechosa.decisionRevision === "conservar" &&
-                medicionSospechosa.investigacion?.fechaRevision != null &&
-                medicionSospechosa.firmaConjuntoRevision != null &&
-                medicionSospechosa.firmaConjuntoRevision === firmaActual;
-
-           
-if (yaFueInvestigada) {
-
-  // mantener la medición investigada y conservada
-  medicionSospechosa.estado = "valida";
-
-  // verificar que existan exactamente 20 mediciones válidas
-  if (
-    medicionesValidas.length !== 20 ||
-    medicionesValidas.some((m) => m.estado !== "valida")
-  ) {
-    throw new Error(
-      "No se puede completar el análisis sin 20 mediciones válidas."
-    );
-  }
-
-  // calcular las estadísticas con las 20 mediciones aceptadas
-  const valoresValidos = medicionesValidas.map((m) => m.valor);
-
-  const estadisticasFinales =
-    calcularEstadisticas(valoresValidos);
-
-  // guardar los resultados estadísticos
-  analisis.media = estadisticasFinales.media;
-
-  analisis.desviacionEstandar =
-    estadisticasFinales.desviacionEstandar;
-
-  analisis.coeficienteVariacion =
-    estadisticasFinales.coeficienteVariacion;
-
-  analisis.totalMediciones =
-    estadisticasFinales.totalMediciones;
-
-  analisis.totalMedicionesValidas =
-    medicionesValidas.length;
-
-  // guardar las 20 mediciones aceptadas
-  analisis.mediciones = medicionesValidas.map((m) => ({
-    fecha: m.fecha,
-    valor: m.valor
-  }));
-
-  // conservar el resultado de grubbs y la investigación
-  analisis.analisisGrubbs = resultadoGrubbs;
-
-  // finalizar el análisis después de la investigación
-  analisis.estado = "completo";
-
-  // guardar la medición conservada dentro de la transacción
-  await medicionSospechosa.save({ session });
+  throw new Error(
+    "Los estados de las mediciones no son coherentes."
+  );
 
 }
 
+if (
+  medicionesValidas.length +
+  medicionesPendientes.length > requeridas
+) {
 
-              } else {
-                // El resultado necesita una investigación
-                medicionSospechosa.estado = "pendiente_revision";
+  throw new Error(
+    "El conjunto supera las mediciones requeridas."
+  );
 
-                await medicionSospechosa.save({ session });
+}
 
-                analisis.totalMedicionesValidas = medicionesValidas.length - 1;
-              }
-            }
-          } else {
-            // Calcular estadísticas definitivas
-            const valoresValidos = medicionesValidas.map((m) => m.valor);
+// determinar el estado del analisis
 
-            const estadisticasFinales = calcularEstadisticas(valoresValidos);
+if (medicionesPendientes.length > 0) {
 
-            // Actualizar los resultados del análisis
-           analisis.media = estadisticasFinales.media;
-analisis.desviacionEstandar = estadisticasFinales.desviacionEstandar;
-analisis.coeficienteVariacion =
-  estadisticasFinales.coeficienteVariacion;
+  analisis.estado = "pendiente_revision";
 
-analisis.totalMediciones = estadisticasFinales.totalMediciones;
-analisis.totalMedicionesValidas = medicionesValidas.length;
+} else if (medicionesValidas.length < requeridas) {
 
-            // Guardar únicamente las 20 mediciones válidas
-            // en el conjunto estadístico final
-            analisis.mediciones = medicionesValidas.map((m) => ({
-              fecha: m.fecha,
-              valor: m.valor,
-            }));
+  analisis.estado = "requiere_reemplazo";
 
-            // Guardar el resultado actualizado de Grubbs
-            analisis.analisisGrubbs = resultadoGrubbs;
+} else {
 
-            analisis.estado = "completo";
-          }
-        } else {
-          // Evitar completar análisis con más de 20 valores válidos
-          analisis.estado = "pendiente_revision";
-        }
+  // preparar las mediciones para reevaluar grubbs
 
-        await analisis.save({ session });
-      }
-    
+  const datosGrubbs = medicionesValidas.map((m) => ({
+    fecha: m.fecha,
+    valor: m.valor,
+  }));
+
+  const resultadoGrubbs = pruebaGrubbs(datosGrubbs);
+
+  // comprobar que la evaluacion sea valida
+
+  if (!resultadoGrubbs || resultadoGrubbs.error) {
+
+    throw new Error(
+      resultadoGrubbs?.error ||
+      "No se pudo completar la evaluacion de Grubbs."
+    );
+
+  }
+
+  analisis.analisisGrubbs = resultadoGrubbs;
+
+  let puedeCompletar = false;
+
+  // comprobar si existe un empate significativo
+
+  if (resultadoGrubbs.requiereRevisionEmpate) {
+
+    analisis.estado = "requiere_revision_empate";
+
+    analisis.totalMedicionesValidas = 0;
+
+  } else if (resultadoGrubbs.esAtipico) {
+
+    // identificar la medicion sospechosa
+
+    const indice = resultadoGrubbs.indiceSospechoso;
+
+    if (
+      !Number.isInteger(indice) ||
+      indice < 0 ||
+      indice >= medicionesValidas.length
+    ) {
+
+      throw new Error(
+        "No se pudo identificar la medicion sospechosa."
+      );
+
+    }
+
+    const medicionSospechosa = medicionesValidas[indice];
+
+    // conservar la identificacion exacta de la medicion
+
+    resultadoGrubbs.medicionSospechosa = {
+      id: medicionSospechosa._id,
+      fecha: medicionSospechosa.fecha,
+      valor: medicionSospechosa.valor,
+      nivelControl: medicionSospechosa.nivelControl,
+    };
+
+    // comprobar si ya fue investigada para este conjunto
+
+    const firmaActual = generarFirmaConjunto(
+      medicionesValidas
+    );
+
+    const yaFueInvestigada =
+      medicionSospechosa.decisionRevision === "conservar" &&
+      medicionSospechosa.investigacion?.fechaRevision != null &&
+      medicionSospechosa.firmaConjuntoRevision === firmaActual;
+
+    if (yaFueInvestigada) {
+
+      puedeCompletar = true;
+
+    } else {
+
+      // solicitar una nueva investigacion
+
+      medicionSospechosa.estado = "pendiente_revision";
+
+      await medicionSospechosa.save({ session });
+
+      analisis.estado = "pendiente_revision";
+
+      analisis.totalMedicionesValidas =
+        medicionesValidas.length - 1;
+
+    }
+
+  } else {
+
+    // permitir completar el conjunto sin valores atipicos
+
+    puedeCompletar = true;
+
+  }
+
+  analisis.analisisGrubbs = resultadoGrubbs;
+
+  // calcular las estadisticas definitivas cuando corresponda
+
+  if (puedeCompletar) {
+
+    if (medicionesValidas.length !== requeridas) {
+
+      throw new Error(
+        "El analisis no contiene las mediciones validas requeridas."
+      );
+
+    }
+
+    const estadisticasFinales = calcularEstadisticas(
+      medicionesValidas.map((m) => m.valor)
+    );
+
+    analisis.media = estadisticasFinales.media;
+
+    analisis.desviacionEstandar =
+      estadisticasFinales.desviacionEstandar;
+
+    analisis.coeficienteVariacion =
+      estadisticasFinales.coeficienteVariacion;
+
+    analisis.totalMedicionesValidas =
+      medicionesValidas.length;
+
+    analisis.mediciones = medicionesValidas.map((m) => ({
+      fecha: m.fecha,
+      valor: m.valor,
+    }));
+
+    analisis.estado = "completo";
+
+  }
+
+}
+
+// guardar el estado actualizado dentro de la transaccion
+
+await analisis.save({ session });
+
 
 
     await confirmarTransaccion(session);
@@ -2759,25 +4096,17 @@ analisis.totalMedicionesValidas = medicionesValidas.length;
           : "Medición revisada y conservada correctamente.",
       medicion,
     });
-  
   } catch (error) {
-
     // Cancelar únicamente si la transacción sigue activa.
     if (session && session.inTransaction()) {
       try {
         await session.abortTransaction();
       } catch (errorCancelacion) {
-        console.error(
-          "Error al cancelar la transacción:",
-          errorCancelacion
-        );
+        console.error("Error al cancelar la transacción:", errorCancelacion);
       }
     }
 
-
-    
     // CONFIRMACIÓN DE TRANSACCIÓN DESCONOCIDA
-
 
     const confirmacionDesconocida =
       typeof error.hasErrorLabel === "function" &&
@@ -2786,17 +4115,16 @@ analisis.totalMedicionesValidas = medicionesValidas.length;
     if (confirmacionDesconocida) {
       console.error(
         "No fue posible confirmar el resultado de la transacción:",
-        error.message
+        error.message,
       );
 
       return res.status(503).json({
         mensaje:
           "No se pudo determinar si la revisión fue guardada. Consulta el estado actualizado de la medición antes de intentar nuevamente.",
         codigo: "CONFIRMACION_DESCONOCIDA",
-        medicionId: req.params.id
+        medicionId: req.params.id,
       });
     }
-
 
     // IDENTIFICAR CONFLICTOS DE CONCURRENCIA
     const conflictoTransaccion =
@@ -2804,41 +4132,31 @@ analisis.totalMedicionesValidas = medicionesValidas.length;
       error.hasErrorLabel("TransientTransactionError");
 
     const conflictoEscritura =
-      error.code === 112 ||
-      error.codeName === "WriteConflict";
+      error.code === 112 || error.codeName === "WriteConflict";
 
     if (conflictoTransaccion || conflictoEscritura) {
-      console.warn(
-        "Conflicto al revisar la medición:",
-        error.message
-      );
+      console.warn("Conflicto al revisar la medición:", error.message);
 
       return res.status(409).json({
         mensaje:
           "La medición está siendo modificada por otra operación. Consulta su estado actualizado antes de volver a intentar.",
-        codigo: "CONFLICTO_REVISION"
+        codigo: "CONFLICTO_REVISION",
       });
     }
 
-
     // OTROS ERRORES DEL SERVIDOR
-
 
     console.error("Error al revisar medición:", error);
 
     return res.status(500).json({
       mensaje: "Error al revisar la medición.",
-      error: error.message
+      error: error.message,
     });
-
-
   } finally {
-
     // Liberar la sesión de MongoDB.
     if (session) {
       await session.endSession();
     }
-
   }
 });
 
@@ -3095,127 +4413,326 @@ app.post("/api/levey-jennings/grafica", async (req, res) => {
 
 //Endpoint para generar la grafica automaticamente
 
+// endpoint para generar la grafica automatica con parametros versionados
 
 app.get("/api/control/analisis/:analisisId/grafica", async (req, res) => {
   try {
     const { analisisId } = req.params;
 
-    // validar el identificador del análisis
+    // validar el identificador del analisis
+
     if (!mongoose.isValidObjectId(analisisId)) {
       return res.status(400).json({
-        mensaje: "El ID del análisis no es válido."
+        mensaje: "El ID del análisis no es válido.",
       });
     }
 
-    // consultar el análisis en mongodb
+    // consultar el analisis en mongodb
+
     const analisis = await Analisis.findById(analisisId);
 
     if (!analisis) {
       return res.status(404).json({
-        mensaje: "No se encontró el análisis."
+        mensaje: "No se encontró el análisis.",
       });
     }
 
-    // verificar que el análisis esté completo
+    // verificar que el analisis este completo
+
     if (analisis.estado !== "completo") {
       return res.status(409).json({
         mensaje: "El análisis debe estar completo para generar la gráfica.",
-        estado: analisis.estado
+        estado: analisis.estado,
       });
     }
 
-    // recuperar exclusivamente las mediciones válidas
+    // recuperar exclusivamente las mediciones validas
+
     const mediciones = await Medicion.find({
       analisisId: analisis._id,
       tipoMedicion: "inicial",
-      estado: "valida"
-    }).sort({ fecha: 1, _id: 1 });
+      estado: "valida",
+    }).sort({
+      fecha: 1,
+      _id: 1,
+    });
 
     // verificar que exista el conjunto completo
+
     const requeridas = analisis.medicionesRequeridas || 20;
 
     if (mediciones.length !== requeridas) {
       return res.status(409).json({
-        mensaje: "El análisis no tiene el número requerido de mediciones válidas.",
+        mensaje:
+          "El análisis no tiene el número requerido de mediciones válidas.",
         requeridas,
-        encontradas: mediciones.length
+        encontradas: mediciones.length,
       });
     }
 
-    // preparar los resultados para la gráfica
-    const resultados = mediciones.map((medicion) => ({
+    // recuperar los parametros objetivo vinculados al analisis
+
+    const parametros = analisis.parametrosUtilizados;
+
+    // generar la grafica preliminar cuando no existan parametros vinculados
+
+if (!parametros || !parametros.parametroId) {
+
+  if (
+    requeridas !== 20 ||
+    analisis.totalMedicionesValidas !== 20 ||
+    mediciones.length !== 20 ||
+    !Number.isFinite(analisis.media) ||
+    !Number.isFinite(analisis.desviacionEstandar) ||
+    analisis.desviacionEstandar <= 0
+  ) {
+    return res.status(409).json({
+      codigo: "ESTADISTICAS_PRELIMINARES_INVALIDAS",
+      mensaje:
+        "El analisis no cuenta con estadisticas validas para generar la grafica preliminar."
+    });
+  }
+
+  // comprobar la identidad y validez de las mediciones
+
+  const medicionesInvalidas = mediciones.some(
+    medicion =>
+      medicion.prueba !== analisis.prueba ||
+      medicion.nivelControl !== analisis.nivelControl ||
+      medicion.lote !== analisis.lote ||
+      medicion.equipo !== analisis.equipo ||
+      !Number.isFinite(medicion.valor) ||
+      !(medicion.fecha instanceof Date) ||
+      !Number.isFinite(medicion.fecha.getTime())
+  );
+
+  if (medicionesInvalidas) {
+    return res.status(409).json({
+      codigo: "MEDICIONES_INCONSISTENTES",
+      mensaje:
+        "Las mediciones del analisis presentan inconsistencias."
+    });
+  }
+
+  // preparar las mediciones iniciales validas
+
+  const resultadosPreliminares = mediciones.map(
+    medicion => ({
+      medicionId: medicion._id.toString(),
       fecha: medicion.fecha.toISOString().slice(0, 10),
       valor: medicion.valor
-    }));
+    })
+  );
 
+  // generar la grafica con las estadisticas del conjunto inicial
 
-
-    // consultar únicamente parámetros objetivo validados
-    const parametros = await ParametroControl.findOne({
-      prueba: analisis.prueba,
+  const imagenPreliminar =
+    await generarGraficaLeveyJennings({
+      prueba: `${analisis.prueba} - Preliminar`,
       nivelControl: analisis.nivelControl,
       lote: analisis.lote,
       equipo: analisis.equipo,
-      estado: "validado"
+      media: analisis.media,
+      desviacionEstandar: analisis.desviacionEstandar,
+      resultados: resultadosPreliminares,
+      alertas: [],
+      etapa: "inicial"
     });
 
+  // identificar la grafica como preliminar
 
-    // verificar que existan parámetros objetivo
+  res.setHeader(
+    "X-Tipo-Grafica",
+    "preliminar"
+  );
+
+  res.setHeader(
+    "Cache-Control",
+    "no-store"
+  );
+
+  res.setHeader(
+    "Content-Type",
+    "image/png"
+  );
+
+  res.setHeader(
+    "Content-Disposition",
+    'inline; filename="levey-jennings-preliminar.png"'
+  );
+
+  return res.status(200).send(imagenPreliminar);
+
+}
+
+    // verificar que existan parametros vinculados
+
     if (!parametros) {
-      return res.status(404).json({
-        mensaje:
-          "No existen parámetros objetivo registrados para esta prueba, nivel, lote y equipo.",
+      return res.status(409).json({
+        mensaje: "El análisis no cuenta con parámetros objetivo vinculados.",
+        codigo: "PARAMETROS_NO_VINCULADOS",
+        analisisId: analisis._id,
         prueba: analisis.prueba,
         nivelControl: analisis.nivelControl,
         lote: analisis.lote,
-        equipo: analisis.equipo
+        equipo: analisis.equipo,
       });
     }
 
-    // validar los parámetros objetivo recuperados
+    // validar la referencia a los parametros objetivo
+
+    if (
+      !parametros.parametroId ||
+      !mongoose.isValidObjectId(parametros.parametroId)
+    ) {
+      return res.status(409).json({
+        mensaje: "La referencia a los parámetros objetivo no es válida.",
+        codigo: "REFERENCIA_PARAMETROS_INVALIDA",
+      });
+    }
+
+    // validar la version de los parametros utilizados
+
+    if (!Number.isSafeInteger(parametros.version) || parametros.version < 1) {
+      return res.status(409).json({
+        mensaje: "La versión de los parámetros objetivo no es válida.",
+        codigo: "VERSION_PARAMETROS_INVALIDA",
+      });
+    }
+
+    // validar los parametros estadisticos almacenados
+
     if (
       !Number.isFinite(parametros.media) ||
       !Number.isFinite(parametros.desviacionEstandar) ||
       parametros.desviacionEstandar <= 0
     ) {
       return res.status(422).json({
-        mensaje: "Los parámetros objetivo registrados no son válidos."
+        mensaje: "Los parámetros objetivo vinculados no son válidos.",
+        codigo: "PARAMETROS_ESTADISTICOS_INVALIDOS",
       });
     }
 
+    // validar la trazabilidad de los parametros
 
-    // devolver los datos para comprobar la consulta
-    
-    // generar la gráfica con las mediciones válidas
-    // y los parámetros objetivo validados
+    const fechasTrazabilidad = [
+      parametros.fechaValidacion,
+      parametros.fechaActivacion,
+      parametros.fechaVinculacion,
+    ];
+
+    const responsablesTrazabilidad = [
+      parametros.validadoPor,
+      parametros.activadoPor,
+    ];
+
+    if (
+      fechasTrazabilidad.some(
+        (fecha) =>
+          !(fecha instanceof Date) || !Number.isFinite(fecha.getTime()),
+      ) ||
+      responsablesTrazabilidad.some(
+        (responsable) =>
+          typeof responsable !== "string" || responsable.trim() === "",
+      )
+    ) {
+      return res.status(409).json({
+        mensaje:
+          "Los parámetros vinculados no cuentan con trazabilidad completa.",
+        codigo: "TRAZABILIDAD_PARAMETROS_INCOMPLETA",
+      });
+    }
+
+    // verificar la coherencia cronologica de la trazabilidad
+
+    if (
+      parametros.fechaValidacion.getTime() >
+        parametros.fechaActivacion.getTime() ||
+      parametros.fechaActivacion.getTime() >
+        parametros.fechaVinculacion.getTime() ||
+      parametros.fechaVinculacion.getTime() > Date.now()
+    ) {
+      return res.status(409).json({
+        mensaje:
+          "Las fechas de trazabilidad de los parámetros no son coherentes.",
+        codigo: "FECHAS_TRAZABILIDAD_INVALIDAS",
+      });
+    }
+
+    // validar las mediciones recuperadas
+
+    const medicionesInvalidas = mediciones.some(
+      (medicion) =>
+        !Number.isFinite(medicion.valor) ||
+        !(medicion.fecha instanceof Date) ||
+        !Number.isFinite(medicion.fecha.getTime()),
+    );
+
+    if (medicionesInvalidas) {
+      return res.status(422).json({
+        mensaje:
+          "El análisis contiene mediciones no válidas para generar la gráfica.",
+        codigo: "MEDICIONES_INVALIDAS",
+      });
+    }
+
+    // preparar los resultados para la grafica
+
+    const resultados = mediciones.map((medicion) => ({
+      fecha: medicion.fecha.toISOString().slice(0, 10),
+      valor: medicion.valor,
+    }));
+
+    // generar la grafica con los parametros originales vinculados
+
     const imagen = await generarGraficaLeveyJennings({
-      prueba: analisis.prueba,
-      media: parametros.media,
-      desviacionEstandar: parametros.desviacionEstandar,
-      resultados,
-      alertas: []
-    });
+  prueba: analisis.prueba,
+  nivelControl: analisis.nivelControl,
+  lote: analisis.lote,
+  equipo: analisis.equipo,
+  version: parametros.version,
+  media: parametros.media,
+  desviacionEstandar: parametros.desviacionEstandar,
+  resultados,
+  alertas: [],
+  etapa: "inicial"
+});
 
-    // devolver la gráfica en formato PNG
+res.setHeader(
+  "X-Tipo-Grafica",
+  "inicial-versionada"
+);
+
+    // incluir la identificacion de los parametros utilizados
+
+    res.setHeader("X-Parametro-Control-Id", parametros.parametroId.toString());
+
+    res.setHeader("X-Version-Parametros", parametros.version.toString());
+
+    // evitar almacenar una copia desactualizada de la grafica
+
+    res.setHeader("Cache-Control", "no-store");
+
+    // devolver la grafica en formato png
+
     res.setHeader("Content-Type", "image/png");
 
     res.setHeader(
       "Content-Disposition",
-      'inline; filename="grafica-levey-jennings.png"'
+      'inline; filename="grafica-levey-jennings.png"',
     );
 
     return res.status(200).send(imagen);
-
-
   } catch (error) {
-    console.error("Error al consultar datos para la gráfica:", error);
+    // controlar los errores del servidor
+
+    console.error("Error al generar la grafica de Levey-Jennings:", error);
 
     return res.status(500).json({
-      mensaje: "No fue posible recuperar los datos para la gráfica."
+      mensaje: "No fue posible generar la gráfica de Levey-Jennings.",
     });
   }
 });
-
 
 // Endpoint para consultar el historial de mediciones con filtros
 
@@ -3262,19 +4779,21 @@ app.get("/api/control/historial", async (req, res) => {
   }
 });
 
-// Endpoint para registrar parámetros de control
+// endpoint para registrar versiones de parametros de control
 
 app.post("/api/control/parametros", async (req, res) => {
   try {
     const { prueba, nivelControl, lote, equipo, media, desviacionEstandar } =
       req.body;
 
-    // Validar campos obligatorios
+    // validar los campos de identificacion
+
+    const camposIdentificacion = [prueba, nivelControl, lote, equipo];
+
     if (
-      !prueba ||
-      !nivelControl ||
-      !lote ||
-      !equipo ||
+      camposIdentificacion.some(
+        (campo) => typeof campo !== "string" || campo.trim() === "",
+      ) ||
       media === undefined ||
       desviacionEstandar === undefined
     ) {
@@ -3283,7 +4802,8 @@ app.post("/api/control/parametros", async (req, res) => {
       });
     }
 
-    // Validar valores numéricos
+    // validar los valores estadisticos
+
     if (
       !Number.isFinite(media) ||
       !Number.isFinite(desviacionEstandar) ||
@@ -3291,97 +4811,321 @@ app.post("/api/control/parametros", async (req, res) => {
     ) {
       return res.status(400).json({
         mensaje:
-          "La media debe ser numérica y la desviación estándar debe ser mayor que cero",
+          "La media debe ser numerica y la desviacion estandar debe ser mayor que cero",
       });
     }
 
-    // Crear parámetros
+    // identificar el conjunto de control
+
+    const conjuntoControl = {
+      prueba: prueba.trim(),
+      nivelControl: nivelControl.trim(),
+      lote: lote.trim(),
+      equipo: equipo.trim(),
+    };
+
+    // buscar la ultima version registrada
+
+    const ultimaVersion = await ParametroControl.findOne(conjuntoControl).sort({
+      version: -1,
+    });
+
+    // calcular el numero de la nueva version
+
+    const nuevaVersion = ultimaVersion ? ultimaVersion.version + 1 : 1;
+
+    // crear una nueva version sin modificar las anteriores
+
     const nuevoParametro = new ParametroControl({
-      prueba,
-      nivelControl,
-      lote,
-      equipo,
+      ...conjuntoControl,
       media,
       desviacionEstandar,
+      version: nuevaVersion,
+      activo: false,
+      estado: "pendiente_validacion",
+      fechaValidacion: null,
+      validadoPor: null,
+      analisisOrigenId: null,
+      versionAnteriorId: ultimaVersion ? ultimaVersion._id : null,
     });
+
+    // guardar la nueva version
 
     await nuevoParametro.save();
 
-    res.status(201).json({
-      mensaje: "Parámetros de control registrados correctamente",
+    // devolver el resultado del registro
+
+    return res.status(201).json({
+      mensaje: "Parametros de control registrados correctamente",
+      version: nuevaVersion,
+      requiereValidacion: true,
       parametro: nuevoParametro,
     });
   } catch (error) {
+    // controlar los conflictos de unicidad
+
     if (error.code === 11000) {
       return res.status(409).json({
-        mensaje: "Ya existen parámetros para esta prueba, nivel, lote y equipo",
+        mensaje:
+          "Conflicto al registrar la version de los parametros de control",
       });
     }
 
-    console.error("Error al registrar parámetros:", error);
+    // controlar los errores del servidor
 
-    res.status(500).json({
-      mensaje: "Error al registrar los parámetros",
-      error: error.message,
+    console.error("Error al registrar parametros:", error);
+
+    return res.status(500).json({
+      mensaje: "Error al registrar los parametros",
     });
   }
 });
 
+// endpoint para registrar parametros candidatos desde grubbs
+
+app.post(
+  "/api/control/analisis/:analisisId/registrar-parametros",
+  async (req, res) => {
+    let session;
+
+    try {
+      const { analisisId } = req.params;
+
+      // validar el identificador del analisis
+
+      if (!mongoose.isValidObjectId(analisisId)) {
+        return res.status(400).json({
+          mensaje: "El ID del análisis no es válido.",
+        });
+      }
+
+      // iniciar la sesion de mongodb
+
+      session = await mongoose.startSession();
+
+      let resultadoRegistro;
+
+      // ejecutar el registro dentro de una transaccion
+
+      await session.withTransaction(async () => {
+        // consultar el analisis de origen
+
+        const analisis = await Analisis.findById(analisisId).session(session);
+
+        // comprobar que exista el analisis
+
+        if (!analisis) {
+          const error = new Error("No se encontró el análisis de Grubbs.");
+
+          error.status = 404;
+
+          throw error;
+        }
+
+        // comprobar que el analisis este completo
+
+        if (analisis.estado !== "completo") {
+          const error = new Error(
+            "El análisis debe estar completo para registrar los parámetros.",
+          );
+
+          error.status = 409;
+
+          throw error;
+        }
+
+        // verificar el numero de mediciones validas
+
+        if (
+          analisis.medicionesRequeridas !== 20 ||
+          analisis.totalMedicionesValidas !== 20
+        ) {
+          const error = new Error(
+            "El análisis debe contar con 20 mediciones válidas.",
+          );
+
+          error.status = 409;
+
+          throw error;
+        }
+
+        // verificar los estadisticos definitivos
+
+        if (
+          !Number.isFinite(analisis.media) ||
+          !Number.isFinite(analisis.desviacionEstandar) ||
+          analisis.desviacionEstandar <= 0
+        ) {
+          const error = new Error(
+            "Los estadísticos definitivos del análisis no son válidos.",
+          );
+
+          error.status = 422;
+
+          throw error;
+        }
+
+        // registrar los parametros candidatos
+
+        resultadoRegistro = await registrarParametrosDesdeGrubbs({
+          analisisId,
+          session,
+        });
+      });
+
+      // comprobar si los parametros ya estaban registrados
+
+      if (!resultadoRegistro.creado) {
+        return res.status(200).json({
+          mensaje: "El análisis ya cuenta con parámetros registrados.",
+          ...resultadoRegistro,
+        });
+      }
+
+      // devolver el resultado del nuevo registro
+
+      return res.status(201).json({
+        mensaje:
+          "Parámetros candidatos registrados correctamente desde Grubbs.",
+        ...resultadoRegistro,
+      });
+    } catch (error) {
+      // controlar conflictos de unicidad
+
+      if (error.code === 11000) {
+        return res.status(409).json({
+          mensaje:
+            "Existe un conflicto con el registro o la versión de los parámetros.",
+          codigo: "CONFLICTO_REGISTRO_PARAMETROS",
+        });
+      }
+
+      // controlar errores identificados
+
+      if (error.status) {
+        return res.status(error.status).json({
+          mensaje: error.message,
+        });
+      }
+
+      // controlar errores inesperados
+
+      console.error("Error al registrar parametros desde Grubbs:", error);
+
+      return res.status(500).json({
+        mensaje: "No fue posible registrar los parámetros desde Grubbs.",
+      });
+    } finally {
+      // cerrar la sesion de mongodb
+
+      if (session) {
+        await session.endSession();
+      }
+    }
+  },
+);
+
+// endpoint para validar una version de los parametros objetivo
+
 app.patch("/api/control/parametros/:id/validar", async (req, res) => {
   try {
     const { id } = req.params;
+    const { validadoPor } = req.body || {};
 
-    // Validar identificador de MongoDB
+    // validar identificador de mongodb
+
     if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({
-        mensaje: "El ID del parámetro no es válido.",
+        mensaje: "El ID del parametro no es valido.",
       });
     }
 
-    // Buscar los parámetros registrados
+    // validar el responsable de la validacion
+
+    if (typeof validadoPor !== "string" || validadoPor.trim() === "") {
+      return res.status(400).json({
+        mensaje: "El responsable de la validacion es obligatorio.",
+      });
+    }
+
+    // buscar la version de los parametros registrados
+
     const parametro = await ParametroControl.findById(id);
 
     if (!parametro) {
       return res.status(404).json({
-        mensaje: "No se encontraron los parámetros de control.",
+        mensaje: "No se encontraron los parametros de control.",
       });
     }
 
-    // Evitar validar nuevamente
+    // evitar validar nuevamente los parametros
+
     if (parametro.estado === "validado") {
       return res.status(409).json({
-        mensaje: "Estos parámetros ya están validados.",
+        mensaje: "Estos parametros ya estan validados.",
       });
     }
 
-    // Solo se permiten parámetros pendientes
+    // comprobar que los parametros esten pendientes de validacion
+
     if (parametro.estado !== "pendiente_validacion") {
       return res.status(409).json({
-        mensaje: "Los parámetros no están pendientes de validación.",
+        mensaje: "Los parametros no estan pendientes de validacion.",
       });
     }
 
-    // Comprobar que los valores sean válidos
+    // comprobar que la version no se encuentre activa
+
+    if (parametro.activo !== false) {
+      return res.status(409).json({
+        mensaje: "No se puede validar una version que se encuentra activa.",
+      });
+    }
+
+    // comprobar que los valores estadisticos sean validos
+
     if (
       !Number.isFinite(parametro.media) ||
       !Number.isFinite(parametro.desviacionEstandar) ||
       parametro.desviacionEstandar <= 0
     ) {
       return res.status(400).json({
-        mensaje: "La media o desviación estándar no son válidas.",
+        mensaje: "La media o desviacion estandar no son validas.",
       });
     }
 
-    // Actualizar de forma condicional para evitar
-    // validar un registro cuyo estado haya cambiado
+    // comprobar que el numero de version sea valido
+
+    if (!Number.isSafeInteger(parametro.version) || parametro.version < 1) {
+      return res.status(409).json({
+        mensaje: "La version de los parametros no es valida.",
+      });
+    }
+
+    // registrar la fecha de validacion
+
+    const fechaValidacion = new Date();
+
+    // actualizar los parametros de forma condicional
+
     const parametroValidado = await ParametroControl.findOneAndUpdate(
       {
         _id: id,
         estado: "pendiente_validacion",
+        activo: false,
+        version: parametro.version,
+        prueba: parametro.prueba,
+        nivelControl: parametro.nivelControl,
+        lote: parametro.lote,
+        equipo: parametro.equipo,
+        media: parametro.media,
+        desviacionEstandar: parametro.desviacionEstandar,
       },
       {
         $set: {
           estado: "validado",
+          fechaValidacion: fechaValidacion,
+          validadoPor: validadoPor.trim(),
         },
       },
       {
@@ -3390,95 +5134,704 @@ app.patch("/api/control/parametros/:id/validar", async (req, res) => {
       },
     );
 
+    // comprobar que los parametros no hayan cambiado
+
     if (!parametroValidado) {
       return res.status(409).json({
-        mensaje: "El estado cambió durante la validación.",
+        mensaje: "Los parametros cambiaron durante la validacion.",
       });
     }
 
+    // devolver el resultado de la validacion
+
     return res.status(200).json({
       mensaje: "Parámetros de control validados correctamente.",
+      version: parametroValidado.version,
+      requiereActivacion: true,
       parametro: parametroValidado,
     });
   } catch (error) {
-    console.error("Error al validar parámetros:", error);
+    console.error("Error al validar parametros:", error);
 
     return res.status(500).json({
-      mensaje: "Error al validar los parámetros de control.",
-      error: error.message,
+      mensaje: "Error al validar los parametros de control.",
     });
   }
 });
 
-// Endpoint para consultar parámetros de control con filtros
+// endpoint para activar una version de los parametros objetivo
+
+app.patch("/api/control/parametros/:id/activar", async (req, res) => {
+  let session;
+
+  try {
+    const { id } = req.params;
+
+    const { activadoPor } = req.body || {};
+
+    // validar identificador de mongodb
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        mensaje: "El ID del parametro no es valido.",
+      });
+    }
+
+    // validar el responsable de la activacion
+
+    if (typeof activadoPor !== "string" || activadoPor.trim() === "") {
+      return res.status(400).json({
+        mensaje: "El responsable de la activacion es obligatorio.",
+      });
+    }
+
+    // normalizar el nombre del responsable
+
+    const responsableActivacion = activadoPor.trim();
+
+    // iniciar la sesion de mongodb
+
+    session = await mongoose.startSession();
+
+    let resultadoActivacion;
+
+    // ejecutar la activacion mediante una transaccion
+
+    await session.withTransaction(async () => {
+      // buscar la version que se desea activar
+
+      const parametro = await ParametroControl.findById(id).session(session);
+
+      if (!parametro) {
+        const error = new Error("No se encontraron los parametros de control.");
+
+        error.status = 404;
+
+        throw error;
+      }
+
+      // comprobar que los parametros esten validados
+
+      if (parametro.estado !== "validado") {
+        const error = new Error(
+          "Los parametros deben estar validados antes de activarse.",
+        );
+
+        error.status = 409;
+
+        throw error;
+      }
+
+      // comprobar la trazabilidad de la validacion
+
+      if (
+        typeof parametro.validadoPor !== "string" ||
+        parametro.validadoPor.trim() === "" ||
+        !(parametro.fechaValidacion instanceof Date) ||
+        !Number.isFinite(parametro.fechaValidacion.getTime())
+      ) {
+        const error = new Error(
+          "Los parametros no cuentan con una validacion documentada.",
+        );
+
+        error.status = 409;
+
+        throw error;
+      }
+
+      // comprobar que los parametros estadisticos sean validos
+
+      if (
+        !Number.isFinite(parametro.media) ||
+        !Number.isFinite(parametro.desviacionEstandar) ||
+        parametro.desviacionEstandar <= 0
+      ) {
+        const error = new Error("Los parametros estadisticos no son validos.");
+
+        error.status = 400;
+
+        throw error;
+      }
+
+      // comprobar el numero de version
+
+      if (!Number.isSafeInteger(parametro.version) || parametro.version < 1) {
+        const error = new Error("El numero de version no es valido.");
+
+        error.status = 409;
+
+        throw error;
+      }
+
+      // evitar activar nuevamente la misma version
+
+      if (parametro.activo === true) {
+        const error = new Error("Esta version ya se encuentra activa.");
+
+        error.status = 409;
+
+        throw error;
+      }
+
+      // identificar el conjunto de control
+
+      const conjuntoControl = {
+        prueba: parametro.prueba,
+        nivelControl: parametro.nivelControl,
+        lote: parametro.lote,
+        equipo: parametro.equipo,
+      };
+
+      // buscar la version actualmente activa
+
+      const versionActiva = await ParametroControl.findOne({
+        ...conjuntoControl,
+        activo: true,
+      }).session(session);
+
+      // evitar regresar a una version anterior a la vigente
+
+      if (versionActiva && versionActiva.version >= parametro.version) {
+        const error = new Error(
+          "No se puede activar una version anterior a la vigente.",
+        );
+
+        error.status = 409;
+
+        throw error;
+      }
+
+      // establecer la fecha del cambio de version
+
+      const fechaCambioVersion = new Date();
+
+      // verificar la coherencia de la fecha de validacion
+
+      if (parametro.fechaValidacion.getTime() > fechaCambioVersion.getTime()) {
+        const error = new Error(
+          "La fecha de validación no puede ser posterior a la fecha de activación.",
+        );
+
+        error.status = 409;
+
+        throw error;
+      }
+
+      // impedir la reactivacion de versiones previamente utilizadas
+
+      if (
+        parametro.fechaActivacion != null ||
+        parametro.activadoPor != null ||
+        parametro.fechaDesactivacion != null ||
+        parametro.desactivadoPor != null
+      ) {
+        const error = new Error(
+          "Esta versión cuenta con un historial de activación previo.",
+        );
+
+        error.status = 409;
+
+        throw error;
+      }
+
+      // desactivar la version anterior
+
+      if (versionActiva) {
+        const resultadoDesactivacion = await ParametroControl.updateOne(
+          {
+            _id: versionActiva._id,
+            activo: true,
+          },
+          {
+            $set: {
+              activo: false,
+              fechaDesactivacion: fechaCambioVersion,
+              desactivadoPor: responsableActivacion,
+            },
+          },
+          {
+            session,
+            runValidators: true,
+          },
+        );
+
+        if (resultadoDesactivacion.modifiedCount !== 1) {
+          const error = new Error(
+            "No fue posible desactivar la version anterior.",
+          );
+
+          error.status = 409;
+
+          throw error;
+        }
+      }
+
+      // activar la nueva version
+
+      const parametroActivado = await ParametroControl.findOneAndUpdate(
+        {
+          _id: parametro._id,
+          estado: "validado",
+          activo: false,
+        },
+        {
+          $set: {
+            activo: true,
+            fechaActivacion: fechaCambioVersion,
+            activadoPor: responsableActivacion,
+            fechaDesactivacion: null,
+            desactivadoPor: null,
+          },
+        },
+        {
+          new: true,
+          runValidators: true,
+          session,
+        },
+      );
+
+      if (!parametroActivado) {
+        const error = new Error("No fue posible activar la nueva version.");
+
+        error.status = 409;
+
+        throw error;
+      }
+
+      // preparar el resultado de la vinculacion
+
+      let analisisVinculado = null;
+
+      // comprobar si los parametros provienen de grubbs
+
+      if (parametroActivado.analisisOrigenId != null) {
+        // validar el identificador del analisis de origen
+
+        if (!mongoose.isValidObjectId(parametroActivado.analisisOrigenId)) {
+          const error = new Error(
+            "El identificador del análisis de origen no es válido.",
+          );
+
+          error.status = 409;
+
+          throw error;
+        }
+
+        // recuperar el analisis de origen
+
+        const analisisOrigen = await Analisis.findById(
+          parametroActivado.analisisOrigenId,
+        ).session(session);
+
+        // comprobar que exista el analisis
+
+        if (!analisisOrigen) {
+          const error = new Error(
+            "No se encontró el análisis de origen de los parámetros.",
+          );
+
+          error.status = 409;
+
+          throw error;
+        }
+
+        // comprobar que el analisis este completo
+
+        if (
+          analisisOrigen.estado !== "completo" ||
+          analisisOrigen.medicionesRequeridas !== 20 ||
+          analisisOrigen.totalMedicionesValidas !== 20
+        ) {
+          const error = new Error(
+            "El análisis de origen no cuenta con 20 mediciones válidas.",
+          );
+
+          error.status = 409;
+
+          throw error;
+        }
+
+        // verificar la identidad del conjunto de control
+
+        const identidadCompatible = Object.entries(conjuntoControl).every(
+          ([campo, valor]) =>
+            typeof valor === "string" &&
+            valor.trim() !== "" &&
+            analisisOrigen[campo] === valor,
+        );
+
+        if (!identidadCompatible) {
+          const error = new Error(
+            "El análisis de origen pertenece a otro conjunto de control.",
+          );
+
+          error.status = 409;
+
+          throw error;
+        }
+
+        // verificar la coincidencia de los estadisticos
+
+        if (
+          analisisOrigen.media !== parametroActivado.media ||
+          analisisOrigen.desviacionEstandar !==
+            parametroActivado.desviacionEstandar
+        ) {
+          const error = new Error(
+            "Los parámetros no coinciden con los estadísticos del análisis de origen.",
+          );
+
+          error.status = 409;
+
+          throw error;
+        }
+
+        // comprobar las mediciones validas almacenadas
+
+        const medicionesOrigen = await Medicion.find({
+          analisisId: analisisOrigen._id,
+          tipoMedicion: "inicial",
+          estado: "valida",
+        }).session(session);
+
+        if (medicionesOrigen.length !== 20) {
+          const error = new Error(
+            "No se encontraron las 20 mediciones válidas del análisis de origen.",
+          );
+
+          error.status = 409;
+
+          throw error;
+        }
+
+        // verificar la identidad y los valores de las mediciones
+
+        const medicionesIncompatibles = medicionesOrigen.some(
+          (medicion) =>
+            !Number.isFinite(medicion.valor) ||
+            !(medicion.fecha instanceof Date) ||
+            !Number.isFinite(medicion.fecha.getTime()) ||
+            Object.entries(conjuntoControl).some(
+              ([campo, valor]) => medicion[campo] !== valor,
+            ),
+        );
+
+        if (medicionesIncompatibles) {
+          const error = new Error(
+            "El análisis de origen contiene mediciones incompatibles.",
+          );
+
+          error.status = 409;
+
+          throw error;
+        }
+
+        // impedir sobrescribir parametros previamente vinculados
+
+        if (analisisOrigen.parametrosUtilizados != null) {
+          const error = new Error(
+            "El análisis de origen ya cuenta con parámetros vinculados.",
+          );
+
+          error.status = 409;
+
+          throw error;
+        }
+
+        // preparar la copia de los parametros utilizados
+
+        const parametrosUtilizados = {
+          parametroId: parametroActivado._id,
+
+          version: parametroActivado.version,
+
+          media: parametroActivado.media,
+
+          desviacionEstandar: parametroActivado.desviacionEstandar,
+
+          fechaValidacion: parametroActivado.fechaValidacion,
+
+          validadoPor: parametroActivado.validadoPor,
+
+          fechaActivacion: parametroActivado.fechaActivacion,
+
+          activadoPor: parametroActivado.activadoPor,
+
+          fechaVinculacion: fechaCambioVersion,
+        };
+
+        // vincular los parametros al analisis de origen
+
+        analisisVinculado = await Analisis.findOneAndUpdate(
+          {
+            _id: analisisOrigen._id,
+            ...conjuntoControl,
+            estado: "completo",
+            medicionesRequeridas: 20,
+            totalMedicionesValidas: 20,
+            media: parametroActivado.media,
+            desviacionEstandar: parametroActivado.desviacionEstandar,
+            parametrosUtilizados: null,
+          },
+          {
+            $set: {
+              parametrosUtilizados,
+            },
+          },
+          {
+            new: true,
+            runValidators: true,
+            session,
+          },
+        );
+
+        // comprobar que la vinculacion se realizo correctamente
+
+        if (!analisisVinculado) {
+          const error = new Error(
+            "No fue posible vincular los parámetros al análisis de origen.",
+          );
+
+          error.status = 409;
+
+          throw error;
+        }
+      }
+
+      // verificar que exista una sola version activa
+
+      const totalVersionesActivas = await ParametroControl.countDocuments({
+        ...conjuntoControl,
+        activo: true,
+      }).session(session);
+
+      if (totalVersionesActivas !== 1) {
+        const error = new Error(
+          "No se pudo garantizar una unica version activa.",
+        );
+
+        error.status = 409;
+
+        throw error;
+      }
+
+      // preparar el resultado de la activacion
+
+      // preparar el resultado de la activacion
+
+      resultadoActivacion = {
+        mensaje: "Version de parametros activada correctamente.",
+
+        versionActivada: parametroActivado.version,
+
+        versionDesactivada: versionActiva ? versionActiva.version : null,
+
+        versionDesactivadaId: versionActiva ? versionActiva._id : null,
+
+        fechaActivacion: fechaCambioVersion,
+
+        activadoPor: responsableActivacion,
+
+        fechaDesactivacionAnterior: versionActiva ? fechaCambioVersion : null,
+
+        desactivadoPorAnterior: versionActiva ? responsableActivacion : null,
+        totalVersionesActivas,
+
+        vinculacionRealizada: analisisVinculado !== null,
+
+        analisisOrigenId: parametroActivado.analisisOrigenId ?? null,
+
+        analisisVinculadoId: analisisVinculado ? analisisVinculado._id : null,
+
+        parametrosVinculados: analisisVinculado
+          ? analisisVinculado.parametrosUtilizados
+          : null,
+
+        parametro: parametroActivado,
+      };
+    });
+
+    // devolver el resultado despues de confirmar la transaccion
+
+    return res.status(200).json(resultadoActivacion);
+  } catch (error) {
+    // controlar los conflictos de unicidad
+
+    if (error.code === 11000) {
+      return res.status(409).json({
+        mensaje: "Existe un conflicto entre las versiones activas.",
+      });
+    }
+
+    // controlar los errores de validacion
+
+    if (error.status) {
+      return res.status(error.status).json({
+        mensaje: error.message,
+      });
+    }
+
+    // controlar los errores del servidor
+
+    console.error("Error al activar parametros:", error);
+
+    return res.status(500).json({
+      mensaje: "Error al activar la version de los parametros.",
+    });
+  } finally {
+    // finalizar la sesion de mongodb
+
+    if (session) {
+      await session.endSession();
+    }
+  }
+});
+
+// endpoint para consultar parametros de control con filtros y versiones
 
 app.get("/api/control/parametros", async (req, res) => {
   try {
-    const { prueba, nivelControl, lote, equipo } = req.query;
+    // obtener los filtros de la consulta
 
-    // Construir filtros
+    const { prueba, nivelControl, lote, equipo, version, estado, activo } =
+      req.query;
+
+    // construir los filtros de identificacion
+
     const filtros = {};
 
-    if (prueba) filtros.prueba = prueba;
-    if (nivelControl) filtros.nivelControl = nivelControl;
-    if (lote) filtros.lote = lote;
-    if (equipo) filtros.equipo = equipo;
+    const camposIdentificacion = {
+      prueba,
+      nivelControl,
+      lote,
+      equipo,
+    };
 
-    // Consultar MongoDB
-    const parametros = await ParametroControl.find(filtros);
+    // validar y normalizar los filtros de identificacion
 
-    res.status(200).json({
+    for (const [campo, valor] of Object.entries(camposIdentificacion)) {
+      if (valor !== undefined) {
+        if (typeof valor !== "string" || valor.trim() === "") {
+          return res.status(400).json({
+            mensaje: `El filtro ${campo} no es valido.`,
+          });
+        }
+
+        filtros[campo] = valor.trim();
+      }
+    }
+
+    // validar el filtro de version
+
+    if (version !== undefined) {
+      if (
+        typeof version !== "string" ||
+        !/^[1-9]\d*$/.test(version) ||
+        !Number.isSafeInteger(Number(version))
+      ) {
+        return res.status(400).json({
+          mensaje: "El numero de version no es valido.",
+        });
+      }
+
+      filtros.version = Number(version);
+    }
+
+    // validar el filtro de estado
+
+    if (estado !== undefined) {
+      const estadosPermitidos = ["pendiente_validacion", "validado"];
+
+      if (!estadosPermitidos.includes(estado)) {
+        return res.status(400).json({
+          mensaje: "El estado de los parametros no es valido.",
+        });
+      }
+
+      filtros.estado = estado;
+    }
+
+    // validar el filtro de activacion
+
+    if (activo !== undefined) {
+      if (activo !== "true" && activo !== "false") {
+        return res.status(400).json({
+          mensaje: "El filtro activo debe ser true o false.",
+        });
+      }
+
+      filtros.activo = activo === "true";
+    }
+
+    // consultar los parametros en mongodb
+
+    const parametros = await ParametroControl.find(filtros)
+      .sort({
+        prueba: 1,
+        nivelControl: 1,
+        lote: 1,
+        equipo: 1,
+        version: -1,
+      })
+      .lean();
+
+    // devolver el resultado de la consulta
+
+    return res.status(200).json({
       mensaje: "Parámetros consultados correctamente",
       total: parametros.length,
+      filtrosAplicados: filtros,
       parametros,
     });
   } catch (error) {
-    console.error("Error al consultar parámetros:", error);
+    // controlar los errores del servidor
 
-    res.status(500).json({
-      mensaje: "Error al consultar los parámetros",
-      error: error.message,
+    console.error("Error al consultar parametros:", error);
+
+    return res.status(500).json({
+      mensaje: "Error al consultar los parametros",
     });
   }
 });
 
-//Endpoint para realizar análisis de control de calidad y aplicar reglas de Westgard
+// endpoint para consultar un analisis completo con sus parametros vinculados
 
 app.get("/api/control/analisis", async (req, res) => {
   try {
     const { prueba, nivelControl, lote, equipo } = req.query;
 
-    // Validar que se reciban todos los filtros
-    if (!prueba || !nivelControl || !lote || !equipo) {
+    // validar los filtros obligatorios
+
+    const campos = [prueba, nivelControl, lote, equipo];
+
+    if (
+      campos.some((campo) => typeof campo !== "string" || campo.trim() === "")
+    ) {
       return res.status(400).json({
-        mensaje: "Debes proporcionar prueba, nivelControl, lote y equipo",
+        mensaje: "Debes proporcionar prueba, nivelControl, lote y equipo.",
       });
     }
 
-    // Buscar los parámetros de control
-    const parametros = await ParametroControl.findOne({
-      prueba,
-      nivelControl,
-      lote,
-      equipo,
-    });
+    // normalizar la identificacion del conjunto de control
 
-    if (!parametros) {
-      return res.status(404).json({
-        mensaje: "No se encontraron parámetros para esta combinación",
-      });
-    }
+    const conjuntoControl = {
+      prueba: prueba.trim(),
+      nivelControl: nivelControl.trim(),
+      lote: lote.trim(),
+      equipo: equipo.trim(),
+    };
 
-    const { media, desviacionEstandar } = parametros;
+    // recuperar el ultimo analisis completo
 
-    // Buscar el análisis completo correspondiente
     const analisis = await Analisis.findOne({
-      prueba,
-      nivelControl,
-      lote,
-      equipo,
+      ...conjuntoControl,
       estado: "completo",
-    }).sort({ createdAt: -1 });
+    })
+      .sort({
+        createdAt: -1,
+        _id: -1,
+      })
+      .lean();
 
     if (!analisis) {
       return res.status(404).json({
@@ -3486,24 +5839,123 @@ app.get("/api/control/analisis", async (req, res) => {
       });
     }
 
-    // Recuperar únicamente las mediciones válidas del análisis
-    const mediciones = await Medicion.find({
-      analisisId: analisis._id,
-      estado: "valida",
-    }).sort({ fecha: 1, _id: 1 });
+    // recuperar los parametros vinculados al analisis
 
-    const requeridas = analisis.medicionesRequeridas || 20;
+    const parametros = analisis.parametrosUtilizados;
 
-    if (mediciones.length !== requeridas) {
+    if (!parametros) {
       return res.status(409).json({
-        mensaje:
-          "El análisis no tiene la cantidad requerida de mediciones válidas.",
-        encontradas: mediciones.length,
-        requeridas,
+        codigo: "PARAMETROS_NO_VINCULADOS",
+        mensaje: "El análisis todavía no cuenta con parámetros vinculados.",
+        analisisId: analisis._id,
       });
     }
 
-    // Calcular el valor Z de cada medición
+    // validar la informacion estadistica y su version
+
+    if (
+      !mongoose.isValidObjectId(parametros.parametroId) ||
+      !Number.isSafeInteger(parametros.version) ||
+      parametros.version < 1 ||
+      !Number.isFinite(parametros.media) ||
+      !Number.isFinite(parametros.desviacionEstandar) ||
+      parametros.desviacionEstandar <= 0
+    ) {
+      return res.status(409).json({
+        codigo: "PARAMETROS_VINCULADOS_INVALIDOS",
+        mensaje: "Los parámetros vinculados al análisis no son válidos.",
+      });
+    }
+
+    // validar las fechas de trazabilidad
+
+    const fechasTrazabilidad = [
+      parametros.fechaValidacion,
+      parametros.fechaActivacion,
+      parametros.fechaVinculacion,
+    ];
+
+    const fechasValidas = fechasTrazabilidad.every(
+      (fecha) => fecha instanceof Date && Number.isFinite(fecha.getTime()),
+    );
+
+    // validar los responsables de los parametros
+
+    const responsablesValidos = [
+      parametros.validadoPor,
+      parametros.activadoPor,
+    ].every(
+      (responsable) =>
+        typeof responsable === "string" && responsable.trim() !== "",
+    );
+
+    if (
+      !fechasValidas ||
+      !responsablesValidos ||
+      parametros.fechaValidacion > parametros.fechaActivacion ||
+      parametros.fechaActivacion > parametros.fechaVinculacion ||
+      parametros.fechaVinculacion.getTime() > Date.now()
+    ) {
+      return res.status(409).json({
+        codigo: "TRAZABILIDAD_INVALIDA",
+        mensaje: "Los parámetros no cuentan con una trazabilidad válida.",
+      });
+    }
+
+    // recuperar las mediciones validas del analisis
+
+    const mediciones = await Medicion.find({
+      analisisId: analisis._id,
+      tipoMedicion: "inicial",
+      estado: "valida",
+    })
+      .sort({
+        fecha: 1,
+        _id: 1,
+      })
+      .lean();
+
+    // comprobar que existan las 20 mediciones requeridas
+
+    if (
+      analisis.medicionesRequeridas !== 20 ||
+      analisis.totalMedicionesValidas !== 20 ||
+      mediciones.length !== 20
+    ) {
+      return res.status(409).json({
+        codigo: "MEDICIONES_INCOMPLETAS",
+        mensaje:
+          "El análisis no cuenta con las 20 mediciones válidas requeridas.",
+        encontradas: mediciones.length,
+        requeridas: 20,
+      });
+    }
+
+    // comprobar la integridad de las mediciones
+
+    const medicionesIncompatibles = mediciones.some(
+      (medicion) =>
+        !Number.isFinite(medicion.valor) ||
+        !(medicion.fecha instanceof Date) ||
+        !Number.isFinite(medicion.fecha.getTime()) ||
+        Object.entries(conjuntoControl).some(
+          ([campo, valor]) => medicion[campo] !== valor,
+        ),
+    );
+
+    if (medicionesIncompatibles) {
+      return res.status(409).json({
+        codigo: "MEDICIONES_INCOMPATIBLES",
+        mensaje: "El análisis contiene mediciones incompatibles.",
+      });
+    }
+
+    // recuperar la media y desviacion estandar vinculadas
+
+    const { media, desviacionEstandar } = parametros;
+
+    // calcular los valores z para consulta retrospectiva
+
     const resultados = mediciones.map((medicion) => {
       const valorZ = (medicion.valor - media) / desviacionEstandar;
 
@@ -3515,145 +5967,77 @@ app.get("/api/control/analisis", async (req, res) => {
         equipo: medicion.equipo,
         fecha: medicion.fecha,
         valor: medicion.valor,
-        valorZ: Number(valorZ.toFixed(3)),
+        valorZ,
+        valorZPresentacion: Number(valorZ.toFixed(4)),
       };
     });
 
-    // Evaluación de reglas de Westgard
-    const alertas = [];
+    // calcular los limites de control
 
-    for (let i = 0; i < resultados.length; i++) {
-      const actual = resultados[i];
-      const z = actual.valorZ;
-
-      // Regla 1_2s: advertencia
-      if (Math.abs(z) >= 2) {
-        alertas.push({
-          regla: "1_2s",
-          nivel: "advertencia",
-          fecha: actual.fecha,
-          valor: actual.valor,
-          valorZ: z,
-          mensaje: "Un resultado supera o alcanza ±2 DE.",
-        });
-      }
-
-      // Regla 1_3s: rechazo
-      if (Math.abs(z) >= 3) {
-        alertas.push({
-          regla: "1_3s",
-          nivel: "rechazo",
-          fecha: actual.fecha,
-          valor: actual.valor,
-          valorZ: z,
-          mensaje: "Un resultado supera o alcanza ±3 DE.",
-          tipoError: "Posible error aleatorio",
-        });
-      }
-
-      // Regla 2_2s: dos resultados consecutivos
-      if (i >= 1) {
-        const anterior = resultados[i - 1];
-
-        if (
-          Math.abs(anterior.valorZ) >= 2 &&
-          Math.abs(z) >= 2 &&
-          Math.sign(anterior.valorZ) === Math.sign(z)
-        ) {
-          alertas.push({
-            regla: "2_2s",
-            nivel: "rechazo",
-            fecha: actual.fecha,
-            mensaje: "Dos resultados consecutivos superan 2 DE del mismo lado.",
-            tipoError: "Posible error sistemático",
-          });
-        }
-      }
-
-      // Regla 4_1s: cuatro resultados consecutivos
-      if (i >= 3) {
-        const ultimosCuatro = resultados.slice(i - 3, i + 1);
-
-        const todosPositivos = ultimosCuatro.every(
-          (resultado) => resultado.valorZ > 1,
-        );
-
-        const todosNegativos = ultimosCuatro.every(
-          (resultado) => resultado.valorZ < -1,
-        );
-
-        if (todosPositivos || todosNegativos) {
-          alertas.push({
-            regla: "4_1s",
-            nivel: "rechazo",
-            fecha: actual.fecha,
-            mensaje:
-              "Cuatro resultados consecutivos superan 1 DE del mismo lado.",
-            tipoError: "Posible error sistemático",
-          });
-        }
-      }
-
-      // Regla 10x: diez resultados consecutivos del mismo lado
-      if (i >= 9) {
-        const ultimosDiez = resultados.slice(i - 9, i + 1);
-
-        const todosPositivos = ultimosDiez.every(
-          (resultado) => resultado.valorZ > 0,
-        );
-
-        const todosNegativos = ultimosDiez.every(
-          (resultado) => resultado.valorZ < 0,
-        );
-
-        if (todosPositivos || todosNegativos) {
-          alertas.push({
-            regla: "10x",
-            nivel: "rechazo",
-            fecha: actual.fecha,
-            mensaje:
-              "Diez resultados consecutivos están del mismo lado de la media.",
-            tipoError: "Posible error sistemático",
-          });
-        }
-      }
-    }
-
-    // Calcular límites de control
     const limitesControl = {
       menos3DE: media - 3 * desviacionEstandar,
       menos2DE: media - 2 * desviacionEstandar,
       menos1DE: media - desviacionEstandar,
-      media: media,
+      media,
       mas1DE: media + desviacionEstandar,
       mas2DE: media + 2 * desviacionEstandar,
       mas3DE: media + 3 * desviacionEstandar,
     };
 
-    res.status(200).json({
-      mensaje: "Análisis realizado correctamente",
+    // comprobar que los calculos sean finitos
+
+    if (
+      resultados.some((resultado) => !Number.isFinite(resultado.valorZ)) ||
+      Object.values(limitesControl).some((limite) => !Number.isFinite(limite))
+    ) {
+      return res.status(409).json({
+        codigo: "CALCULOS_INVALIDOS",
+        mensaje: "No fue posible obtener resultados estadísticos válidos.",
+      });
+    }
+
+    // devolver el resultado sin reevaluar westgard
+
+    return res.status(200).json({
+      mensaje: "Análisis consultado correctamente.",
+
+      tipoConsulta: "retrospectiva_grubbs",
+
+      analisisId: analisis._id,
+
+      estado: analisis.estado,
 
       parametros: {
-        prueba,
-        nivelControl,
-        lote,
-        equipo,
+        ...conjuntoControl,
+        parametroId: parametros.parametroId,
+        version: parametros.version,
         media,
         desviacionEstandar,
+        fechaValidacion: parametros.fechaValidacion,
+        validadoPor: parametros.validadoPor,
+        fechaActivacion: parametros.fechaActivacion,
+        activadoPor: parametros.activadoPor,
+        fechaVinculacion: parametros.fechaVinculacion,
       },
 
       limitesControl,
+
       totalMediciones: resultados.length,
+
       resultados,
-      totalAlertas: alertas.length,
-      alertas,
+
+      westgard: {
+        evaluado: false,
+        estado: "no_evaluado",
+        mensaje:
+          "Esta consulta es retrospectiva. Westgard se evalúa mediante el registro de corridas de control.",
+      },
     });
   } catch (error) {
-    console.error("Error al realizar el análisis:", error);
+    console.error("Error al consultar el análisis:", error);
 
-    res.status(500).json({
-      mensaje: "Error al realizar el análisis",
-      error: error.message,
+    return res.status(500).json({
+      mensaje: "Error al consultar el análisis.",
     });
   }
 });
@@ -3736,177 +6120,454 @@ app.get("/api/control/analisis-guardado/:analisisId", async (req, res) => {
 
 // Endpoint para generar la gráfica Levey-Jennings desde parámetros guardados en MongoDB
 
+// endpoint temporalmente deshabilitado hasta completar
+// la integracion de graficas con parametros versionados
+
 app.get("/api/control/grafica", async (req, res) => {
+
   try {
-    const { prueba, nivelControl, lote, equipo } = req.query;
 
-    // Validar parámetros obligatorios
-    if (!prueba || !nivelControl || !lote || !equipo) {
-      return res.status(400).json({
-        mensaje: "Debes proporcionar prueba, nivelControl, lote y equipo.",
-      });
-    }
+    // recuperar los filtros de consulta
 
-    // Buscar los parámetros de control
-    const parametro = await ParametroControl.findOne({
+    const {
       prueba,
       nivelControl,
       lote,
       equipo,
-    });
+      version,
+      fechaDesde,
+      fechaHasta
+    } = req.query;
 
-    if (!parametro) {
-      return res.status(404).json({
-        mensaje: "No se encontraron los parámetros de control.",
-      });
-    }
+    // validar los campos obligatorios
 
-    const { media, desviacionEstandar } = parametro;
-
-    // Consultar mediciones en MongoDB
-    const mediciones = await Medicion.find({
+    const campos = [
       prueba,
       nivelControl,
       lote,
-      equipo,
-    }).sort({ fecha: 1 });
+      equipo
+    ];
 
-    if (mediciones.length === 0) {
-      return res.status(404).json({
-        mensaje: "No existen mediciones para generar la gráfica.",
-      });
-    }
-
-    // Preparar datos para la gráfica
-    const datosGrafica = {
-      prueba,
-      media,
-      desviacionEstandar,
-      resultados: mediciones.map((medicion) => ({
-        fecha: medicion.fecha,
-        valor: medicion.valor,
-      })),
-    };
-
-    // Generar imagen PNG
-    const imagen = await generarGraficaLeveyJennings(datosGrafica);
-
-    res.setHeader("Content-Type", "image/png");
-    res.setHeader(
-      "Content-Disposition",
-      'inline; filename="levey-jennings.png"',
-    );
-
-    return res.send(imagen);
-  } catch (error) {
-    console.error("Error al generar gráfica:", error);
-
-    return res.status(500).json({
-      mensaje: "Error al generar la gráfica Levey-Jennings.",
-    });
-  }
-});
-
-app.get("/api/control/levey-jennings/:analisisId/grafica", async (req, res) => {
-  try {
-    const { analisisId } = req.params;
-
-    // 1. Validar identificador
-    if (!mongoose.isValidObjectId(analisisId)) {
+    if (
+      campos.some(
+        campo =>
+          typeof campo !== "string" ||
+          campo.trim() === ""
+      )
+    ) {
       return res.status(400).json({
-        mensaje: "El ID del análisis no es válido.",
+        codigo: "FILTROS_INCOMPLETOS",
+        mensaje:
+          "Debes proporcionar prueba, nivel de control, lote y equipo."
       });
     }
 
-    // 2. Recuperar análisis
-    const analisis = await Analisis.findById(analisisId);
+    // validar el nivel de control
 
-    if (!analisis) {
-      return res.status(404).json({
-        mensaje: "No se encontró el análisis.",
+    if (
+      !["Nivel 1", "Nivel 2", "Nivel 3"]
+        .includes(nivelControl)
+    ) {
+      return res.status(400).json({
+        codigo: "NIVEL_INVALIDO",
+        mensaje: "El nivel de control no es valido."
       });
     }
 
-    // 3. Solo permitir análisis completos
-    if (analisis.estado !== "completo") {
-      return res.status(409).json({
-        mensaje: "El análisis debe estar completo para generar la gráfica.",
+    // validar la version solicitada
+
+    const versionNumerica = Number(version);
+
+    if (
+      typeof version !== "string" ||
+      !/^[1-9]\d*$/.test(version) ||
+      !Number.isSafeInteger(versionNumerica)
+    ) {
+      return res.status(400).json({
+        codigo: "VERSION_INVALIDA",
+        mensaje:
+          "Debes proporcionar una version valida de los parametros."
       });
     }
 
-    // 4. Buscar parámetros objetivo validados
-    const parametros = await ParametroControl.findOne({
-      prueba: analisis.prueba,
-      nivelControl: analisis.nivelControl,
-      lote: analisis.lote,
-      equipo: analisis.equipo,
-      estado: "validado",
-    });
+    // validar las fechas opcionales
 
-    if (!parametros) {
-      return res.status(404).json({
-        mensaje: "No existen parámetros objetivo validados para este análisis.",
+    if (
+      (fechaDesde !== undefined &&
+        !validarFechaCalendario(fechaDesde)) ||
+      (fechaHasta !== undefined &&
+        !validarFechaCalendario(fechaHasta))
+    ) {
+      return res.status(400).json({
+        codigo: "FECHAS_INVALIDAS",
+        mensaje:
+          "Las fechas deben tener el formato AAAA-MM-DD."
       });
     }
 
     if (
+      fechaDesde &&
+      fechaHasta &&
+      fechaDesde > fechaHasta
+    ) {
+      return res.status(400).json({
+        codigo: "RANGO_FECHAS_INVALIDO",
+        mensaje:
+          "La fecha inicial no puede ser posterior a la fecha final."
+      });
+    }
+
+    // establecer la identidad del conjunto de control
+
+    const identidad = {
+      prueba: prueba.trim(),
+      nivelControl,
+      lote: lote.trim(),
+      equipo: equipo.trim()
+    };
+
+    // preparar los filtros de las mediciones
+
+    const filtro = {
+      ...identidad,
+      tipoMedicion: "seguimiento",
+      "parametrosUtilizados.version": versionNumerica
+    };
+
+    // aplicar el rango de fechas solicitado
+
+    if (fechaDesde || fechaHasta) {
+
+      filtro.fecha = {};
+
+      if (fechaDesde) {
+        filtro.fecha.$gte =
+          new Date(`${fechaDesde}T00:00:00.000Z`);
+      }
+
+      if (fechaHasta) {
+        filtro.fecha.$lte =
+          new Date(`${fechaHasta}T23:59:59.999Z`);
+      }
+
+    }
+
+    // recuperar las mediciones originales
+
+    const mediciones = await Medicion.find(filtro)
+      .sort({
+        fecha: 1,
+        ordenAnalitico: 1,
+        _id: 1
+      })
+      .lean();
+
+    if (mediciones.length === 0) {
+      return res.status(404).json({
+        codigo: "MEDICIONES_NO_ENCONTRADAS",
+        mensaje:
+          "No existen mediciones de seguimiento para los filtros indicados."
+      });
+    }
+
+    // recuperar los parametros originales almacenados
+
+    const parametros =
+      mediciones[0].parametrosUtilizados;
+
+    if (
+      !parametros ||
+      !mongoose.isValidObjectId(
+        parametros.parametroId
+      ) ||
       !Number.isFinite(parametros.media) ||
-      !Number.isFinite(parametros.desviacionEstandar) ||
+      !Number.isFinite(
+        parametros.desviacionEstandar
+      ) ||
       parametros.desviacionEstandar <= 0
     ) {
-      return res.status(422).json({
-        mensaje: "Los parámetros objetivo no son válidos.",
-      });
-    }
-
-    // 5. Recuperar únicamente las mediciones válidas
-    const mediciones = await Medicion.find({
-      analisisId: analisis._id,
-      estado: "valida",
-    }).sort({ fecha: 1, _id: 1 });
-
-    const requeridas = analisis.medicionesRequeridas || 20;
-
-    if (mediciones.length !== requeridas) {
       return res.status(409).json({
-        mensaje: "No existen exactamente las mediciones válidas requeridas.",
-        encontradas: mediciones.length,
-        requeridas,
+        codigo: "PARAMETROS_INVALIDOS",
+        mensaje:
+          "Las mediciones no cuentan con parametros originales validos."
       });
     }
 
-    // 6. Preparar los puntos de la gráfica
-    const resultados = mediciones.map((m) => ({
-      fecha: m.fecha.toISOString(),
-      valor: m.valor,
-    }));
+    // comprobar la coherencia de todas las mediciones
 
-    // 7. Generar la imagen usando parámetros objetivo
-    const imagen = await generarGraficaLeveyJennings({
-      prueba: analisis.prueba,
-      media: parametros.media,
-      desviacionEstandar: parametros.desviacionEstandar,
-      resultados,
-      alertas: [],
-    });
+    const medicionesInconsistentes = mediciones.some(
+      medicion => {
 
-    // 8. Enviar imagen PNG
-    res.setHeader("Content-Type", "image/png");
+        const utilizados =
+          medicion.parametrosUtilizados;
+
+        return (
+          !utilizados ||
+          String(utilizados.parametroId) !==
+            String(parametros.parametroId) ||
+          utilizados.version !== versionNumerica ||
+          utilizados.media !== parametros.media ||
+          utilizados.desviacionEstandar !==
+            parametros.desviacionEstandar ||
+          !Number.isFinite(medicion.valor) ||
+          !(medicion.fecha instanceof Date) ||
+          !Number.isFinite(medicion.fecha.getTime()) ||
+          !mongoose.isValidObjectId(
+            medicion.corridaId
+          )
+        );
+
+      }
+    );
+
+    if (medicionesInconsistentes) {
+      return res.status(409).json({
+        codigo: "MEDICIONES_INCONSISTENTES",
+        mensaje:
+          "Las mediciones contienen parametros o referencias inconsistentes."
+      });
+    }
+
+    // obtener los identificadores de las corridas
+
+    const corridasIds = [
+      ...new Set(
+        mediciones.map(
+          medicion => String(medicion.corridaId)
+        )
+      )
+    ];
+
+    // recuperar las evaluaciones originales
+
+    const corridas = await CorridaControl.find({
+      _id: {
+        $in: corridasIds
+      }
+    }).lean();
+
+    if (corridas.length !== corridasIds.length) {
+      return res.status(409).json({
+        codigo: "CORRIDAS_INCOMPLETAS",
+        mensaje:
+          "No fue posible recuperar todas las corridas relacionadas."
+      });
+    }
+
+    // organizar las corridas por identificador
+
+    const corridasPorId = new Map(
+      corridas.map(corrida => [
+        String(corrida._id),
+        corrida
+      ])
+    );
+
+    // preparar los resultados y alertas de la grafica
+
+    const resultados = [];
+    const alertas = [];
+
+    const corridasParciales = new Set();
+
+    for (const medicion of mediciones) {
+
+      const corrida = corridasPorId.get(
+        String(medicion.corridaId)
+      );
+
+      const evaluacion =
+        corrida?.evaluacionWestgard;
+
+      // comprobar la existencia de la evaluacion original
+
+      if (
+        !corrida ||
+        corrida.prueba !== identidad.prueba ||
+        corrida.lote !== identidad.lote ||
+        corrida.equipo !== identidad.equipo ||
+        !evaluacion ||
+        !evaluacion.estado ||
+        !evaluacion.versionEvaluacion ||
+        !Array.isArray(evaluacion.alertas) ||
+        !Array.isArray(
+          evaluacion.medicionesEvaluadas
+        )
+      ) {
+        return res.status(409).json({
+          codigo: "EVALUACION_INCONSISTENTE",
+          mensaje:
+            "Una corrida no cuenta con una evaluacion original valida.",
+          corridaId: medicion.corridaId
+        });
+      }
+
+      // verificar la medicion dentro de la evaluacion
+
+      const evidenciaMedicion =
+        evaluacion.medicionesEvaluadas.find(
+          evidencia =>
+            String(evidencia.medicionId) ===
+              String(medicion._id) &&
+            evidencia.esCorridaActual === true
+        );
+
+      if (
+        !evidenciaMedicion ||
+        evidenciaMedicion.valor !== medicion.valor ||
+        evidenciaMedicion.nivelControl !== nivelControl ||
+        String(evidenciaMedicion.corridaId) !==
+          String(medicion.corridaId) ||
+        String(evidenciaMedicion.parametroId) !==
+          String(parametros.parametroId) ||
+        evidenciaMedicion.version !== versionNumerica ||
+        evidenciaMedicion.mediaObjetivo !==
+          parametros.media ||
+        evidenciaMedicion.desviacionEstandarObjetivo !==
+          parametros.desviacionEstandar
+      ) {
+        return res.status(409).json({
+          codigo: "EVIDENCIA_MEDICION_INCONSISTENTE",
+          mensaje:
+            "La medicion no coincide con la evaluacion almacenada.",
+          medicionId: medicion._id
+        });
+      }
+
+      // registrar las evaluaciones parciales
+
+      if (evaluacion.evaluacionCompleta !== true) {
+        corridasParciales.add(String(corrida._id));
+      }
+
+      // agregar la medicion a la grafica
+
+      resultados.push({
+        medicionId: String(medicion._id),
+        corridaId: String(medicion.corridaId),
+        fecha: medicion.fecha
+          .toISOString()
+          .slice(0, 10),
+        valor: medicion.valor
+      });
+
+      // representar las alertas de la corrida original
+
+      for (const alerta of evaluacion.alertas) {
+
+        alertas.push({
+          medicionId: String(medicion._id),
+          corridaId: String(corrida._id),
+          regla: alerta.regla,
+          tipo: alerta.tipo,
+          origen: alerta.origen,
+          mensaje: alerta.mensaje
+        });
+
+      }
+
+    }
+
+    // generar la grafica de seguimiento
+
+    const imagen =
+      await generarGraficaLeveyJennings({
+        prueba: identidad.prueba,
+        nivelControl: identidad.nivelControl,
+        lote: identidad.lote,
+        equipo: identidad.equipo,
+        version: versionNumerica,
+        media: parametros.media,
+        desviacionEstandar:
+          parametros.desviacionEstandar,
+        resultados,
+        alertas,
+        etapa: "seguimiento"
+      });
+
+    // establecer los encabezados de trazabilidad
+
+    res.setHeader(
+      "X-Tipo-Grafica",
+      "seguimiento"
+    );
+
+    res.setHeader(
+      "X-Parametro-Control-Id",
+      String(parametros.parametroId)
+    );
+
+    res.setHeader(
+      "X-Version-Parametros",
+      String(versionNumerica)
+    );
+
+    res.setHeader(
+      "X-Total-Mediciones",
+      String(mediciones.length)
+    );
+
+    res.setHeader(
+      "X-Total-Corridas-Parciales",
+      String(corridasParciales.size)
+    );
+
+    res.setHeader(
+      "Cache-Control",
+      "no-store"
+    );
+
+    res.setHeader(
+      "Content-Type",
+      "image/png"
+    );
+
     res.setHeader(
       "Content-Disposition",
-      'inline; filename="levey-jennings.png"',
+      'inline; filename="levey-jennings-seguimiento.png"'
     );
-    res.setHeader("Cache-Control", "no-store");
 
-    return res.send(imagen);
+    return res.status(200).send(imagen);
+
   } catch (error) {
-    console.error("Error al generar Levey-Jennings automático:", error);
+
+    console.error(
+      "Error al generar la grafica de seguimiento:",
+      error
+    );
 
     return res.status(500).json({
-      mensaje: "Error al generar la gráfica de Levey-Jennings.",
-      error: error.message,
+      codigo: "ERROR_GRAFICA_SEGUIMIENTO",
+      mensaje:
+        "No fue posible generar la grafica de seguimiento."
+    });
+
+  }
+
+});
+// mantener compatibilidad con la ruta anterior de levey-jennings
+
+app.get("/api/control/levey-jennings/:analisisId/grafica", (req, res) => {
+  const { analisisId } = req.params;
+
+  // validar el identificador del analisis
+
+  if (!mongoose.isValidObjectId(analisisId)) {
+    return res.status(400).json({
+      mensaje: "El ID del análisis no es válido.",
     });
   }
+
+  // evitar almacenar la redireccion en cache
+
+  res.setHeader("Cache-Control", "no-store");
+
+  // redirigir hacia el endpoint principal de la grafica
+
+  return res.redirect(
+    307,
+    `/api/control/analisis/${encodeURIComponent(analisisId)}/grafica`,
+  );
 });
 
 // Endpoint para buscar análisis por nombre de prueba
@@ -4527,7 +7188,7 @@ async function obtenerConjuntoGrubbs({
     analisisId: null,
   };
 
-  let consulta = Medicion.find(filtro).sort({ fecha: 1, _id: 1 }).limit(20);
+  let consulta = Medicion.find(filtro).sort({ fecha: 1, ordenAnalitico: 1, _id: 1 }).limit(20);
 
   if (session) {
     consulta = consulta.session(session);
@@ -4613,11 +7274,10 @@ async function vincularMedicionesAnalisis({ mediciones, analisisId, session }) {
 
   const ids = mediciones.map((medicion) => medicion._id);
 
-
   // comprobar que todas las mediciones tengan identificadores válidos
   if (!ids.every((id) => mongoose.isValidObjectId(id))) {
     throw new Error(
-      "El conjunto contiene identificadores de medición inválidos."
+      "El conjunto contiene identificadores de medición inválidos.",
     );
   }
 
@@ -4684,6 +7344,8 @@ async function crearAnalisisGrubbsAutomatico({
   // 1. COMPROBAR SI EXISTE UN ANÁLISIS ACTIVO
   // ==========================================
 
+  // comprobar si ya existe un analisis para el conjunto de control
+
   const analisisExistente = await Analisis.findOne({
     prueba,
     nivelControl,
@@ -4695,14 +7357,17 @@ async function crearAnalisisGrubbsAutomatico({
         "pendiente_revision",
         "requiere_reemplazo",
         "requiere_revision_empate",
+        "completo",
       ],
     },
-  }).session(session);
+  })
+    .sort({ createdAt: -1, _id: -1 })
+    .session(session);
 
   if (analisisExistente) {
     return {
       creado: false,
-      motivo: "Ya existe un análisis activo.",
+      motivo: "Ya existe un analisis para este conjunto de control.",
       analisisId: analisisExistente._id,
       estado: analisisExistente.estado,
     };
@@ -4786,7 +7451,7 @@ async function crearAnalisisGrubbsAutomatico({
 
         // Contar únicamente las mediciones que no
         // requieren investigación individual.
-       
+
         // contar las mediciones aceptadas según el estado del análisis
         totalMedicionesValidas:
           estado === "pendiente_revision"
@@ -4794,7 +7459,6 @@ async function crearAnalisisGrubbsAutomatico({
             : estado === "requiere_revision_empate"
               ? 0
               : 20,
-
 
         mediciones: conjunto.mediciones.map((medicion) => ({
           fecha: medicion.fecha,
@@ -4860,6 +7524,220 @@ async function crearAnalisisGrubbsAutomatico({
     totalMediciones: 20,
     esAtipico: resultadoGrubbs.esAtipico,
     requiereRevisionEmpate: resultadoGrubbs.requiereRevisionEmpate,
+  };
+}
+
+async function registrarParametrosDesdeGrubbs({ analisisId, session }) {
+  // verificar que exista una transaccion activa
+
+  if (!session || !session.inTransaction()) {
+    throw new Error(
+      "El registro de parámetros debe realizarse dentro de una transacción.",
+    );
+  }
+
+  // validar el identificador del analisis
+
+  if (!mongoose.isValidObjectId(analisisId)) {
+    throw new Error("El ID del análisis no es válido.");
+  }
+
+  // recuperar el analisis de grubbs
+
+  const analisis = await Analisis.findById(analisisId).session(session);
+
+  if (!analisis) {
+    throw new Error("No se encontró el análisis de Grubbs.");
+  }
+
+  // verificar que el analisis este completo
+
+  if (analisis.estado !== "completo") {
+    throw new Error("El análisis de Grubbs debe estar completo.");
+  }
+
+  // verificar el numero de mediciones validas
+
+  if (
+    analisis.medicionesRequeridas !== 20 ||
+    analisis.totalMedicionesValidas !== 20
+  ) {
+    throw new Error("El análisis debe contar con 20 mediciones válidas.");
+  }
+
+  // comprobar las mediciones almacenadas
+
+  const medicionesValidas = await Medicion.find({
+    analisisId: analisis._id,
+    tipoMedicion: "inicial",
+    estado: "valida",
+  }).session(session);
+
+  if (medicionesValidas.length !== 20) {
+    throw new Error(
+      "No se encontraron las 20 mediciones válidas del análisis.",
+    );
+  }
+
+  // validar los estadisticos definitivos
+
+  if (
+    !Number.isFinite(analisis.media) ||
+    !Number.isFinite(analisis.desviacionEstandar) ||
+    analisis.desviacionEstandar <= 0
+  ) {
+    throw new Error(
+      "Los estadísticos definitivos del análisis no son válidos.",
+    );
+  }
+
+  // identificar el conjunto de control
+
+  const conjuntoControl = {
+    prueba: analisis.prueba,
+    nivelControl: analisis.nivelControl,
+    lote: analisis.lote,
+    equipo: analisis.equipo,
+  };
+
+  // validar la identidad del conjunto de control
+
+  for (const [campo, valor] of Object.entries(conjuntoControl)) {
+    if (typeof valor !== "string" || valor.trim() === "") {
+      throw new Error(
+        `El campo ${campo} del conjunto de control no es válido.`,
+      );
+    }
+
+    conjuntoControl[campo] = valor.trim();
+  }
+
+  // comprobar la identidad de las mediciones
+
+  const medicionesInvalidas = medicionesValidas.some(
+    (medicion) =>
+      !Number.isFinite(medicion.valor) ||
+      medicion.prueba !== conjuntoControl.prueba ||
+      medicion.nivelControl !== conjuntoControl.nivelControl ||
+      medicion.lote !== conjuntoControl.lote ||
+      medicion.equipo !== conjuntoControl.equipo,
+  );
+
+  if (medicionesInvalidas) {
+    throw new Error(
+      "Existen mediciones incompatibles con el conjunto de control.",
+    );
+  }
+
+  // comprobar si el analisis ya genero parametros
+
+  const parametrosExistentes = await ParametroControl.find({
+    analisisOrigenId: analisis._id,
+  })
+    .limit(2)
+    .session(session);
+
+  if (parametrosExistentes.length > 1) {
+    throw new Error(
+      "Existen múltiples parámetros provenientes del mismo análisis.",
+    );
+  }
+
+  if (parametrosExistentes.length === 1) {
+    const parametroExistente = parametrosExistentes[0];
+
+    const identidadCompatible = Object.entries(conjuntoControl).every(
+      ([campo, valor]) => parametroExistente[campo] === valor,
+    );
+
+    if (
+      !identidadCompatible ||
+      parametroExistente.media !== analisis.media ||
+      parametroExistente.desviacionEstandar !== analisis.desviacionEstandar
+    ) {
+      throw new Error(
+        "Los parámetros existentes no coinciden con el análisis de origen.",
+      );
+    }
+
+    return {
+      creado: false,
+      motivo: "El análisis ya cuenta con parámetros registrados.",
+      parametroId: parametroExistente._id,
+      version: parametroExistente.version,
+      estado: parametroExistente.estado,
+      activo: parametroExistente.activo,
+    };
+  }
+
+  // recuperar la ultima version del conjunto de control
+
+  const ultimaVersion = await ParametroControl.findOne(conjuntoControl)
+    .sort({
+      version: -1,
+    })
+    .session(session);
+
+  // validar la version anterior
+
+  if (
+    ultimaVersion &&
+    (!Number.isSafeInteger(ultimaVersion.version) || ultimaVersion.version < 1)
+  ) {
+    throw new Error("La última versión de parámetros no es válida.");
+  }
+
+  // calcular la nueva version
+
+  const nuevaVersion = ultimaVersion ? ultimaVersion.version + 1 : 1;
+
+  if (!Number.isSafeInteger(nuevaVersion)) {
+    throw new Error("No fue posible generar una nueva versión válida.");
+  }
+
+  // registrar los nuevos parametros candidatos
+
+  const [nuevoParametro] = await ParametroControl.create(
+    [
+      {
+        ...conjuntoControl,
+
+        media: analisis.media,
+        desviacionEstandar: analisis.desviacionEstandar,
+
+        version: nuevaVersion,
+        activo: false,
+        estado: "pendiente_validacion",
+
+        fechaValidacion: null,
+        validadoPor: null,
+
+        fechaActivacion: null,
+        activadoPor: null,
+
+        fechaDesactivacion: null,
+        desactivadoPor: null,
+
+        analisisOrigenId: analisis._id,
+
+        versionAnteriorId: ultimaVersion ? ultimaVersion._id : null,
+      },
+    ],
+    { session },
+  );
+
+  // devolver el resultado del registro
+
+  return {
+    creado: true,
+    parametroId: nuevoParametro._id,
+    analisisOrigenId: analisis._id,
+    version: nuevoParametro.version,
+    media: nuevoParametro.media,
+    desviacionEstandar: nuevoParametro.desviacionEstandar,
+    estado: nuevoParametro.estado,
+    activo: nuevoParametro.activo,
+    requiereValidacion: true,
   };
 }
 

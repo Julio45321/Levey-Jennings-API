@@ -1,0 +1,193 @@
+﻿
+EJECUTANDO: probarIntegracionWestgardA.js
+
+INICIO DEL BLOQUE A DE INTEGRACION WESTGARD
+
+CORRECTO 1: Medicion en la media objetivo
+CORRECTO 2: Advertencia superior 1-2s
+CORRECTO 3: Advertencia inferior 1-2s
+CORRECTO 4: Rechazo superior 1-3s
+CORRECTO 5: Rechazo inferior 1-3s
+CORRECTO 6: Rechazo superior 2-2s
+CORRECTO 7: Rechazo inferior 2-2s
+CORRECTO 8: Rechazo R-4s
+CORRECTO 9: Rechazo 2de3-2s
+CORRECTO 10: Rechazo combinado 3-1s
+
+RESUMEN FINAL DEL BLOQUE A DE INTEGRACION
+{
+  totalPruebas: 10,
+  pruebasExitosas: 10,
+  pruebasFallidas: 0,
+  pruebasNoEjecutadas: 0,
+  porcentajeExitoso: 100,
+  pruebaExitosa: true
+}
+
+EJECUTANDO: pruebaWestgardIntegracionB.js
+
+INICIO DEL BLOQUE B DE INTEGRACION WESTGARD
+
+CORRECTO 1: Historial sin desviaciones
+CORRECTO 2: Rechazo historico superior 2-2s
+CORRECTO 3: Rechazo historico inferior 2-2s
+CORRECTO 4: Rechazo historico superior 4-1s
+CORRECTO 5: Rechazo historico inferior 4-1s
+CORRECTO 6: Rechazo historico superior 10x
+CORRECTO 7: Rechazo historico inferior 10x
+CORRECTO 8: Interrupcion de secuencia historica
+CORRECTO 9: Historial insuficiente para evaluar reglas
+CORRECTO 10: No repetir rechazos de corridas anteriores
+
+RESUMEN FINAL DEL BLOQUE B DE INTEGRACION
+{
+  totalPruebas: 10,
+  pruebasExitosas: 10,
+  pruebasFallidas: 0,
+  pruebasNoEjecutadas: 0,
+  porcentajeExitoso: 100,
+  pruebaExitosa: true
+}
+
+EJECUTANDO: pruebaWestgardIntegracionC.js
+
+INICIO DEL BLOQUE C DE INTEGRACION WESTGARD
+
+CORRECTO 1: Historial combinado sin desviaciones
+CORRECTO 2: Rechazo combinado superior 4-1s
+CORRECTO 3: Rechazo combinado inferior 4-1s
+CORRECTO 4: Rechazo combinado superior 10x
+CORRECTO 5: Rechazo combinado inferior 10x
+CORRECTO 6: Rechazo combinado superior 3-1s
+CORRECTO 7: Rechazo combinado inferior 3-1s
+CORRECTO 8: Rechazo combinado superior 12x
+CORRECTO 9: Rechazo combinado inferior 12x
+CORRECTO 10: Interrupcion de secuencia combinada
+CORRECTO 11: Historial combinado insuficiente
+CORRECTO 12: No repetir rechazos combinados anteriores
+
+RESUMEN FINAL DEL BLOQUE C DE INTEGRACION
+{
+  totalPruebas: 12,
+  pruebasExitosas: 12,
+  pruebasFallidas: 0,
+  pruebasNoEjecutadas: 0,
+  porcentajeExitoso: 100,
+  pruebaExitosa: true
+}
+
+EJECUTANDO: pruebaWestgardIntegracionD.js
+
+INICIO DEL BLOQUE D DE INTEGRACION WESTGARD
+
+CORRECTO 1: Interrupcion por cambio de lote
+CORRECTO 2: Rechazo por version de parametros incompatible
+CORRECTO 3: Rechazo por media objetivo incompatible
+CORRECTO 4: Rechazo por desviacion estandar incompatible
+CORRECTO 5: Rechazo por equipo incompatible
+CORRECTO 6: Rechazo por analito incompatible
+CORRECTO 7: Interrupcion por configuracion de niveles incompatible
+CORRECTO 8: Interrupcion por mediciones historicas incompletas
+CORRECTO 9: Rechazo por mediciones duplicadas
+CORRECTO 10: Interrupcion por tipo de corrida incompatible
+CORRECTO 11: Integracion correcta de corridas compatibles
+CORRECTO 12: No generar rechazo combinado despues de un cambio de lote
+
+RESUMEN FINAL DEL BLOQUE D DE INTEGRACION
+{
+  totalPruebas: 12,
+  pruebasExitosas: 12,
+  pruebasFallidas: 0,
+  pruebasNoEjecutadas: 0,
+  porcentajeExitoso: 100,
+  pruebaExitosa: true
+}
+
+EJECUTANDO: pruebaWestgardIntegracionE.js
+
+INICIO DEL BLOQUE E DE INTEGRACION WESTGARD
+
+CORRECTO 1: Preparacion correcta de un nivel
+CORRECTO 2: Preparacion correcta de dos niveles
+CORRECTO 3: Preparacion correcta de tres niveles
+CORRECTO 4: Calculo correcto del z-score
+CORRECTO 5: Rechazo de parametros no validados
+CORRECTO 6: Rechazo de parametros inactivos
+CORRECTO 7: Rechazo de niveles de parametros duplicados
+CORRECTO 8: Rechazo de fecha de corrida invalida
+CORRECTO 9: Rechazo de fecha de corrida futura
+CORRECTO 10: Rechazo de identificador de corrida invalido
+CORRECTO 11: Rechazo de desviacion estandar invalida
+CORRECTO 12: Rechazo de cantidad de parametros incompatible
+CORRECTO 13: Rechazo de identificador de medicion invalido
+CORRECTO 14: Rechazo de mediciones actuales duplicadas
+CORRECTO 15: Rechazo de medicion perteneciente a otra corrida
+CORRECTO 16: Rechazo de medicion que no pertenece a seguimiento
+CORRECTO 17: Rechazo de medicion excluida
+CORRECTO 18: Rechazo de mediciones del mismo nivel
+CORRECTO 19: Rechazo de medicion con lote incompatible
+CORRECTO 20: Rechazo de fecha de medicion incompatible
+CORRECTO 21: Rechazo de valor de medicion invalido
+CORRECTO 22: Rechazo de parametros no activos en la fecha registrada
+CORRECTO 23: Rechazo de version de parametros invalida
+CORRECTO 24: Ordenamiento correcto de los niveles de control
+
+RESUMEN FINAL DEL BLOQUE E DE INTEGRACION
+{
+  totalPruebas: 24,
+  pruebasExitosas: 24,
+  pruebasFallidas: 0,
+  pruebasNoEjecutadas: 0,
+  porcentajeExitoso: 100,
+  pruebaExitosa: true
+}
+
+EJECUTANDO: pruebaWestgardIntegracionF.js
+
+INICIO DEL BLOQUE F DE INTEGRACION WESTGARD
+
+CORRECTO 1: Continuidad correcta de un nivel
+CORRECTO 2: Continuidad correcta de dos niveles
+CORRECTO 3: Continuidad correcta de tres niveles
+CORRECTO 4: Interrupcion por cambio de lote
+CORRECTO 5: Interrupcion por medicion compatible no recuperada
+CORRECTO 6: Permitir alternancia de niveles sin interrumpir continuidad
+CORRECTO 7: Interrupcion por medicion de etapa inicial
+CORRECTO 8: Continuidad independiente entre niveles
+CORRECTO 9: Verificacion correcta de historial vacio
+CORRECTO 10: Recuperar solamente la ventana historica requerida
+CORRECTO 11: No generar falso rechazo despues de cambio de lote
+CORRECTO 12: Integracion de continuidad con evaluacion westgard
+CORRECTO 13: Rechazo de cronologia con orden indeterminado
+CORRECTO 14: Rechazo de niveles duplicados en una corrida
+CORRECTO 15: Interrupcion por corrida sin clasificacion
+CORRECTO 16: Rechazo de cronologia perteneciente a otro equipo
+
+RESUMEN FINAL DEL BLOQUE F DE INTEGRACION
+{
+  totalPruebas: 16,
+  pruebasExitosas: 16,
+  pruebasFallidas: 0,
+  pruebasNoEjecutadas: 0,
+  porcentajeExitoso: 100,
+  pruebaExitosa: true
+}
+
+EJECUTANDO: probarWestgardJ7.js
+ÔöîÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔö¼ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔö¼ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÉ
+Ôöé (index) Ôöé nombre                  Ôöé estado     Ôöé
+Ôö£ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔö╝ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔö╝ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöñ
+Ôöé 0       Ôöé 'N1 (1x1) sin rechazo'  Ôöé 'correcto' Ôöé
+Ôöé 1       Ôöé 'N1 (1x1) rechazo 1-3s' Ôöé 'correcto' Ôöé
+Ôöé 2       Ôöé 'N2 (1x2) sin rechazo'  Ôöé 'correcto' Ôöé
+Ôöé 3       Ôöé 'N2 (1x2) rechazo 1-3s' Ôöé 'correcto' Ôöé
+Ôöé 4       Ôöé 'N2 (2x1) sin rechazo'  Ôöé 'correcto' Ôöé
+Ôöé 5       Ôöé 'N2 (2x1) rechazo 1-3s' Ôöé 'correcto' Ôöé
+Ôöé 6       Ôöé 'N3 (3x1) sin rechazo'  Ôöé 'correcto' Ôöé
+Ôöé 7       Ôöé 'N3 (3x1) rechazo 1-3s' Ôöé 'correcto' Ôöé
+Ôöé 8       Ôöé 'N4 (2x2) sin rechazo'  Ôöé 'correcto' Ôöé
+Ôöé 9       Ôöé 'N4 (2x2) rechazo 1-3s' Ôöé 'correcto' Ôöé
+Ôöé 10      Ôöé 'N6 (3x2) sin rechazo'  Ôöé 'correcto' Ôöé
+Ôöé 11      Ôöé 'N6 (3x2) rechazo 1-3s' Ôöé 'correcto' Ôöé
+ÔööÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔö┤ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔö┤ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÿ
+{ totalPruebas: 12, pruebasExitosas: 12, pruebasFallidas: 0 }

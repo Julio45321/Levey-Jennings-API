@@ -1,5 +1,4 @@
-
-const { ChartJSNodeCanvas } = require('chartjs-node-canvas');
+const { ChartJSNodeCanvas } = require("chartjs-node-canvas");
 
 const ancho = 1200;
 const alto = 650;
@@ -7,182 +6,430 @@ const alto = 650;
 const chartJSNodeCanvas = new ChartJSNodeCanvas({
   width: ancho,
   height: alto,
-  backgroundColour: 'white'
+  backgroundColour: "white"
 });
 
 async function generarGraficaLeveyJennings(datos) {
+
   const {
-  prueba,
-  media,
-  desviacionEstandar,
-  resultados,
-  alertas = []
-} = datos;
+    prueba,
+    nivelControl,
+    lote,
+    equipo,
+    version,
+    media,
+    desviacionEstandar,
+    resultados,
+    alertas = [],
+    etapa = "inicial"
+  } = datos;
 
+  // validar los parametros estadisticos
 
-const fechas = resultados.map(r =>
-    new Date(r.fecha).toLocaleDateString('es-MX', {
-        timeZone: 'UTC'
-    })
-);
+  if (
+    !Number.isFinite(media) ||
+    !Number.isFinite(desviacionEstandar) ||
+    desviacionEstandar <= 0
+  ) {
+    throw new Error(
+      "Los parametros estadisticos no son validos."
+    );
+  }
+
+  // validar las mediciones recibidas
+
+  if (
+    !Array.isArray(resultados) ||
+    resultados.length === 0
+  ) {
+    throw new Error(
+      "No existen mediciones para generar la grafica."
+    );
+  }
+
+  for (const resultado of resultados) {
+
+    if (
+      !resultado ||
+      !Number.isFinite(resultado.valor) ||
+      !resultado.fecha ||
+      !Number.isFinite(
+        new Date(resultado.fecha).getTime()
+      )
+    ) {
+      throw new Error(
+        "Existe una medicion no valida."
+      );
+    }
+
+  }
+
+  if (!Array.isArray(alertas)) {
+    throw new Error(
+      "Las alertas deben proporcionarse como un arreglo."
+    );
+  }
+
+  // preparar las fechas de las mediciones
+
+  const fechas = resultados.map(resultado =>
+    new Date(resultado.fecha).toLocaleDateString(
+      "es-MX",
+      {
+        timeZone: "UTC"
+      }
+    )
+  );
+
+  const valores = resultados.map(
+    resultado => resultado.valor
+  );
+
+  // identificar cuando existe una sola medicion
+
+const medicionUnica = resultados.length === 1;
+
+const etiquetasGrafica = medicionUnica
+  ? ["", fechas[0], ""]
+  : fechas;
+
+const valoresGrafica = medicionUnica
+  ? [null, valores[0], null]
+  : valores;
+
+const coloresGrafica = medicionUnica
+  ? null
+  : [];
+
+  // calcular los limites de control
 
   const limites = {
     menos3DE: media - 3 * desviacionEstandar,
     menos2DE: media - 2 * desviacionEstandar,
     menos1DE: media - desviacionEstandar,
-    media: media,
+    media,
     mas1DE: media + desviacionEstandar,
     mas2DE: media + 2 * desviacionEstandar,
     mas3DE: media + 3 * desviacionEstandar
   };
 
-  const linea = (valor) => fechas.map(() => valor);
+  if (
+    Object.values(limites).some(
+      limite => !Number.isFinite(limite)
+    )
+  ) {
+    throw new Error(
+      "Los limites de control no son validos."
+    );
+  }
+
+  // preparar las alertas asociadas a cada medicion
+
+  const alertasPorMedicion = new Map();
+
+  for (const alerta of alertas) {
+
+    if (
+      !alerta ||
+      !alerta.medicionId ||
+      !["rechazo", "advertencia"].includes(
+        alerta.tipo
+      )
+    ) {
+      continue;
+    }
+
+    const id = String(alerta.medicionId);
+
+    if (!alertasPorMedicion.has(id)) {
+      alertasPorMedicion.set(id, []);
+    }
+
+    alertasPorMedicion.get(id).push(alerta);
+
+  }
+
+  // determinar el color de cada medicion
+
+  const colores = resultados.map(resultado => {
+
+    const id = resultado.medicionId
+      ? String(resultado.medicionId)
+      : null;
+
+    const alertasMedicion =
+      alertasPorMedicion.get(id) || [];
+
+    if (
+      alertasMedicion.some(
+        alerta => alerta.tipo === "rechazo"
+      )
+    ) {
+      return "#dc2626";
+    }
+
+    if (
+      alertasMedicion.some(
+        alerta => alerta.tipo === "advertencia"
+      )
+    ) {
+      return "#f59e0b";
+    }
+
+    return "#2563eb";
+
+  });
+
+  // calcular los limites visibles del eje vertical
+
+  const minimo = Math.min(
+    limites.menos3DE,
+    ...valores
+  );
+
+  const maximo = Math.max(
+    limites.mas3DE,
+    ...valores
+  );
+
+  const margen = Math.max(
+    desviacionEstandar * 0.5,
+    (maximo - minimo) * 0.05
+  );
+
+  const minimoVisible = minimo - margen;
+  const maximoVisible = maximo + margen;
+
+  if (
+    !Number.isFinite(minimoVisible) ||
+    !Number.isFinite(maximoVisible)
+  ) {
+    throw new Error(
+      "El rango de la grafica no es valido."
+    );
+  }
+
+  // preparar las lineas horizontales
+
+// extender los limites sobre todo el eje horizontal
+
+const linea = valor =>
+  etiquetasGrafica.map(() => valor);
+
+  const formatearNumero = valor =>
+    Number(valor.toFixed(4));
+
+  function crearLineaControl(
+    etiqueta,
+    valor,
+    color,
+    segmentos = [6, 4]
+  ) {
+
+    return {
+      label: `${etiqueta} (${formatearNumero(valor)})`,
+      data: linea(valor),
+      borderColor: color,
+      borderDash: segmentos,
+      borderWidth: 1.5,
+      pointRadius: 0,
+      fill: false,
+      order: 2
+    };
+
+  }
+
+  // preparar la identificacion de la grafica
+
+  const titulo = [
+    "Gráfica Levey-Jennings",
+    prueba || "Control",
+    nivelControl
+  ].filter(Boolean).join(" - ");
+
+  const subtitulo = [
+    lote ? `Lote: ${lote}` : null,
+    equipo ? `Equipo: ${equipo}` : null,
+    version ? `Versión: ${version}` : null,
+    etapa === "seguimiento"
+      ? "Seguimiento"
+      : "Conjunto inicial"
+  ].filter(Boolean).join(" | ");
+
+  // configurar la grafica
 
   const configuracion = {
-    type: 'line',
+
+    type: "line",
 
     data: {
-      labels: fechas,
+
+    labels: etiquetasGrafica,
 
       datasets: [
-       {
-  label: 'Resultados de control',
 
-  data: resultados.map(r => r.valor),
-
-  // Color de los puntos según las desviaciones estándar
-  pointBackgroundColor: resultados.map(r => {
-    const zScore = (r.valor - media) / desviacionEstandar;
-    const distancia = Math.abs(zScore);
-
-    if (distancia > 3) {
-      return '#dc2626'; // Rojo: fuera de ±3 DE
-    }
-
-    if (distancia > 2) {
-      return '#f59e0b'; // Naranja: entre ±2 y ±3 DE
-    }
-
-    return '#2563eb'; // Azul: dentro de ±2 DE
-  }),
-
-  pointBorderColor: resultados.map(r => {
-    const zScore = (r.valor - media) / desviacionEstandar;
-    const distancia = Math.abs(zScore);
-
-    if (distancia > 3) return '#dc2626';
-    if (distancia > 2) return '#f59e0b';
-
-    return '#2563eb';
-  }),
-
-  borderColor: '#2563eb',
-  pointRadius: 7,
-  pointHoverRadius: 10,
-  pointBorderWidth: 2,
-  showLine: true,
-  tension: 0
-},
         {
-          label: `+3 DE (${limites.mas3DE})`,
-          data: linea(limites.mas3DE),
-          borderColor: '#dc2626',
-          borderDash: [6, 4],
-          pointRadius: 0
-        },
-        {
-          label: `+2 DE (${limites.mas2DE})`,
-          data: linea(limites.mas2DE),
-          borderColor: '#f59e0b',
-          borderDash: [6, 4],
-          pointRadius: 0
-        },
-        {
-          label: `+1 DE (${limites.mas1DE})`,
-          data: linea(limites.mas1DE),
-          borderColor: '#94a3b8',
-          borderDash: [4, 4],
-          pointRadius: 0
-        },
-        {
-          label: `Media (${limites.media})`,
-          data: linea(media),
-          borderColor: '#16a34a',
+         label: etapa === "seguimiento"
+  ? "Resultados de control (color segun corrida)"
+  : "Resultados de control",
+        data: valoresGrafica,
+borderColor: "#2563eb",
+pointBackgroundColor: medicionUnica
+  ? colores[0]
+  : colores,
+pointBorderColor: medicionUnica
+  ? colores[0]
+  : colores,
+          pointRadius: 6,
+          pointHoverRadius: 9,
+          pointBorderWidth: 2,
           borderWidth: 2,
-          pointRadius: 0
+          showLine: true,
+          tension: 0,
+          fill: false,
+          order: 1
         },
-        {
-          label: `-1 DE (${limites.menos1DE})`,
-          data: linea(limites.menos1DE),
-          borderColor: '#94a3b8',
-          borderDash: [4, 4],
-          pointRadius: 0
-        },
-        {
-          label: `-2 DE (${limites.menos2DE})`,
-          data: linea(limites.menos2DE),
-          borderColor: '#f59e0b',
-          borderDash: [6, 4],
-          pointRadius: 0
-        },
-        {
-          label: `-3 DE (${limites.menos3DE})`,
-          data: linea(limites.menos3DE),
-          borderColor: '#dc2626',
-          borderDash: [6, 4],
-          pointRadius: 0
-        }
+
+        crearLineaControl(
+          "+3 DE",
+          limites.mas3DE,
+          "#dc2626"
+        ),
+
+        crearLineaControl(
+          "+2 DE",
+          limites.mas2DE,
+          "#f59e0b"
+        ),
+
+        crearLineaControl(
+          "+1 DE",
+          limites.mas1DE,
+          "#94a3b8"
+        ),
+
+        crearLineaControl(
+          "Media",
+          media,
+          "#16a34a",
+          []
+        ),
+
+        crearLineaControl(
+          "-1 DE",
+          limites.menos1DE,
+          "#94a3b8"
+        ),
+
+        crearLineaControl(
+          "-2 DE",
+          limites.menos2DE,
+          "#f59e0b"
+        ),
+
+        crearLineaControl(
+          "-3 DE",
+          limites.menos3DE,
+          "#dc2626"
+        )
+
       ]
+
     },
 
     options: {
+
       responsive: false,
+
+      animation: false,
+
       plugins: {
+
         title: {
           display: true,
-          text: `Gráfica Levey-Jennings - ${prueba || 'Control'}`,
+          text: titulo,
           font: {
             size: 20
           }
         },
-        legend: {
-          position: 'bottom'
-        }
-      },
-      scales: {
-        
-x: {
-  title: {
-    display: true,
-    text: 'Fecha de procesamiento',
-    font: {
-      size: 16,
-      weight: 'bold'
-    }
-  },
-  ticks: {
-    autoSkip: false,
-    maxRotation: 60,
-    minRotation: 60,
-    font: {
-      size: 12
-    }
-  }
-},
 
-        y: {
+        subtitle: {
+          display: true,
+         text: etapa === "seguimiento"
+  ? [
+      subtitulo,
+      "Azul: sin alertas | Naranja: advertencia | Rojo: rechazo",
+      "El color representa la corrida, no la aceptacion individual del nivel."
+    ]
+  : subtitulo,
+          padding: {
+            bottom: 15
+          },
+          font: {
+            size: 14
+          }
+        },
+
+        legend: {
+          position: "bottom"
+        }
+
+      },
+
+      scales: {
+
+        x: {
+
           title: {
             display: true,
-            text: 'Valor del control'
+            text: "Fecha de procesamiento",
+            font: {
+              size: 16,
+              weight: "bold"
+            }
           },
-          min: limites.menos3DE - desviacionEstandar,
-          max: limites.mas3DE + desviacionEstandar
+
+          ticks: {
+            autoSkip: true,
+            maxTicksLimit: 30,
+            maxRotation: 60,
+            minRotation: 45,
+            font: {
+              size: 12
+            }
+          }
+
+        },
+
+        y: {
+
+          title: {
+            display: true,
+            text: "Valor del control",
+            font: {
+              size: 16,
+              weight: "bold"
+            }
+          },
+
+          min: minimoVisible,
+
+          max: maximoVisible
+
         }
+
       }
+
     }
+
   };
 
-  return await chartJSNodeCanvas.renderToBuffer(configuracion);
+  // generar la imagen png
+
+  return await chartJSNodeCanvas.renderToBuffer(
+    configuracion
+  );
+
 }
 
 module.exports = {

@@ -1,3 +1,54 @@
+// presentar las alertas guardadas sin recalcular las reglas
+function presentarWestgardK91(contenedor, e) {
+  const crear = (tag, texto, padre) => { const n = document.createElement(tag); n.textContent = texto; padre.append(n); return n; };
+  const alertas = Array.isArray(e.alertas) ? e.alertas : [];
+  const reglas = Array.isArray(e.reglasConfiguradas) ? e.reglasConfiguradas : [];
+  const colores = { rechazo: '#b42318', advertencia: '#a15c00', correcta: '#237a3b', pendiente: '#526477' };
+  const grid = crear('div', '', contenedor);
+  grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:24px;align-items:start';
+  const izquierda = crear('div', '', grid), derecha = crear('div', '', grid);
+  izquierda.style.minWidth = derecha.style.minWidth = '0';
+  crear('h4', 'Evaluación de reglas', izquierda);
+  const tabla = crear('table', '', izquierda); tabla.style.width = '100%';
+  const cab = tabla.createTHead().insertRow(); ['Regla','Resultado'].forEach(v => crear('th',v,cab));
+  const cuerpo = tabla.createTBody();
+  for (const regla of reglas) {
+    const a = alertas.filter(x => x.regla === regla);
+    const pendiente = (e.reglasPendientes || []).includes(regla) || (e.reglasNoEvaluadas || []).includes(regla);
+    const tipo = a.some(x => x.tipo === 'rechazo') ? 'rechazo' : a.some(x => x.tipo === 'advertencia') ? 'advertencia' : pendiente ? 'pendiente' : (e.reglasEvaluadas || []).includes(regla) && Array.isArray(e.alertas) ? 'correcta' : 'desconocida';
+    const tr = cuerpo.insertRow(); crear('td',regla,tr);
+    const celda = crear('td',({rechazo:'Rechazo',advertencia:'Advertencia',pendiente:'Evaluación pendiente',correcta:'Sin infracción detectada',desconocida:'No evaluada'}[tipo]) + (a.length && pendiente ? ' · evaluación parcial' : ''),tr);
+    celda.style.color = colores[tipo] || colores.pendiente; celda.style.fontWeight = '600';
+  }
+  crear('h4','Interpretación de resultados',derecha);
+  const catalogo = {
+    '1-2s':['No concluyente','Un resultado alcanza o supera 2 DE; es una señal de advertencia.'],
+    '1-3s':['Principalmente aleatorio; también puede ser sistemático','Un resultado alcanza o supera 3 DE.'],
+    '2-2s':['Sistemático','Dos resultados alcanzan o superan 2 DE del mismo lado de la media.'],
+    'R-4s':['Aleatorio','Resultados de una corrida presentan una separación compatible con la regla R-4s.'],
+    '4-1s':['Sistemático','Cuatro resultados consecutivos alcanzan o superan 1 DE del mismo lado de la media.'],
+    '10x':['Sistemático','Diez resultados consecutivos se encuentran del mismo lado de la media.'],
+    '2de3-2s':['Sistemático','Dos de tres resultados alcanzan o superan 2 DE del mismo lado de la media.'],
+    '3-1s':['Sistemático','Tres resultados consecutivos alcanzan o superan 1 DE del mismo lado de la media.'],
+    '12x':['Sistemático','Doce resultados consecutivos se encuentran del mismo lado de la media.']
+  };
+  const hayRechazo = alertas.some(a => a.tipo === 'rechazo');
+  for (const a of [...alertas].sort((a,b) => Number(b.tipo === 'rechazo') - Number(a.tipo === 'rechazo'))) {
+    const ficha = crear('div','',derecha);
+    ficha.style.cssText = 'border:1px solid #d7e2ee;border-radius:8px;padding:14px;margin-bottom:12px;background:#f6f8fb;overflow-wrap:anywhere';
+    const titulo = crear('h4',a.regla + ' se presenta',ficha); titulo.style.color = colores[a.tipo] || colores.pendiente;
+    const datos = catalogo[a.regla];
+    crear('p',a.mensaje || datos?.[1] || 'Alerta registrada por la API.',ficha);
+    if(a.origen) crear('p','Alcance: '+a.origen,ficha);
+    const linea = (etiqueta, valor) => { const p = crear('p','',ficha); crear('strong',etiqueta+': ',p); p.append(document.createTextNode(valor)); };
+    linea('Error asociado',datos?.[0] || a.tipoError || 'No especificado');
+    linea('Interpretación',a.tipo === 'rechazo' ? 'La regla indica una corrida fuera de control; investigar la causa.' : a.tipo === 'advertencia' ? 'Señal de advertencia; por sí sola no establece la causa del error.' : 'Consultar la evaluación almacenada.');
+    linea('Acción',a.tipo === 'rechazo' ? 'Rechazar la corrida conforme al procedimiento del laboratorio e investigar antes de liberar resultados.' : a.tipo === 'advertencia' ? (hayRechazo ? 'Mantener el rechazo de la corrida y revisar las reglas detectadas.' : 'Revisar las demás reglas aplicables y seguir el procedimiento del laboratorio.') : 'Consultar al responsable de control de calidad.');
+  }
+  if (!alertas.length) crear('p',!Array.isArray(e.alertas) ? 'Alertas no disponibles.' : e.evaluacionCompleta === true ? 'No se registraron infracciones en la evaluación.' : 'No se registraron infracciones en las reglas evaluadas; quedan evaluaciones pendientes.',derecha);
+  crear('p','El tipo de error asociado orienta la investigación; no confirma su causa.',derecha).style.color = colores.pendiente;
+}
+
 const tablaMediciones = document.getElementById("tablaMediciones");
 const seccionResultados = document.getElementById("seccionResultados");
 const nombrePruebaResultado = document.getElementById("nombrePruebaResultado");
@@ -6,7 +57,7 @@ const interpretacionGrubbs = document.getElementById("interpretacionGrubbs");
 const informacionAtipicos = document.getElementById("informacionAtipicos");
 const estadoAnalisis = document.getElementById("estadoAnalisis");
 
-// Elementos para revisar posibles valores atípicos
+// elementos para revisar posibles valores atípicos
 const formularioRevision = document.getElementById("formularioRevision");
 
 const valorSospechosoRevision = document.getElementById(
@@ -25,20 +76,20 @@ const autorizadoPor = document.getElementById("autorizadoPor");
 
 const mensajeRevision = document.getElementById("mensajeRevision");
 
-// Guardaremos los identificadores del análisis actual
+// guardaremos los identificadores del análisis actual
 let analisisActualId = null;
 let medicionSospechosaId = null;
 
-//ANÁLISIS SELECCIONADO PARA REGISTRO DIARIO
+//análisis seleccionado para registro diario
 
 let analisisDiarioSeleccionado = null;
 
-// Botones para conservar o excluir la medición sospechosa
+// botones para conservar o excluir la medición sospechosa
 
 const btnConservar = document.getElementById("btnConservar");
 const btnExcluir = document.getElementById("btnExcluir");
 
-// Elementos para reemplazo de medición
+// elementos para reemplazo de medición
 const formularioReemplazo = document.getElementById("formularioReemplazo");
 const resumenReemplazo = document.getElementById("resumenReemplazo");
 const fechaReemplazo = document.getElementById("fechaReemplazo");
@@ -76,187 +127,57 @@ const imagenGraficaLevey = document.getElementById("imagenGraficaLevey");
 
 const mensajeGraficaLevey = document.getElementById("mensajeGraficaLevey");
 
-// generar automaticamente 20 filas
-
-for (let i = 1; i <= 20; i++) {
-  const fila = document.createElement("tr");
-
-  fila.innerHTML = `
-        <td>${i}</td>
-        <td>
-            <input type="date" class="fecha-medicion" required>
-           </td>
-        <td>
-           <input type="number" 
-           class="valor-medicion"
-           step="any"
-           placeholder="Eje: 101.5"
-           required
-           >
-        </td>
-`;
-  tablaMediciones.appendChild(fila);
-}
-
 const btnAnalizar = document.getElementById("btnAnalizar");
 const campoPrueba = document.getElementById("prueba");
 const mensaje = document.getElementById("mensaje");
 
-btnAnalizar.addEventListener("click", async () => {
-  const prueba = campoPrueba.value.trim();
-
-  const fechas = document.querySelectorAll(".fecha-medicion");
-  const valores = document.querySelectorAll(".valor-medicion");
-
-  if (!prueba) {
-    mensaje.textContent = "Ingresa el nombre de la prueba.";
-    mensaje.style.color = "red";
-    return;
+// presentar los cálculos almacenados sin recalcular la decisión estadística
+function formatoGrubbs(v) {
+  return typeof v === "number" && Number.isFinite(v) ? String(v) : v == null || v === "" ? "No disponible" : String(v);
+}
+function fechaGrubbs(v) {
+  if (!v) return "No disponible";
+  const d = new Date(v);
+  return Number.isFinite(d.getTime()) ? d.toLocaleDateString("es-MX", {timeZone:"UTC"}) : "No disponible";
+}
+function conclusionGrubbs(g) {
+  if (g.error) return String(g.error);
+  if (g.requiereRevisionEmpate === true) return "Empate significativo: requiere investigación.";
+  if (g.esAtipico === true) return "Resultado atípico detectado: requiere investigación.";
+  if (g.esAtipico === false && g.requiereRevisionEmpate === false) return "No se detectaron valores atípicos en este conjunto.";
+  if (g.esAtipico === false && g.hayEmpate === false) return "No se detectaron valores atípicos en este conjunto.";
+  return "Consultar resultado almacenado: " + formatoGrubbs(g.resultado);
+}
+function renderizarTablaGrubbs(tabla, g, analisis = {}) {
+  const u = analisis.unidad || "Unidad de la prueba";
+  const numero = (v, decimales) => typeof v === "number" && Number.isFinite(v) ? v.toFixed(decimales) : v;
+  const alfa = g.nivelSignificancia ?? 0.05;
+  const filas = [
+    ["Número de resultados (N)", "N/A", g.numeroMediciones, "S/U"],
+    ["X̄", "Media", numero(g.media, 4), u],
+    ["DE", "Desviación estándar", numero(g.desviacionEstandar, 4), u],
+    ["X mínimo", "Resultado más bajo", numero(g.valorMinimo, 4), u],
+    ["X máximo", "Resultado más alto", numero(g.valorMaximo, 4), u],
+    ["D inferior", "X̄ − X mínimo", numero(g.distanciaInferior, 4), u],
+    ["D superior", "X máximo − X̄", numero(g.distanciaSuperior, 4), u],
+    ["D máximo", "Mayor distancia", numero(g.distanciaMaxima, 4), u],
+    ["G calculado", "G = D máximo / DE", numero(g.estadisticoG, 4), "S/U"],
+    [`G crítico bilateral (α = ${alfa}; n = ${formatoGrubbs(g.numeroMediciones)})`, "N/A", numero(g.valorCritico, 4), "S/U"]
+  ];
+  tabla.replaceChildren();
+  for (const fila of filas) {
+    const tr = document.createElement("tr");
+    for (const v of fila) { const td = document.createElement("td"); td.textContent = formatoGrubbs(v); tr.append(td); }
+    tabla.append(tr);
   }
-
-  const mediciones = [];
-
-  for (let i = 0; i < 20; i++) {
-    const fecha = fechas[i].value;
-    const valorTexto = valores[i].value.trim();
-
-    if (!fecha || valorTexto === "") {
-      mensaje.textContent = `Completa la fecha y el valor de la medición ${i + 1}.`;
-      mensaje.style.color = "red";
-      return;
-    }
-
-    const valor = Number(valorTexto);
-
-    if (!Number.isFinite(valor)) {
-      mensaje.textContent = `El valor de la medición ${i + 1} no es válido.`;
-      mensaje.style.color = "red";
-      return;
-    }
-
-    mediciones.push({
-      fecha: fecha,
-      valor: valor,
-    });
-  }
-
-  mensaje.style.color = "#123b5d";
-  mensaje.textContent = "Enviando mediciones al servidor...";
-
-  btnAnalizar.disabled = true;
-
-  try {
-    const respuesta = await fetch("/api/control/registrar-lote", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        prueba: prueba,
-        nivelControl: "Nivel 1",
-        lote: "LOTE-WEB-PRUEBA-001",
-        equipo: "Analizador 01",
-        mediciones: mediciones,
-      }),
-    });
-
-    const resultado = await respuesta.json();
-
-    if (!respuesta.ok) {
-      throw new Error(resultado.mensaje || "Error al guardar las mediciones.");
-    }
-
-    mensaje.style.color = "green";
-    mensaje.textContent = resultado.mensaje;
-
-    console.log("Respuesta de la API:", resultado);
-
-    // Mostrar automáticamente los resultados de Grubbs
-    if (resultado.analisisGrubbs) {
-      // Adaptar la respuesta actual de nuestra API
-      const analisis = {
-        _id: resultado.analisisId,
-        prueba: resultado.prueba,
-        estado: resultado.estado,
-        analisisGrubbs: resultado.analisisGrubbs,
-        coeficienteVariacion: null,
-      };
-
-      // Mostrar la tabla de resultados
-      mostrarResultados(analisis);
-
-      // Guardar el identificador del análisis
-      analisisActualId = resultado.analisisId;
-
-      // Reiniciar el formulario de revisión
-      formularioRevision.hidden = true;
-      medicionSospechosaId = null;
-
-      // Reiniciar los botones de revisión
-      btnConservar.hidden = false;
-      btnExcluir.hidden = false;
-
-      btnConservar.disabled = false;
-      btnExcluir.disabled = false;
-
-      // Limpiar los campos de investigación
-      observacionesRevision.value = "";
-      motivoExclusion.value = "";
-      autorizadoPor.value = "";
-      mensajeRevision.textContent = "";
-
-      // Ocultar y limpiar el formulario de reemplazo
-      formularioReemplazo.hidden = true;
-
-      fechaReemplazo.value = "";
-      valorReemplazo.value = "";
-      mensajeReemplazo.textContent = "";
-
-      btnGuardarReemplazo.disabled = false;
-
-      // Ocultar los resultados anteriores de reevaluación
-      seccionReevaluacion.hidden = true;
-      resultadosReevaluacion.hidden = true;
-
-      tablaReevaluacion.innerHTML = "";
-      mensajeReevaluacion.textContent = "";
-
-      btnReevaluarGrubbs.disabled = false;
-
-      // Verificar si existe una medición sospechosa
-      if (resultado.analisisGrubbs.esAtipico && resultado.medicionSospechosa) {
-        const sospechosa = resultado.medicionSospechosa;
-
-        // Guardar el ID exacto de MongoDB
-        medicionSospechosaId = sospechosa.id;
-
-        // Mostrar el valor sospechoso
-        valorSospechosoRevision.textContent = sospechosa.valor;
-
-        // Mostrar la fecha
-        fechaSospechosaRevision.textContent = new Date(
-          sospechosa.fecha,
-        ).toLocaleDateString("es-MX", { timeZone: "UTC" });
-
-        // Mostrar el formulario de revisión
-        formularioRevision.hidden = false;
-      }
-    }
-  } catch (error) {
-    mensaje.style.color = "red";
-    mensaje.textContent = error.message;
-
-    console.error("Error al guardar las mediciones:", error);
-  } finally {
-    btnAnalizar.disabled = false;
-  }
-});
+}
 
 function mostrarResultados(analisis) {
+  mostrarWestgardInicialK8(analisis);
   const grubbs = analisis.analisisGrubbs;
 
-  // Si todavía no se completaron las 20 mediciones,
-  // Grubbs aún no tiene resultados para mostrar.
+  // si todavía no se completaron las 20 mediciones,
+  // grubbs aún no tiene resultados para mostrar.
   if (!grubbs) {
     seccionResultados.hidden = false;
 
@@ -278,124 +199,35 @@ function mostrarResultados(analisis) {
 
     estadoAnalisis.textContent = `Estado del análisis: ${analisis.estado}`;
 
-    seccionGraficaLevey.hidden = true;
+    mostrarGraficaLevey(analisis);
 
     return;
   }
 
-  // Mostrar la sección de resultados
+  // mostrar la sección de resultados
   seccionResultados.hidden = false;
 
-  // Nombre de la prueba
+  // nombre de la prueba
   nombrePruebaResultado.textContent = `Prueba: ${analisis.prueba}`;
 
-  // Limpiar resultados anteriores
+  // limpiar resultados anteriores
   tablaResultados.innerHTML = "";
 
-  // Crear las filas de la tabla
+  renderizarTablaGrubbs(tablaResultados, grubbs, analisis);
+  interpretacionGrubbs.textContent = conclusionGrubbs(grubbs);
+  interpretacionGrubbs.style.color = grubbs.error || grubbs.esAtipico || grubbs.requiereRevisionEmpate ? "#b45309" : "#174b70";
+  informacionAtipicos.textContent = grubbs.esAtipico
+    ? `Resultado atípico detectado: ${fechaGrubbs(grubbs.fechaValorSospechoso)} | ${formatoGrubbs(grubbs.valorSospechoso)} | ${analisis.nivelControl || "Nivel no indicado"}. Requiere investigación.`
+    : "";
+  informacionAtipicos.style.color = grubbs.esAtipico ? "#b42318" : "#174b70";
 
-  // Calcular el coeficiente de variación
-  const coeficienteVariacion =
-    Number(grubbs.media) !== 0 &&
-    Number.isFinite(Number(grubbs.media)) &&
-    Number.isFinite(Number(grubbs.desviacionEstandar))
-      ? (
-          (Number(grubbs.desviacionEstandar) / Math.abs(Number(grubbs.media))) *
-          100
-        ).toFixed(4)
-      : "No calculable";
-
-  // Crear las filas de la tabla
-
-  
-const filas = [
-    ["Número de mediciones", "n",
-        grubbs.numeroMediciones, "datos"],
-
-    ["Media aritmética", "Σxi / n",
-        grubbs.media, ""],
-
-    ["Desviación estándar", "s",
-        grubbs.desviacionEstandar, ""],
-
-    ["Valor mínimo", "xmin",
-        grubbs.valorMinimo, ""],
-
-    ["Valor máximo", "xmax",
-        grubbs.valorMaximo, ""],
-
-    ["Distancia inferior", "|Media - valor mínimo|",
-        grubbs.distanciaInferior, ""],
-
-    ["Distancia superior", "|Valor máximo - media|",
-        grubbs.distanciaSuperior, ""],
-
-    ["Distancia máxima", "max(|xi - media|)",
-        grubbs.distanciaMaxima, ""],
-
-    ["Estadístico G", "Distancia máxima / s",
-        grubbs.estadisticoG, "Adimensional"],
-
-    ["Valor crítico", "G crítico",
-        grubbs.valorCritico, "Adimensional"],
-
-    ["Nivel de significancia", "α",
-        grubbs.nivelSignificancia, "Adimensional"],
-
-    ["Valor sospechoso", "Mayor distancia absoluta",
-        grubbs.valorSospechoso, ""],
-
-    ["Lado sospechoso", "Superior o inferior",
-        grubbs.ladoSospechoso, ""],
-
-    ["Resultado de Grubbs", "Comparar G con G crítico",
-        grubbs.resultado, ""]
-];
-
-
-  filas.forEach((fila) => {
-    const tr = document.createElement("tr");
-
-    fila.forEach((valor) => {
-      const td = document.createElement("td");
-      td.textContent = valor;
-      tr.appendChild(td);
-    });
-
-    tablaResultados.appendChild(tr);
-  });
-
-  // Interpretación de Grubbs
-  interpretacionGrubbs.textContent = `Resultado de Grubbs: ${grubbs.resultado}`;
-
-  // Información del posible valor atípico
-  if (grubbs.esAtipico) {
-    informacionAtipicos.textContent =
-      `ATENCIÓN: Se detectó un posible valor atípico ` +
-      `de ${grubbs.valorSospechoso}. ` +
-      `Debe investigarse antes de decidir su exclusión.`;
-
-    informacionAtipicos.style.color = "red";
-  } else if (grubbs.hayEmpate) {
-    informacionAtipicos.textContent =
-      "ATENCIÓN: Existe un empate entre los extremos. " +
-      "Se requiere revisión.";
-
-    informacionAtipicos.style.color = "darkorange";
-  } else {
-    informacionAtipicos.textContent =
-      "No se detectaron valores atípicos mediante Grubbs.";
-
-    informacionAtipicos.style.color = "green";
-  }
-
-  // Estado del análisis
+  // estado del análisis
   estadoAnalisis.textContent = `Estado del análisis: ${analisis.estado}`;
 
   mostrarGraficaLevey(analisis);
 }
 
-// Función para revisar la medición sospechosa
+// función para revisar la medición sospechosa
 
 async function revisarMedicion(decision) {
   if (!medicionSospechosaId) {
@@ -438,7 +270,7 @@ async function revisarMedicion(decision) {
   mensajeRevision.textContent = "Guardando revisión...";
 
   try {
-    // Guardar la decisión en MongoDB
+    // guardar la decisión en mongodb
     const respuesta = await fetch(
       `/api/control/revisar-medicion/${medicionSospechosaId}`,
       {
@@ -461,16 +293,17 @@ async function revisarMedicion(decision) {
       throw new Error(resultado.mensaje || "No se pudo guardar la revisión.");
     }
 
-    // La revisión ya quedó guardada
+    // la revisión ya quedó guardada
     medicionSospechosaId = null;
 
     mensajeRevision.style.color = "green";
     mensajeRevision.textContent = resultado.mensaje;
+    void actualizarProgresoL954();
 
-    // Ocultar el formulario de revisión
+    // ocultar el formulario de revisión
     formularioRevision.hidden = true;
 
-    // Recuperar el análisis actualizado
+    // recuperar el análisis actualizado
     if (!analisisActualId) {
       throw new Error("La revisión se guardó, pero falta el ID del análisis.");
     }
@@ -492,9 +325,9 @@ async function revisarMedicion(decision) {
 
     const resumen = datosActualizados.resumen;
 
-    // CASO 1: YA TENEMOS 20 MEDICIONES VÁLIDAS
+    // caso 1: ya tenemos 20 mediciones válidas
     if (analisisActualizado.estado === "completo") {
-      // Actualizar la tabla con resultados definitivos
+      // actualizar la tabla con resultados definitivos
       mostrarResultados(analisisActualizado);
 
       estadoAnalisis.textContent =
@@ -518,7 +351,7 @@ async function revisarMedicion(decision) {
       return;
     }
 
-    // CASO 2: SE EXCLUYÓ UNA MEDICIÓN
+    // caso 2: se excluyó una medición
     if (analisisActualizado.estado === "requiere_reemplazo") {
       formularioReemplazo.hidden = false;
       seccionReevaluacion.hidden = true;
@@ -543,7 +376,7 @@ async function revisarMedicion(decision) {
       return;
     }
 
-    // CASO 3: EL ANÁLISIS SIGUE PENDIENTE
+    // caso 3: el análisis sigue pendiente
     estadoAnalisis.textContent =
       `Estado del análisis: ${analisisActualizado.estado}. ` +
       `Válidas: ${resumen.totalValidas}. ` +
@@ -563,7 +396,7 @@ async function revisarMedicion(decision) {
   }
 }
 
-// Conectar los botones
+// conectar los botones
 btnConservar.addEventListener("click", () => {
   revisarMedicion("conservar");
 });
@@ -573,7 +406,9 @@ btnExcluir.addEventListener("click", () => {
 });
 
 btnGuardarReemplazo.addEventListener("click", async () => {
-  // Verificar que tenemos un análisis seleccionado
+  if (btnGuardarReemplazo.disabled) return;
+
+  // verificar que tenemos un análisis seleccionado
   if (!analisisActualId) {
     mensajeReemplazo.textContent =
       "No se encontró el análisis al que pertenece el reemplazo.";
@@ -581,11 +416,11 @@ btnGuardarReemplazo.addEventListener("click", async () => {
     return;
   }
 
-  // Obtener los datos del formulario
+  // obtener los datos del formulario
   const fecha = fechaReemplazo.value;
   const valorTexto = valorReemplazo.value.trim();
 
-  // Validar los campos
+  // validar los campos
   if (!fecha || valorTexto === "") {
     mensajeReemplazo.textContent =
       "Debes introducir la fecha y el valor de la medición.";
@@ -601,19 +436,34 @@ btnGuardarReemplazo.addEventListener("click", async () => {
     return;
   }
 
-  // Evitar envíos duplicados mientras se guarda
+  // evitar envíos duplicados mientras se guarda
   btnGuardarReemplazo.disabled = true;
 
   mensajeReemplazo.style.color = "#123b5d";
   mensajeReemplazo.textContent = "Registrando medición de reemplazo...";
 
   try {
+    const idOperacion = String(analisisActualId);
+    const datosOperacion = JSON.stringify({ fecha, valor });
+    const claveLocal = `qc-reemplazo-${idOperacion}`;
+    let pendiente = JSON.parse(sessionStorage.getItem(claveLocal) || "null");
+
+    // conservar la clave mientras no se confirme el resultado del envío
+    if (pendiente && pendiente.datos !== datosOperacion) {
+      throw new Error("Existe un envío sin confirmar. Reintenta con la fecha y el valor originales antes de cambiarlos.");
+    }
+    if (!pendiente) {
+      pendiente = { datos: datosOperacion, clave: crypto.randomUUID() };
+      sessionStorage.setItem(claveLocal, JSON.stringify(pendiente));
+    }
+
     const respuesta = await fetch(
-      `/api/control/agregar-reemplazo/${analisisActualId}`,
+      `/api/control/agregar-reemplazo/${idOperacion}`,
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "Idempotency-Key": pendiente.clave,
         },
         body: JSON.stringify({
           fecha,
@@ -625,15 +475,27 @@ btnGuardarReemplazo.addEventListener("click", async () => {
     const resultado = await respuesta.json();
 
     if (!respuesta.ok) {
+      // permitir corregir datos rechazados de forma explícita por el servidor
+      if (respuesta.status === 400 || respuesta.status === 422) {
+        sessionStorage.removeItem(claveLocal);
+      }
       throw new Error(
         resultado.mensaje || "No se pudo registrar la medición de reemplazo.",
       );
     }
 
+    // una respuesta repetida no contiene el resumen de una nueva inserción
+    if (resultado.codigo === "SOLICITUD_REPETIDA") {
+      await recuperarAnalisis(idOperacion);
+      sessionStorage.removeItem(claveLocal);
+      return;
+    }
+
     mensajeReemplazo.style.color = "green";
     mensajeReemplazo.textContent = resultado.mensaje;
+    void actualizarProgresoL954();
 
-    // Mostrar el resumen devuelto por la API
+    // mostrar el resumen devuelto por la api
     const resumen = resultado.resumen;
 
     resumenReemplazo.textContent =
@@ -642,7 +504,7 @@ btnGuardarReemplazo.addEventListener("click", async () => {
       `Excluidas: ${resumen.totalExcluidas}. ` +
       `Pendientes: ${resumen.totalPendientes}.`;
 
-    // Actualizar el estado según la respuesta real de la API
+    // actualizar el estado según la respuesta real de la api
     const estadoActual = resultado.resumen.estado;
 
     estadoAnalisis.textContent =
@@ -665,10 +527,10 @@ btnGuardarReemplazo.addEventListener("click", async () => {
       estadoAnalisis.style.color = "#b45309";
     }
 
-    // Ocultar el formulario para evitar duplicados
+    // ocultar el formulario para evitar duplicados
     formularioReemplazo.hidden = true;
 
-    // Recuperar el estado actualizado desde MongoDB
+    // recuperar el estado actualizado desde mongodb
     const respuestaActualizada = await fetch(
       `/api/control/analisis-guardado/${analisisActualId}`,
     );
@@ -682,7 +544,7 @@ btnGuardarReemplazo.addEventListener("click", async () => {
       );
     }
 
-    // Identificar la medición pendiente de revisión
+    // identificar la medición pendiente de revisión
     const pendientes = datosActualizados.mediciones.filter(
       (medicion) => medicion.estado === "pendiente_revision",
     );
@@ -712,16 +574,16 @@ btnGuardarReemplazo.addEventListener("click", async () => {
       btnConservar.disabled = false;
       btnExcluir.disabled = false;
 
-      // Primero se debe reevaluar Grubbs
+      // primero se debe reevaluar grubbs
       formularioRevision.hidden = true;
     }
 
-    // Determinar el siguiente paso según MongoDB
+    // determinar el siguiente paso según mongodb
     const analisisActualizado = datosActualizados.analisis;
     const resumenActualizado = datosActualizados.resumen;
 
     if (analisisActualizado.estado === "completo") {
-      // Ya existen 20 mediciones válidas
+      // ya existen 20 mediciones válidas
       mostrarResultados(analisisActualizado);
 
       formularioReemplazo.hidden = true;
@@ -744,7 +606,7 @@ btnGuardarReemplazo.addEventListener("click", async () => {
         "Reemplazo aceptado. La prueba de Grubbs " +
         "se reevaluó automáticamente.";
     } else if (analisisActualizado.estado === "pendiente_revision") {
-      // Grubbs detectó un nuevo posible valor atípico
+      // grubbs detectó un nuevo posible valor atípico
       seccionReevaluacion.hidden = true;
       resultadosReevaluacion.hidden = true;
 
@@ -774,7 +636,7 @@ btnGuardarReemplazo.addEventListener("click", async () => {
         mensajeRevision.style.color = "#b45309";
       }
     } else if (analisisActualizado.estado === "requiere_reemplazo") {
-      // Todavía faltan mediciones válidas
+      // todavía faltan mediciones válidas
       formularioReemplazo.hidden = false;
       formularioRevision.hidden = true;
       seccionReevaluacion.hidden = true;
@@ -785,8 +647,9 @@ btnGuardarReemplazo.addEventListener("click", async () => {
         "Registra otra medición de reemplazo.";
     }
 
-    // Sincronizar toda la interfaz con el estado real de MongoDB
-    await recuperarAnalisis(analisisActualId);
+    // sincronizar toda la interfaz con el estado real de mongodb
+    await recuperarAnalisis(idOperacion);
+    sessionStorage.removeItem(claveLocal);
 
     console.log("Reemplazo registrado:", resultado);
     console.log("Análisis actualizado:", datosActualizados);
@@ -796,11 +659,12 @@ btnGuardarReemplazo.addEventListener("click", async () => {
 
     console.error("Error al registrar reemplazo:", error);
 
+  } finally {
     btnGuardarReemplazo.disabled = false;
   }
 });
 
-// Función para reevaluar Grubbs después de un reemplazo
+// función para reevaluar grubbs después de un reemplazo
 
 btnReevaluarGrubbs.addEventListener("click", async () => {
   if (!analisisActualId) {
@@ -827,7 +691,7 @@ btnReevaluarGrubbs.addEventListener("click", async () => {
       throw new Error(resultado.mensaje || "No se pudo reevaluar Grubbs.");
     }
 
-    // La respuesta puede contener el análisis dentro
+    // la respuesta puede contener el análisis dentro
     // de una propiedad o directamente en el objeto.
     const grubbs =
       resultado.analisisGrubbs || resultado.resultadoGrubbs || resultado.grubbs;
@@ -841,85 +705,8 @@ btnReevaluarGrubbs.addEventListener("click", async () => {
       );
     }
 
-    const formato = (numero) => {
-      return typeof numero === "number" ? numero.toFixed(4) : "No disponible";
-    };
-
-    const filas = [
-      ["Número de mediciones", "n", grubbs.numeroMediciones, "mediciones"],
-
-      ["Media", "Σx / n", formato(grubbs.media), "unidad de la prueba"],
-
-      [
-        "Desviación estándar",
-        "s",
-        formato(grubbs.desviacionEstandar),
-        "unidad de la prueba",
-      ],
-
-      [
-        "Valor mínimo",
-        "mín(x)",
-        formato(grubbs.valorMinimo),
-        "unidad de la prueba",
-      ],
-
-      [
-        "Valor máximo",
-        "máx(x)",
-        formato(grubbs.valorMaximo),
-        "unidad de la prueba",
-      ],
-
-      [
-        "Distancia inferior",
-        "|mín(x) - media|",
-        formato(grubbs.distanciaInferior),
-        "unidad de la prueba",
-      ],
-
-      [
-        "Distancia superior",
-        "|máx(x) - media|",
-        formato(grubbs.distanciaSuperior),
-        "unidad de la prueba",
-      ],
-
-      [
-        "Estadístico de Grubbs",
-        "G = distancia máxima / s",
-        formato(grubbs.estadisticoG),
-        "adimensional",
-      ],
-
-      [
-        "Valor crítico",
-        "G crítico",
-        formato(grubbs.valorCritico),
-        "adimensional",
-      ],
-
-      [
-        "Nivel de significancia",
-        "α",
-        formato(grubbs.nivelSignificancia),
-        "adimensional",
-      ],
-    ];
-
-    tablaReevaluacion.innerHTML = "";
-
-    filas.forEach((fila) => {
-      const tr = document.createElement("tr");
-
-      fila.forEach((dato) => {
-        const td = document.createElement("td");
-        td.textContent = dato;
-        tr.appendChild(td);
-      });
-
-      tablaReevaluacion.appendChild(tr);
-    });
+    const formato = formatoGrubbs;
+    renderizarTablaGrubbs(tablaReevaluacion, grubbs);
 
     if (grubbs.error) {
       interpretacionReevaluacion.textContent = grubbs.error;
@@ -941,7 +728,7 @@ btnReevaluarGrubbs.addEventListener("click", async () => {
 
       interpretacionReevaluacion.style.color = "green";
 
-      // Mostrar el formulario si existe una medición
+      // mostrar el formulario si existe una medición
       // de reemplazo pendiente de revisión.
       if (medicionSospechosaId) {
         formularioRevision.hidden = false;
@@ -978,7 +765,7 @@ btnReevaluarGrubbs.addEventListener("click", async () => {
   }
 });
 
-// funcion para recuperar un análisis guardado en MongoDB
+// funcion para recuperar un análisis guardado en mongodb
 
 async function recuperarAnalisis(id) {
   mensajeRecuperacion.textContent = "Recuperando análisis desde MongoDB...";
@@ -998,26 +785,26 @@ async function recuperarAnalisis(id) {
     const resumen = resultado.resumen;
     const mediciones = resultado.mediciones;
 
-    // Actualizar el resumen visual
+    // actualizar el resumen visual
     mostrarResumenAnalisis(analisis, resumen);
 
-    // Conservar el ID para las operaciones posteriores
+    // conservar el id para las operaciones posteriores
     analisisActualId = analisis._id;
 
-    // Mostrar el ID si ya agregamos esa función
+    // mostrar el id si ya agregamos esa función
     if (typeof mostrarIdAnalisis === "function") {
       mostrarIdAnalisis(analisisActualId);
     }
 
     mostrarResultados(analisis);
 
-    // Distinguir resultados históricos de definitivos
+    // distinguir resultados históricos de definitivos
     if (analisis.estado !== "completo") {
       informacionAtipicos.textContent =
         "RESULTADO HISTÓRICO: Estos cálculos " +
         "corresponden al análisis inicial. " +
         "Las estadísticas definitivas se obtendrán " +
-        "cuando existan 20 mediciones válidas.";
+        "cuando existan 20 mediciones válidas. " + conclusionGrubbs(analisis.analisisGrubbs || {});
 
       informacionAtipicos.style.color = "#b45309";
 
@@ -1027,7 +814,7 @@ async function recuperarAnalisis(id) {
       interpretacionGrubbs.style.color = "#b45309";
     }
 
-    // Reiniciar formularios de otro análisis
+    // reiniciar formularios de otro análisis
     formularioRevision.hidden = true;
     formularioReemplazo.hidden = true;
     seccionReevaluacion.hidden = true;
@@ -1048,7 +835,7 @@ async function recuperarAnalisis(id) {
       (medicion) => medicion.estado === "pendiente_revision",
     );
 
-    // Preparar la revisión de una medición pendiente
+    // preparar la revisión de una medición pendiente
     if (pendientes.length === 1) {
       const pendiente = pendientes[0];
 
@@ -1067,20 +854,20 @@ async function recuperarAnalisis(id) {
       autorizadoPor.value = "";
     }
 
-    // Mostrar estado recuperado
+    // mostrar estado recuperado
     estadoAnalisis.textContent =
       `Estado: ${analisis.estado}. ` +
       `Válidas: ${resumen.totalValidas}. ` +
       `Excluidas: ${resumen.totalExcluidas}. ` +
       `Pendientes: ${resumen.totalPendientes}.`;
 
-    // Caso 1: análisis completado
+    // caso 1: análisis completado
     if (analisis.estado === "completo") {
       estadoAnalisis.style.color = "green";
 
-      // Caso 2: reemplazo registrado, falta reevaluar
+      // caso 2: reemplazo registrado, falta reevaluar
 
-      // Caso 2: existe un reemplazo pendiente
+      // caso 2: existe un reemplazo pendiente
     } else if (
       pendientes.length === 1 &&
       resumen.totalExcluidas > 0 &&
@@ -1093,7 +880,7 @@ async function recuperarAnalisis(id) {
       mensajeReevaluacion.textContent =
         "Hay una medición pendiente. " + "Reevalúa Grubbs antes de revisarla.";
 
-      // Caso 3: falta registrar un reemplazo
+      // caso 3: falta registrar un reemplazo
     } else if (
       resumen.totalValidas < resumen.medicionesRequeridas &&
       resumen.totalPendientes === 0 &&
@@ -1106,7 +893,7 @@ async function recuperarAnalisis(id) {
         `Hay ${resumen.totalValidas} mediciones válidas ` +
         `de ${resumen.medicionesRequeridas} requeridas.`;
 
-      // Caso 4: sospechoso inicial pendiente de investigación
+      // caso 4: sospechoso inicial pendiente de investigación
     } else if (pendientes.length === 1) {
       formularioRevision.hidden = false;
     }
@@ -1126,7 +913,7 @@ async function recuperarAnalisis(id) {
   }
 }
 
-// Buscar análisis por nombre
+// buscar análisis por nombre
 btnBuscarAnalisis.addEventListener("click", async () => {
   const nombre = buscarNombrePrueba.value.trim();
 
@@ -1178,11 +965,11 @@ btnBuscarAnalisis.addEventListener("click", async () => {
 
       contenedor.dataset.analisisId = String(analisis._id);
 
-      // Nombre de la prueba
+      // nombre de la prueba
       const nombrePrueba = document.createElement("h3");
       nombrePrueba.textContent = analisis.prueba;
 
-      // Fecha de creación
+      // fecha de creación
       const fecha = analisis.createdAt
         ? new Date(analisis.createdAt).toLocaleDateString("es-MX")
         : "Fecha no disponible";
@@ -1194,12 +981,12 @@ btnBuscarAnalisis.addEventListener("click", async () => {
 
       const porcentaje = Math.min(100, Math.max(0, (validas / total) * 100));
 
-      // Información general
+      // información general
       const detalles = document.createElement("p");
       detalles.className = "tarjeta-detalles";
       detalles.textContent = `Fecha: ${fecha} | Estado: ${estado}`;
 
-      // Progreso
+      // progreso
       const progresoTexto = document.createElement("div");
       progresoTexto.className = "tarjeta-progreso-texto";
 
@@ -1212,7 +999,7 @@ btnBuscarAnalisis.addEventListener("click", async () => {
       progresoTexto.appendChild(etiqueta);
       progresoTexto.appendChild(cantidad);
 
-      // Barra de progreso
+      // barra de progreso
       const barra = document.createElement("div");
       barra.className = "barra-progreso";
 
@@ -1226,7 +1013,7 @@ btnBuscarAnalisis.addEventListener("click", async () => {
 
       barra.appendChild(relleno);
 
-      // Texto de mediciones faltantes
+      // texto de mediciones faltantes
       const faltantes = document.createElement("p");
       faltantes.className = "tarjeta-faltantes";
 
@@ -1235,11 +1022,11 @@ btnBuscarAnalisis.addEventListener("click", async () => {
           ? "Análisis completo"
           : `${Math.max(0, total - validas)} mediciones faltantes`;
 
-      // Contenedor de botones
+      // contenedor de botones
       const acciones = document.createElement("div");
       acciones.className = "tarjeta-acciones";
 
-      // Botón Seleccionar análisis
+      // botón seleccionar análisis
       const botonSeleccionar = document.createElement("button");
       botonSeleccionar.type = "button";
       botonSeleccionar.className = "btn-seleccionar";
@@ -1251,7 +1038,7 @@ btnBuscarAnalisis.addEventListener("click", async () => {
 
       acciones.appendChild(botonSeleccionar);
 
-      // Botón Continuar llenado
+      // botón continuar llenado
       if (analisis.estado === "en_recopilacion") {
         const btnContinuar = document.createElement("button");
 
@@ -1278,7 +1065,7 @@ btnBuscarAnalisis.addEventListener("click", async () => {
             const analisisGuardado = resultado.analisis;
             const resumen = resultado.resumen;
 
-            // Guardar la identificación completa del análisis
+            // guardar la identificación completa del análisis
             analisisDiarioSeleccionado = {
               _id: analisisGuardado._id,
               prueba: analisisGuardado.prueba,
@@ -1324,7 +1111,7 @@ btnBuscarAnalisis.addEventListener("click", async () => {
         acciones.appendChild(btnContinuar);
       }
 
-      // Construir tarjeta
+      // construir tarjeta
       contenedor.appendChild(nombrePrueba);
       contenedor.appendChild(detalles);
       contenedor.appendChild(progresoTexto);
@@ -1344,9 +1131,9 @@ btnBuscarAnalisis.addEventListener("click", async () => {
   }
 });
 
-/* ==========================================
-   MOSTRAR RESUMEN DEL ANÁLISIS
-========================================== */
+// ==========================================
+// mostrar resumen del análisis
+// ==========================================
 
 function mostrarResumenAnalisis(analisis, resumen) {
   const contenedor = document.getElementById("resumenAnalisis");
@@ -1359,10 +1146,10 @@ function mostrarResumenAnalisis(analisis, resumen) {
   const excluidas = document.getElementById("resumenExcluidas");
   const pendientes = document.getElementById("resumenPendientes");
 
-  // Nombre de la prueba
+  // nombre de la prueba
   nombrePrueba.textContent = analisis.prueba || "Prueba sin nombre";
 
-  // Estado del análisis
+  // estado del análisis
   const estados = {
     completo: "Completo",
     pendiente_revision: "Pendiente de revisión",
@@ -1372,7 +1159,7 @@ function mostrarResumenAnalisis(analisis, resumen) {
   estado.textContent =
     estados[analisis.estado] || analisis.estado || "Sin estado";
 
-  // Cambiar el color según el estado
+  // cambiar el color según el estado
   if (analisis.estado === "completo") {
     estado.style.background = "#e5f4e9";
     estado.style.color = "#237a3b";
@@ -1381,62 +1168,73 @@ function mostrarResumenAnalisis(analisis, resumen) {
     estado.style.color = "#a66312";
   }
 
-  // Información de la prueba
+  // información de la prueba
   detalles.textContent =
     `Nivel: ${analisis.nivelControl || "No especificado"} | ` +
     `Lote: ${analisis.lote || "No especificado"} | ` +
     `Equipo: ${analisis.equipo || "No especificado"}`;
 
-  // Contadores recuperados desde MongoDB
+  // contadores recuperados desde mongodb
   validas.textContent = resumen.totalValidas ?? 0;
   excluidas.textContent = resumen.totalExcluidas ?? 0;
   pendientes.textContent = resumen.totalPendientes ?? 0;
 
-  // Mostrar el resumen
+  // mostrar el resumen
   contenedor.hidden = false;
 }
 
-function mostrarGraficaLevey(analisis) {
-  // Ocultar cualquier gráfica anterior
-  seccionGraficaLevey.hidden = true;
-  imagenGraficaLevey.removeAttribute("src");
-
-  // Solo mostrar resultados de análisis completos
-  if (!analisis || analisis.estado !== "completo") {
-    return;
-  }
-
-  if (!analisis._id) {
-    return;
-  }
-
-  mensajeGraficaLevey.textContent = "Cargando gráfica de Levey-Jennings...";
-
-  mensajeGraficaLevey.style.color = "#123b5d";
-
-  imagenGraficaLevey.onload = () => {
-    mensajeGraficaLevey.textContent = "Gráfica generada correctamente.";
-
-    mensajeGraficaLevey.style.color = "green";
-  };
-
-  imagenGraficaLevey.onerror = () => {
-    mensajeGraficaLevey.textContent =
-      "No se pudo cargar la gráfica de Levey-Jennings.";
-
-    mensajeGraficaLevey.style.color = "red";
-  };
-
-  // Mostrar la sección
-  seccionGraficaLevey.hidden = false;
-
-  // Obtener la imagen desde nuestra API
-  imagenGraficaLevey.src = `/api/control/levey-jennings/${analisis._id}/grafica`;
+function cargarGraficaK7(contenedor, imagen, mensaje, url, titulo) {
+  contenedor.hidden = false;
+  imagen.hidden = true;
+  mensaje.textContent = "Cargando " + titulo + "...";
+  mensaje.style.color = "#174b70";
+  imagen.onload = () => { imagen.hidden = false; mensaje.textContent = titulo; habilitarAmpliacionL954(imagen); };
+  imagen.onerror = () => { imagen.hidden = true; mensaje.textContent = "No hay gráfica disponible o no se pudo cargar. Verifica los datos y vuelve a consultar."; mensaje.style.color = "#b45309"; };
+  imagen.src = url;
 }
 
-/* =========================================
-   PESTAÑAS DE RESULTADOS
-========================================= */
+function mostrarGraficaLevey(analisis) {
+  seccionGraficaLevey.hidden = false;
+  imagenGraficaLevey.hidden = true;
+  imagenGraficaLevey.onload = null;
+  imagenGraficaLevey.onerror = null;
+  imagenGraficaLevey.removeAttribute("src");
+  mensajeGraficaLevey.style.color = "#174b70";
+  if (!analisis?._id || analisis.estado !== "completo") {
+    mensajeGraficaLevey.textContent = "La gráfica inicial estará disponible al completar Grubbs.";
+    return;
+  }
+  const titulo = analisis.parametrosUtilizados?.parametroId ? "Gráfica inicial con parámetros vinculados" : "Gráfica preliminar: parámetros aún no aprobados";
+  cargarGraficaK7(seccionGraficaLevey, imagenGraficaLevey, mensajeGraficaLevey, `/api/control/analisis/${encodeURIComponent(analisis._id)}/grafica`, titulo);
+}
+
+function agregarGraficaSeguimientoK7(tarjeta, corrida, nivel) {
+  const medicion = (corrida.mediciones || []).find(m => m.nivelControl === nivel && m.tipoMedicion === "seguimiento");
+  const version = medicion?.parametrosUtilizados?.version;
+  if (!Number.isSafeInteger(version) || version < 1) return;
+  const boton = document.createElement("button");
+  boton.type = "button";
+  boton.textContent = "Ver gráfica Levey-Jennings";
+  const contenedor = document.createElement("div");
+  contenedor.hidden = true;
+  const mensaje = document.createElement("p");
+  mensaje.setAttribute("aria-live", "polite");
+  const imagen = document.createElement("img");
+  imagen.alt = `Gráfica de seguimiento de ${nivel}`;
+  imagen.style.width = "100%";
+  contenedor.append(mensaje, imagen);
+  boton.onclick = () => {
+    if (!contenedor.hidden) { contenedor.hidden = true; boton.textContent = "Ver gráfica Levey-Jennings"; return; }
+    const q = new URLSearchParams({prueba:corrida.prueba, lote:corrida.lote, equipo:corrida.equipo, nivelControl:nivel, version:String(version), fechaHasta:String(corrida.fechaCorrida).slice(0,10)});
+    cargarGraficaK7(contenedor, imagen, mensaje, `/api/control/grafica?${q}`, `Seguimiento — versión ${version}. Estado de la corrida: ${corrida.estado}. Azul no implica aceptación completa.`);
+    boton.textContent = "Ocultar gráfica";
+  };
+  tarjeta.append(boton, contenedor);
+}
+
+// =========================================
+// pestañas de resultados
+// =========================================
 
 const tabGrubbs = document.getElementById("tabGrubbs");
 const tabLevey = document.getElementById("tabLevey");
@@ -1446,19 +1244,49 @@ const panelGrubbs = document.getElementById("panelGrubbs");
 const panelLevey = document.getElementById("panelLevey");
 const panelWestgard = document.getElementById("panelWestgard");
 
+// mostrar exclusivamente los resultados de westgard devueltos por la api
+function elementoK8(tipo, texto, padre) {
+  const e = document.createElement(tipo);
+  e.textContent = texto;
+  padre.append(e);
+  return e;
+}
+function mostrarWestgardInicialK8(analisis) {
+  panelWestgard.replaceChildren();
+  elementoK8("h3", "Reglas de Westgard", panelWestgard);
+  elementoK8("p", analisis.estado !== "completo"
+    ? "Completa la etapa inicial de Grubbs antes del seguimiento."
+    : analisis.parametrosUtilizados?.parametroId
+      ? "Este es un análisis inicial. Consulta una corrida de seguimiento para ver su evaluación Westgard."
+      : "Parámetros de control aún no aprobados. Westgard estará disponible en las corridas de seguimiento.", panelWestgard);
+}
+function mostrarWestgardCorridaK8(contenedor, corrida) {
+  contenedor.replaceChildren();
+  elementoK8("h3", "Reglas de Westgard — corrida completa", contenedor);
+  const e = corrida.evaluacionWestgard;
+  if (!e) { elementoK8("p", "No hay evaluación Westgard disponible para esta corrida.", contenedor); return; }
+  const estados = {aceptada:"Corrida aceptada", rechazada:"Corrida rechazada", advertencia:"Advertencia", evaluacion_parcial:"Evaluación parcial"};
+  const colores = {aceptada:"#237a3b", rechazada:"#b42318", advertencia:"#b45309", evaluacion_parcial:"#b45309"};
+  const titulo = elementoK8("h4", estados[corrida.estado] || "Estado no disponible", contenedor);
+  titulo.style.color = colores[corrida.estado] || "#174b70";
+  if (e.evaluacionCompleta !== true) elementoK8("p", "Evaluación incompleta: existen reglas o alcances pendientes.", contenedor);
+  presentarWestgardK91(contenedor, e);
+  if (e.mensaje) elementoK8("p", e.mensaje, contenedor);
+}
+
 function cambiarPestana(nombre) {
-  // Ocultar todos los paneles
+  // ocultar todos los paneles
   panelGrubbs.hidden = true;
   panelLevey.hidden = true;
   panelWestgard.hidden = true;
 
-  // Quitar selección de todas las pestañas
+  // quitar selección de todas las pestañas
   [tabGrubbs, tabLevey, tabWestgard].forEach((tab) => {
     tab.classList.remove("activa");
     tab.setAttribute("aria-selected", "false");
   });
 
-  // Activar la pestaña seleccionada
+  // activar la pestaña seleccionada
   let pestañaActiva;
 
   if (nombre === "grubbs") {
@@ -1482,16 +1310,16 @@ function cambiarPestana(nombre) {
   }
 }
 
-// Eventos de las pestañas
+// eventos de las pestañas
 tabGrubbs.addEventListener("click", () => cambiarPestana("grubbs"));
 
 tabLevey.addEventListener("click", () => cambiarPestana("levey"));
 
 tabWestgard.addEventListener("click", () => cambiarPestana("westgard"));
 
-/* ==========================================
-   PESTAÑAS DE MEDICIONES DE CONTROL
-========================================== */
+// ==========================================
+// pestañas de mediciones de control
+// ==========================================
 
 const tabDiario = document.getElementById("tabDiario");
 const tabRegistroCompleto = document.getElementById("tabRegistroCompleto");
@@ -1500,18 +1328,18 @@ const panelDiario = document.getElementById("panelDiario");
 const panelRegistroCompleto = document.getElementById("panelRegistroCompleto");
 
 function cambiarPestanaMediciones(tipo) {
-  // Ocultar ambos paneles
+  // ocultar ambos paneles
   panelDiario.hidden = true;
   panelRegistroCompleto.hidden = true;
 
-  // Quitar selección anterior
+  // quitar selección anterior
   tabDiario.classList.remove("activa");
   tabRegistroCompleto.classList.remove("activa");
 
   tabDiario.setAttribute("aria-selected", "false");
   tabRegistroCompleto.setAttribute("aria-selected", "false");
 
-  // Mostrar el panel seleccionado
+  // mostrar el panel seleccionado
   if (tipo === "diario") {
     panelDiario.hidden = false;
 
@@ -1525,7 +1353,7 @@ function cambiarPestanaMediciones(tipo) {
   }
 }
 
-// Eventos de los botones
+// eventos de los botones
 tabDiario.addEventListener("click", () => {
   cambiarPestanaMediciones("diario");
 });
@@ -1534,12 +1362,12 @@ tabRegistroCompleto.addEventListener("click", () => {
   cambiarPestanaMediciones("completo");
 });
 
-// Mostrar registro completo al iniciar
+// mostrar registro completo al iniciar
 cambiarPestanaMediciones("completo");
 
-/* ==========================================
-   REGISTRO DIARIO DE MEDICIONES
-========================================== */
+// ==========================================
+// registro diario de mediciones
+// ==========================================
 
 const contenedorMedicionesDiarias = document.getElementById(
   "contenedorMedicionesDiarias",
@@ -1555,7 +1383,7 @@ const MAX_MEDICIONES_DIARIAS = 20;
 
 let siguienteIdMedicionDiaria = 1;
 
-// Actualizar contador
+// actualizar contador
 function actualizarContadorMedicionesDiarias() {
   const total = contenedorMedicionesDiarias.children.length;
 
@@ -1564,7 +1392,7 @@ function actualizarContadorMedicionesDiarias() {
   btnAgregarMedicion.disabled = total >= MAX_MEDICIONES_DIARIAS;
 }
 
-// Agregar una fila con fecha y valor
+// agregar una fila con fecha y valor
 function agregarMedicionDiaria() {
   const total = contenedorMedicionesDiarias.children.length;
 
@@ -1629,7 +1457,7 @@ function agregarMedicionDiaria() {
   actualizarContadorMedicionesDiarias();
 }
 
-// Evento del botón circular +
+// evento del botón circular +
 btnAgregarMedicion.addEventListener("click", () => {
   agregarMedicionDiaria();
 });
@@ -1653,7 +1481,7 @@ btnGuardarMedicionesDiarias.addEventListener("click", async () => {
 
   const prueba = campoPrueba.value.trim();
 
-  // Evitar guardar en un análisis diferente al seleccionado
+  // evitar guardar en un análisis diferente al seleccionado
   if (
     analisisDiarioSeleccionado &&
     prueba !== analisisDiarioSeleccionado.prueba
@@ -1718,7 +1546,7 @@ btnGuardarMedicionesDiarias.addEventListener("click", async () => {
     return;
   }
 
-  // Comprobar que no existan fechas repetidas
+  // comprobar que no existan fechas repetidas
   // entre las filas del formulario.
   const fechas = mediciones.map((medicion) => medicion.fecha);
 
@@ -1740,7 +1568,7 @@ btnGuardarMedicionesDiarias.addEventListener("click", async () => {
   let ultimoResultado = null;
   let errorGuardado = null;
 
-  // Conservar la relación entre cada fila y su medición.
+  // conservar la relación entre cada fila y su medición.
   const pendientes = mediciones.map((medicion, indice) => ({
     ...medicion,
     fila: filas[indice],
@@ -1802,7 +1630,7 @@ btnGuardarMedicionesDiarias.addEventListener("click", async () => {
         break;
       }
 
-      // La API confirmó el registro.
+      // la api confirmó el registro.
       guardadasEnEsteIntento++;
       ultimoResultado = resultado;
 
@@ -1818,7 +1646,7 @@ btnGuardarMedicionesDiarias.addEventListener("click", async () => {
         medicionesRequeridas: resultado.resumen.medicionesRequeridas,
       };
 
-      // Actualizar la tarjeta con los datos confirmados.
+      // actualizar la tarjeta con los datos confirmados.
       mostrarProgresoDiario(analisisDiarioSeleccionado, resultado.resumen);
 
       contadorMedicionesDiarias.textContent =
@@ -1826,10 +1654,10 @@ btnGuardarMedicionesDiarias.addEventListener("click", async () => {
         `${resultado.resumen.totalRegistradas} de ` +
         `${resultado.resumen.medicionesRequeridas}`;
 
-      // Eliminar solamente la fila confirmada.
+      // eliminar solamente la fila confirmada.
       medicion.fila.remove();
 
-      // Actualizar la tarjeta visible del buscador por ID.
+      // actualizar la tarjeta visible del buscador por id.
       document.querySelectorAll(".tarjeta-analisis").forEach((tarjeta) => {
         if (tarjeta.dataset.analisisId !== String(resultado.analisisId)) {
           return;
@@ -1860,13 +1688,13 @@ btnGuardarMedicionesDiarias.addEventListener("click", async () => {
         }
       });
 
-      // Si Grubbs se ejecutó, no enviar más mediciones.
+      // si grubbs se ejecutó, no enviar más mediciones.
       if (resultado.resultadoGrubbs) {
         break;
       }
     }
 
-    // Limpiar la consulta anterior.
+    // limpiar la consulta anterior.
     panelConsultaMediciones.hidden = true;
     tablaConsultaMediciones.innerHTML = "";
     btnConsultarMediciones.textContent = "Consultar mediciones";
@@ -1895,7 +1723,7 @@ btnGuardarMedicionesDiarias.addEventListener("click", async () => {
         block: "start",
       });
     } else if (guardadasEnEsteIntento > 0) {
-      // Si no quedan filas, preparar una nueva captura.
+      // si no quedan filas, preparar una nueva captura.
       if (
         contenedorMedicionesDiarias.querySelectorAll(".medicion-diaria")
           .length === 0
@@ -1926,7 +1754,7 @@ btnGuardarMedicionesDiarias.addEventListener("click", async () => {
     mensajeMedicionesDiarias.style.color = "red";
     mensajeMedicionesDiarias.textContent = error.message;
   } finally {
-    // Respetar los bloqueos establecidos por el estado.
+    // respetar los bloqueos establecidos por el estado.
     const estado = ultimoResultado?.estado;
 
     const bloqueado =
@@ -1948,15 +1776,15 @@ btnGuardarMedicionesDiarias.addEventListener("click", async () => {
   }
 });
 
-/* ==========================================
-   TARJETA DE PROGRESO DEL REGISTRO DIARIO
-========================================== */
+// ==========================================
+// tarjeta de progreso del registro diario
+// ==========================================
 
 function mostrarProgresoDiario(analisis, resumen) {
-  // Asociar la tarjeta al análisis seleccionado
+  // asociar la tarjeta al análisis seleccionado
   const idSeleccionado = String(analisis._id);
 
-  // Si cambiamos de análisis, ocultar las mediciones anteriores
+  // si cambiamos de análisis, ocultar las mediciones anteriores
   if (panelConsultaMediciones.dataset.analisisId !== idSeleccionado) {
     panelConsultaMediciones.hidden = true;
     tablaConsultaMediciones.innerHTML = "";
@@ -1996,7 +1824,7 @@ function mostrarProgresoDiario(analisis, resumen) {
 
   faltantes.textContent = `${Math.max(0, total - registradas)} mediciones faltantes`;
 
-  // Controlar el registro según el estado del análisis
+  // controlar el registro según el estado del análisis
   const estadosBloqueados = [
     "pendiente_revision",
     "requiere_reemplazo",
@@ -2042,9 +1870,9 @@ function mostrarProgresoDiario(analisis, resumen) {
   tarjeta.hidden = false;
 }
 
-/* ==========================================
-   CONSULTAR MEDICIONES GUARDADAS
-========================================== */
+// ==========================================
+// consultar mediciones guardadas
+// ==========================================
 
 const btnConsultarMediciones = document.getElementById(
   "btnConsultarMediciones",
@@ -2059,7 +1887,7 @@ const tablaConsultaMediciones = document.getElementById(
 );
 
 btnConsultarMediciones.addEventListener("click", async () => {
-  // Si la tabla está visible, ocultarla
+  // si la tabla está visible, ocultarla
   if (!panelConsultaMediciones.hidden) {
     panelConsultaMediciones.hidden = true;
     btnConsultarMediciones.textContent = "Consultar mediciones";
@@ -2088,10 +1916,10 @@ btnConsultarMediciones.addEventListener("click", async () => {
       );
     }
 
-    // Obtener las mediciones registradas
+    // obtener las mediciones registradas
     const mediciones = resultado.mediciones || [];
 
-    // Ordenar cronológicamente
+    // ordenar cronológicamente
     mediciones.sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
 
     tablaConsultaMediciones.innerHTML = "";
@@ -2129,857 +1957,564 @@ btnConsultarMediciones.addEventListener("click", async () => {
   }
 });
 
-/* ==========================================
-   INICIAR NUEVO REGISTRO DIARIO
-========================================== */
+// ==========================================
+// iniciar nuevo registro diario
+// ==========================================
 
 const btnNuevoRegistroDiario = document.getElementById(
   "btnNuevoRegistroDiario",
 );
 
 btnNuevoRegistroDiario.addEventListener("click", () => {
-  // Limpiar la selección del análisis anterior
+  // limpiar la selección del análisis anterior
   analisisDiarioSeleccionado = null;
   analisisActualId = null;
 
-  // Limpiar el nombre de la prueba
+  // limpiar el nombre de la prueba
   campoPrueba.value = "";
 
-  // Limpiar las mediciones capturadas
+  // limpiar las mediciones capturadas
   contenedorMedicionesDiarias.innerHTML = "";
 
-  // Crear una fila nueva
+  // crear una fila nueva
   agregarMedicionDiaria();
 
-  // Ocultar la tarjeta del análisis anterior
+  // ocultar la tarjeta del análisis anterior
   document.getElementById("tarjetaProgresoDiario").hidden = true;
 
-  // Ocultar y limpiar la consulta anterior
+  // ocultar y limpiar la consulta anterior
   panelConsultaMediciones.hidden = true;
   panelConsultaMediciones.dataset.analisisId = "";
   tablaConsultaMediciones.innerHTML = "";
 
   btnConsultarMediciones.textContent = "Consultar mediciones";
 
-  // Reiniciar mensajes y contador
+  // reiniciar mensajes y contador
   mensajeMedicionesDiarias.textContent = "";
 
   actualizarContadorMedicionesDiarias();
 
-  // Preparar el formulario
+  // preparar el formulario
   campoPrueba.focus();
 
   console.log("Nuevo registro diario preparado. Sin análisis seleccionado.");
 });
 
 // =====================================
-// MODAL DE NIVELES DE CONTROL
+// modal de niveles de control
 // =====================================
 
 document.addEventListener("DOMContentLoaded", () => {
-  // Elementos del modal
-  const btnConfigurarNiveles = document.getElementById("btnConfigurarNiveles");
-  const modalNiveles = document.getElementById("modalNiveles");
-  const btnCancelarNiveles = document.getElementById("btnCancelarNiveles");
+  const el = id => document.getElementById(id);
+  const modal = el("modalNiveles");
+  const guardar = el("btnGuardarCorrida");
+  const mensaje = el("mensajeGuardarCorrida");
+  const resultados = el("contenedorResultadosPorNivel");
+  const progreso = el("contenedorProgresoGrubbs");
+  let niveles = [], ocupado = false, guardado = false;
+  // organizar los campos existentes sin cambiar sus identificadores
+  const campoPruebaK3 = el("prueba").closest(".campo");
+  const campoNivelesK3 = el("btnConfigurarNiveles").closest(".campo");
+  const resumenK3 = el("resumenNiveles");
+  const filaPrincipalK3 = document.createElement("div");
+  filaPrincipalK3.className = "k3-fila-principal";
+  campoPruebaK3.before(filaPrincipalK3);
+  filaPrincipalK3.append(campoPruebaK3, campoNivelesK3);
+  filaPrincipalK3.after(resumenK3);
+  const campoLoteK3 = el("loteControl").closest(".campo");
+  const filaDatosK3 = document.createElement("div");
+  filaDatosK3.className = "k3-fila-datos";
+  campoLoteK3.before(filaDatosK3);
+  filaDatosK3.append(campoLoteK3, el("equipoControl").closest(".campo"), el("fechaCorrida").closest(".campo"));
+  const estiloK3 = document.createElement("style");
+  estiloK3.textContent = `
+    .k3-fila-principal, .k3-fila-datos { display:grid; gap:16px; align-items:end; }
+    .k3-fila-principal { grid-template-columns:minmax(0,2fr) minmax(0,1fr); }
+    .k3-fila-datos { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .k3-fila-principal .campo, .k3-fila-datos .campo { min-width:0; margin-bottom:12px; }
+    .k3-fila-principal input, .k3-fila-datos input, #btnConfigurarNiveles { min-height:44px; width:100%; }
+    #resumenNiveles { margin:0 0 12px; color:#526b80; font-size:13px; overflow-wrap:anywhere; }
+    #contenedorProgresoGrubbs { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px; }
+    #contenedorProgresoGrubbs .subtarjeta { margin:0; padding:16px; min-width:0; }
+    #contenedorProgresoGrubbs h4 { margin:0 0 8px; }
+    #contenedorProgresoGrubbs p { margin:6px 0; overflow-wrap:anywhere; }
+    #contenedorProgresoGrubbs progress { display:block; width:100%; height:14px; margin:12px 0; accent-color:#1976b9; }
+    #contenedorProgresoGrubbs button { width:100%; margin-top:8px; }
+    .k3-cantidad { font-size:26px; font-weight:700; color:#174b70; }
+    #contenedorResultadosPorNivel .bloque-nivel-control { padding:14px; }
+    #contenedorResultadosPorNivel .campo { margin-bottom:8px; }
+    @media(max-width:650px) { .k3-fila-principal,.k3-fila-datos { grid-template-columns:1fr; gap:4px; } }
+  `;
+  document.head.append(estiloK3);
 
-  // Abrir modal
-  btnConfigurarNiveles.addEventListener("click", () => {
-    modalNiveles.hidden = false;
-  });
-
-  // Cerrar modal con Cancelar
-  btnCancelarNiveles.addEventListener("click", () => {
-    modalNiveles.hidden = true;
-  });
-
-  // =====================================
-  // AGREGAR TERCER NIVEL DE CONTROL
-  // =====================================
-
-  const btnAgregarNivel = document.getElementById("btnAgregarNivel");
-  const contenedorNiveles = document.getElementById("contenedorNiveles");
-
-  btnAgregarNivel.addEventListener("click", () => {
-    // Evitar agregar más de tres niveles
-    if (document.getElementById("tipoNivel3")) {
-      return;
-    }
-
-    // Crear el tercer nivel
-    const nuevoNivel = document.createElement("div");
-
-    nuevoNivel.className = "campo";
-    nuevoNivel.id = "campoNivel3";
-
-    nuevoNivel.innerHTML = `
-        <label for="tipoNivel3">Nivel 3</label>
-
-        <select id="tipoNivel3" class="select-nivel">
-            <option value="bajo">Bajo</option>
-            <option value="normal">Normal</option>
-            <option value="alto" selected>Alto</option>
-        </select>
-
-        <button
-            type="button"
-            id="btnEliminarNivel3"
-        >
-            Eliminar nivel 3
-        </button>
-    `;
-
-    // Agregar el nivel al modal
-    contenedorNiveles.appendChild(nuevoNivel);
-
-    // Ocultar el botón para agregar niveles
-    btnAgregarNivel.hidden = true;
-
-    // Permitir eliminar el tercer nivel
-    document
-      .getElementById("btnEliminarNivel3")
-      .addEventListener("click", () => {
-        nuevoNivel.remove();
-
-        // Mostrar nuevamente el botón +
-        btnAgregarNivel.hidden = false;
-      });
-  });
-
-  // =====================================
-  // GUARDAR CONFIGURACIÓN DE NIVELES
-  // =====================================
-
-  const btnGuardarNiveles = document.getElementById("btnGuardarNiveles");
-  const resumenNiveles = document.getElementById("resumenNiveles");
-
-  // Variable para conservar los niveles seleccionados
-  let nivelesConfigurados = [];
-
-  btnGuardarNiveles.addEventListener("click", () => {
-    // Obtener los niveles seleccionados
-    const nivel1 = document.getElementById("tipoNivel1").value;
-    const nivel2 = document.getElementById("tipoNivel2").value;
-
-    nivelesConfigurados = [
-      {
-        nombre: "Nivel 1",
-        tipo: nivel1,
-      },
-      {
-        nombre: "Nivel 2",
-        tipo: nivel2,
-      },
-    ];
-
-    // Comprobar si existe el tercer nivel
-    const nivel3 = document.getElementById("tipoNivel3");
-
-    if (nivel3) {
-      nivelesConfigurados.push({
-        nombre: "Nivel 3",
-        tipo: nivel3.value,
-      });
-    }
-
-    // Mostrar resumen en la página
-    resumenNiveles.innerHTML = `
-        <strong>Niveles configurados:</strong>
-        <ul>
-            ${nivelesConfigurados
-              .map(
-                (nivel) => `
-                <li>${nivel.nombre}: ${nivel.tipo}</li>
-            `,
-              )
-              .join("")}
-        </ul>
-    `;
-
-    // Cerrar el modal
-    modalNiveles.hidden = true;
-
-    console.log("Niveles configurados:", nivelesConfigurados);
-
-    actualizarEstrategiaWestgard();
-  });
-
-  // =====================================
-  // CÁLCULO AUTOMÁTICO DE N PARA WESTGARD
-  // =====================================
-
-  const medicionesPorNivel = document.getElementById("medicionesPorNivel");
-
-  const resumenEstrategiaWestgard = document.getElementById(
-    "resumenEstrategiaWestgard",
-  );
-
-  function actualizarEstrategiaWestgard() {
-    // Cantidad de niveles guardados
-    const cantidadNiveles = nivelesConfigurados.length;
-
-    // Cantidad de mediciones por nivel
-    const cantidadMediciones = Number(medicionesPorNivel.value);
-
-    // Si todavía no se han configurado los niveles
-    if (cantidadNiveles === 0) {
-      resumenEstrategiaWestgard.textContent =
-        "Configura los niveles para calcular N.";
-      return;
-    }
-
-    // Calcular N
-    const N = cantidadNiveles * cantidadMediciones;
-
-    resumenEstrategiaWestgard.textContent =
-      `${cantidadNiveles} niveles × ${cantidadMediciones} ` +
-      `medición(es) por nivel = N = ${N}`;
-      // Generar los campos de resultados de la corrida
-generarCamposResultadosPorNivel();
+  const fecha = el("fechaCorrida");
+  const hoy = new Intl.DateTimeFormat("en-CA", {timeZone:"America/Mexico_City",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  fecha.value = ["year","month","day"].map(k => hoy.find(p => p.type === k).value).join("-");
+  fecha.readOnly = true;
+  el("medicionesPorNivel").closest(".campo").hidden = true;
+  el("btnAgregarNivel").hidden = true;
+  el("contenedorNiveles").innerHTML = "";
+  for (let i=1;i<=3;i++) {
+    const bloque = document.createElement("div");
+    bloque.className = "campo";
+    bloque.innerHTML = `<label for="tipoNivel${i}">Nivel ${i}</label><select id="tipoNivel${i}">${i>1?'<option value="">No utilizar</option>':''}<option value="bajo">Bajo</option><option value="normal">Normal</option><option value="alto">Alto</option></select><label for="cantidadNivel${i}">Mediciones</label><select id="cantidadNivel${i}"><option value="1">1</option><option value="2">2</option></select>`;
+    el("contenedorNiveles").append(bloque);
+    el(`tipoNivel${i}`).value = i===1?"normal":"";
   }
-
-  // Actualizar cuando cambien las mediciones por nivel
-  medicionesPorNivel.addEventListener("change", actualizarEstrategiaWestgard);
-
-  // =====================================
-// GENERAR CAMPOS DE RESULTADOS POR NIVEL
-// =====================================
-
-const seccionResultadosPorNivel = document.getElementById(
-    "seccionResultadosPorNivel"
-);
-
-const contenedorResultadosPorNivel = document.getElementById(
-    "contenedorResultadosPorNivel"
-);
-
-// =====================================
-// FORMULARIO DIARIO ANTERIOR
-// =====================================
-
-const registroDiarioAnterior = document.getElementById(
-    "registroDiarioAnterior"
-);
-
-function generarCamposResultadosPorNivel() {
-
-    const cantidadMediciones = Number(medicionesPorNivel.value);
-
-    // Limpiar los campos anteriores
-    contenedorResultadosPorNivel.innerHTML = "";
-
-    // Configurar la cantidad de columnas
-contenedorResultadosPorNivel.style.gridTemplateColumns =
-    `repeat(${nivelesConfigurados.length}, minmax(0, 1fr))`;
-
-    if (nivelesConfigurados.length === 0) {
-
-    // Ocultar los campos nuevos
-    seccionResultadosPorNivel.hidden = true;
-
-    // Mostrar el formulario anterior
-    registroDiarioAnterior.hidden = false;
-
-    return;
-}
-
-    // Recorrer cada nivel configurado
-    nivelesConfigurados.forEach((nivel, indiceNivel) => {
-
-        const numeroNivel = indiceNivel + 1;
-
-        const bloqueNivel = document.createElement("div");
-
-        bloqueNivel.className = "bloque-nivel-control";
-
-        // Título del nivel
-        const tituloNivel = document.createElement("h4");
-
-        tituloNivel.textContent =
-            `${nivel.nombre} — ${nivel.tipo}`;
-
-        bloqueNivel.appendChild(tituloNivel);
-
-        // Crear las mediciones correspondientes
-        for (
-            let numeroMedicion = 1;
-            numeroMedicion <= cantidadMediciones;
-            numeroMedicion++
-        ) {
-
-            const contenedorMedicion = document.createElement("div");
-
-            contenedorMedicion.className = "medicion-diaria";
-
-            const etiqueta = document.createElement("label");
-
-            etiqueta.htmlFor =
-                `resultadoNivel${numeroNivel}Medicion${numeroMedicion}`;
-
-            etiqueta.textContent =
-                `Medición ${numeroMedicion}`;
-
-            const input = document.createElement("input");
-
-            input.type = "number";
-            input.step = "any";
-
-            input.id =
-                `resultadoNivel${numeroNivel}Medicion${numeroMedicion}`;
-
-            input.className = "resultado-control";
-
-            input.placeholder = "Introduce el resultado";
-
-            input.dataset.nivel = nivel.nombre;
-            input.dataset.tipo = nivel.tipo;
-            input.dataset.numeroMedicion = numeroMedicion;
-
-        // Contenedor izquierdo: número de medición y resultado
-const columnaResultado = document.createElement("div");
-columnaResultado.className = "campo";
-
-columnaResultado.appendChild(etiqueta);
-columnaResultado.appendChild(input);
-
-// Contenedor derecho: fecha de la medición
-const columnaFecha = document.createElement("div");
-columnaFecha.className = "campo";
-
-const etiquetaFecha = document.createElement("label");
-etiquetaFecha.textContent = "Fecha";
-
-const inputFecha = document.createElement("input");
-inputFecha.type = "date";
-
-inputFecha.id =
-    `fechaNivel${numeroNivel}Medicion${numeroMedicion}`;
-
-inputFecha.className = "fecha-resultado-control";
-
-etiquetaFecha.htmlFor = inputFecha.id;
-
-columnaFecha.appendChild(etiquetaFecha);
-columnaFecha.appendChild(inputFecha);
-
-// Agregar las dos columnas a la misma fila
-contenedorMedicion.appendChild(columnaResultado);
-contenedorMedicion.appendChild(columnaFecha);
-
-// Agregar la fila al nivel correspondiente
-bloqueNivel.appendChild(contenedorMedicion);
-        }
-
-        contenedorResultadosPorNivel.appendChild(bloqueNivel);
-    });
-
-// Mostrar los campos de los niveles configurados
-seccionResultadosPorNivel.hidden = false;
-
-// Ocultar los campos del registro anterior
-registroDiarioAnterior.hidden = true;
-
-// =====================================
-// LEER Y VALIDAR RESULTADOS DE LA CORRIDA
-// =====================================
-
-const btnGuardarCorrida = document.getElementById(
-    "btnGuardarCorrida"
-);
-
-const mensajeGuardarCorrida = document.getElementById(
-    "mensajeGuardarCorrida"
-);
-
-btnGuardarCorrida.addEventListener("click", async () => {
-
-    const prueba = document.getElementById("prueba").value.trim();
-
-    const lote = document.getElementById("loteControl").value.trim();
-
-    const equipo = document.getElementById("equipoControl").value.trim();
-
-    const fechaCorrida = document.getElementById("fechaCorrida").value;
-
-    const cantidadMediciones = Number(medicionesPorNivel.value);
-
-    // Validar información general
-    if (!prueba || !lote || !equipo || !fechaCorrida) {
-
-        mensajeGuardarCorrida.textContent =
-            "Completa la prueba, lote, equipo y fecha de la corrida.";
-
-        mensajeGuardarCorrida.style.color = "red";
-
-        return;
+  guardar.disabled = true;
+  el("btnConfigurarNiveles").onclick = () => { if (!ocupado) modal.hidden=false; };
+  el("btnCancelarNiveles").onclick = () => { modal.hidden=true; };
+  el("btnGuardarNiveles").onclick = () => {
+    if (ocupado) return;
+    if (el("tipoNivel3").value && !el("tipoNivel2").value) return alert("Habilita primero el nivel 2.");
+    niveles = [1,2,3].filter(i=>el(`tipoNivel${i}`).value).map(i=>({nombre:`Nivel ${i}`,tipo:el(`tipoNivel${i}`).value,cantidad:Number(el(`cantidadNivel${i}`).value)}));
+    actualizarCapturaCompletaL3(niveles);
+    resultados.replaceChildren();
+    for (const nivel of niveles) {
+      const bloque = document.createElement("div");
+      bloque.className="bloque-nivel-control";
+      const titulo=document.createElement("h4"); titulo.textContent=`${nivel.nombre} — ${nivel.tipo}`; bloque.append(titulo);
+      for(let j=1;j<=nivel.cantidad;j++) {
+        const campo=document.createElement("div"); campo.className="campo";
+        const id=`resultado-${nivel.nombre.replace(" ","-")}-${j}`;
+        campo.innerHTML=`<label for="${id}">Medición ${j}</label><input id="${id}" type="number" step="any" required class="resultado-control">`;
+        bloque.append(campo);
+      }
+      resultados.append(bloque);
     }
-
-    if (nivelesConfigurados.length < 2) {
-
-        mensajeGuardarCorrida.textContent =
-            "Debes configurar los niveles de control.";
-
-        mensajeGuardarCorrida.style.color = "red";
-
-        return;
+    resultados.style.gridTemplateColumns="repeat(auto-fit,minmax(180px,1fr))";
+    el("resumenNiveles").textContent=niveles.map(n=>`${n.nombre}: ${n.tipo} (${n.cantidad})`).join(" | ");
+    const distribucion=niveles.map(n=>n.cantidad);
+    el("resumenEstrategiaWestgard").textContent=`Distribución ${distribucion.join("+")} — N = ${distribucion.reduce((a,b)=>a+b,0)}`+(new Set(distribucion).size>1?". Seguimiento Westgard no uniforme aún no habilitado.":"");
+    modal.hidden=true; el("seccionResultadosPorNivel").hidden=false;
+    el("seccionProgresoGrubbs").hidden=true; mensaje.textContent=""; guardado=false; guardar.disabled=false; void actualizarProgresoL954();
+  };
+  for(const id of ["prueba","loteControl","equipoControl"]) el(id).addEventListener("input",()=>{
+    if(ocupado) return;
+    el("seccionProgresoGrubbs").hidden=true;
+    if(guardado){ resultados.querySelectorAll("input").forEach(c=>c.value=""); guardado=false; guardar.disabled=false; }
+  });
+  guardar.onclick=async()=>{
+    if(ocupado||guardado||!niveles.length)return;
+    const prueba=el("prueba").value.trim(), lote=el("loteControl").value.trim(), equipo=el("equipoControl").value.trim(), fechaCorrida=fecha.value;
+    mensaje.style.color="red";
+    if(!prueba||!lote||!equipo||!fechaCorrida){mensaje.textContent="Completa prueba, lote, equipo y fecha.";return;}
+    const mediciones=[];
+    for(const nivel of niveles) for(let j=1;j<=nivel.cantidad;j++){
+      const campo=el(`resultado-${nivel.nombre.replace(" ","-")}-${j}`);
+      if(!campo.value.trim()||!Number.isFinite(Number(campo.value))){mensaje.textContent=`Completa ${nivel.nombre}, medición ${j}.`;campo.focus();return;}
+      mediciones.push({nivelControl:nivel.nombre,tipoNivel:nivel.tipo,numeroMedicion:j,fecha:fechaCorrida,valor:Number(campo.value)});
     }
-
-    const mediciones = [];
-
-    // Recorrer los niveles configurados
-    for (let i = 0; i < nivelesConfigurados.length; i++) {
-
-        const nivel = nivelesConfigurados[i];
-
-        for (let j = 1; j <= cantidadMediciones; j++) {
-
-            const numeroNivel = i + 1;
-
-            const inputResultado = document.getElementById(
-                `resultadoNivel${numeroNivel}Medicion${j}`
-            );
-
-            const inputFecha = document.getElementById(
-                `fechaNivel${numeroNivel}Medicion${j}`
-            );
-
-            if (!inputResultado || !inputFecha) {
-
-                mensajeGuardarCorrida.textContent =
-                    "No se encontraron todos los campos de medición.";
-
-                mensajeGuardarCorrida.style.color = "red";
-
-                return;
-            }
-
-            const valorTexto = inputResultado.value.trim();
-
-            const fecha = inputFecha.value;
-
-            if (valorTexto === "" || !fecha) {
-
-                mensajeGuardarCorrida.textContent =
-                    `Completa el resultado y la fecha de ${nivel.nombre}, medición ${j}.`;
-
-                mensajeGuardarCorrida.style.color = "red";
-
-                return;
-            }
-
-            const valor = Number(valorTexto);
-
-            if (!Number.isFinite(valor)) {
-
-                mensajeGuardarCorrida.textContent =
-                    `El resultado de ${nivel.nombre}, medición ${j}, no es válido.`;
-
-                mensajeGuardarCorrida.style.color = "red";
-
-                return;
-            }
-
-            if (fecha !== fechaCorrida) {
-
-                mensajeGuardarCorrida.textContent =
-                    `La fecha de ${nivel.nombre}, medición ${j}, debe coincidir con la fecha de la corrida.`;
-
-                mensajeGuardarCorrida.style.color = "red";
-
-                return;
-            }
-
-            mediciones.push({
-                nivelControl: nivel.nombre,
-                tipoNivel: nivel.tipo,
-                numeroMedicion: j,
-                fecha: fecha,
-                valor: valor
-            });
-        }
-    }
-
-    // Preparar los datos que posteriormente enviaremos a la API
-    const datosCorrida = {
-        prueba,
-        lote,
-        equipo,
-        fechaCorrida,
-        numeroNiveles: nivelesConfigurados.length,
-        medicionesPorNivel: cantidadMediciones,
-        N: mediciones.length,
-        mediciones
-    };
-
-  
-console.log("DATOS DE LA CORRIDA:", datosCorrida);
-
-// Evitar que el usuario guarde dos veces la misma corrida
-btnGuardarCorrida.disabled = true;
-
-mensajeGuardarCorrida.textContent =
-    "Guardando corrida de control en MongoDB...";
-
-mensajeGuardarCorrida.style.color = "#123b5d";
-
-try {
-
-    const respuesta = await fetch(
-        "/api/control/registrar-corrida",
-        {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify(datosCorrida)
-        }
-    );
-
-    const resultado = await respuesta.json();
-
-    if (!respuesta.ok) {
-        throw new Error(
-            resultado.mensaje ||
-            "No se pudo guardar la corrida."
-        );
-    }
-
-    console.log("CORRIDA GUARDADA:", resultado);
-
-console.log("DATOS COMPLETOS:", datosCorrida);
-
-console.log(
-    "NIVELES EN DATOS CORRIDA:",
-    datosCorrida.niveles
-);
-
-console.log(
-    "MEDICIONES EN DATOS CORRIDA:",
-    datosCorrida.mediciones
-);
-
-
-    mensajeGuardarCorrida.textContent =
-        resultado.mensaje ||
-        "Corrida de control registrada correctamente.";
-
-    mensajeGuardarCorrida.style.color = "green";
-
-    //llamada a la funcion 
-
-// Consultar el progreso de Grubbs
-// después de guardar correctamente la corrida.
-
-
-await consultarProgresoGrubbsPorNivel(
-    datosCorrida.prueba,
-    datosCorrida.lote,
-    datosCorrida.equipo,
-    [
-        ...new Set(
-            datosCorrida.mediciones.map(
-                medicion => medicion.nivelControl
-            )
-        )
-    ]
-);
-
-
-
-    // Mantener deshabilitado el botón después del éxito
-    // para evitar duplicar accidentalmente esta corrida.
-
-} catch (error) {
-
-    console.error("ERROR AL GUARDAR CORRIDA:", error);
-
-    mensajeGuardarCorrida.textContent =
-        error.message;
-
-    mensajeGuardarCorrida.style.color = "red";
-
-    // Permitir reintentar si ocurrió un error
-    btnGuardarCorrida.disabled = false;
-}
-
-
-});
-}
-
-// =====================================
-// OBTENER Y VALIDAR RESULTADOS POR NIVEL
-// =====================================
-
-function obtenerResultadosPorNivel() {
-
-    const resultados = [];
-
-    // Obtener todos los campos de resultados
-    const campos = document.querySelectorAll(
-        "#contenedorResultadosPorNivel .resultado-control"
-    );
-
-    // Comprobar que existan campos
-    if (campos.length === 0) {
-        alert("Primero debes configurar los niveles de control.");
-        return null;
-    }
-
-    for (const campo of campos) {
-
-        const valorTexto = campo.value.trim();
-
-        // Validar que el campo no esté vacío
-        if (valorTexto === "") {
-            alert("Debes completar todas las mediciones.");
-            campo.focus();
-            return null;
-        }
-
-        const valor = Number(valorTexto);
-
-        // Validar que sea un número válido
-        if (!Number.isFinite(valor)) {
-            alert("Se encontró una medición no válida.");
-            campo.focus();
-            return null;
-        }
-
-        resultados.push({
-            nivelControl: campo.dataset.nivel,
-            tipoNivel: campo.dataset.tipo,
-            numeroMedicion: Number(campo.dataset.numeroMedicion),
-            valor: valor
-        });
-    }
-
-    return resultados;
-}
+    const cantidades=new Set(niveles.map(n=>n.cantidad));
+    const datos={prueba,lote,equipo,fechaCorrida,numeroNiveles:niveles.length,medicionesPorNivel:cantidades.size===1?niveles[0].cantidad:null,N:mediciones.length,mediciones};
+    ocupado=true; guardar.disabled=true;
+    const controles=[el("prueba"),el("loteControl"),el("equipoControl"),el("btnConfigurarNiveles"),...resultados.querySelectorAll("input")];
+    controles.forEach(c=>c.disabled=true);
+    mensaje.textContent="Guardando corrida..."; mensaje.style.color="#123b5d";
+    try{
+      const r=await fetch("/api/control/registrar-corrida",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(datos)});
+      const d=await r.json();
+      if(!r.ok)throw new Error(d.mensaje||"No se pudo guardar la corrida.");
+      guardado=true; mensaje.style.color="green"; mensaje.textContent=`Corrida guardada correctamente. ID: ${d.corridaId}`;
+      const estado = elementoK8("span", `Evaluación: ${d.estado}.`, mensaje);
+      estado.style.display="block";
+      estado.style.color=d.estado==="rechazada"?"#b42318":d.estado==="aceptada"?"#237a3b":"#a15c00";
+      void actualizarProgresoL954();
+      progreso.replaceChildren(); el("seccionProgresoGrubbs").hidden=false;
+      el("mensajeProgresoGrubbs").textContent="Resultados de la corrida guardada.";
+      if (d.aplicaWestgard) {
+        const bloqueWestgard = document.createElement("div");
+        bloqueWestgard.className = "subtarjeta";
+        bloqueWestgard.style.gridColumn = "1 / -1";
+        mostrarWestgardCorridaK8(bloqueWestgard, d);
+        progreso.append(bloqueWestgard);
+      }
+      for(const n of d.niveles||[]){
+        const tarjeta=document.createElement("div"); tarjeta.className="subtarjeta";
+        const h=document.createElement("h4");h.textContent=n.nombre;tarjeta.append(h);
+        const p=document.createElement("p");tarjeta.append(p);progreso.append(tarjeta);
+        if(n.tipoMedicion==="seguimiento"){p.textContent=`Seguimiento Westgard: ${d.estado}.`;agregarGraficaSeguimientoK7(tarjeta,d,n.nombre);continue;}
+        p.textContent="Etapa inicial. Consulta el cuadro de progreso de este nivel.";
+      }
+    }catch(e){mensaje.style.color="red";mensaje.textContent=e.message+". Si hubo un fallo de conexión, verifica si se guardó antes de reintentar.";}
+    finally{ocupado=false;controles.forEach(c=>c.disabled=false);guardar.disabled=guardado;}
+  };
 });
 
-
-/* ==========================================
-   CONSULTAR PROGRESO DE GRUBBS POR NIVEL
-========================================== */
-
-async function consultarProgresoGrubbsPorNivel(
-    prueba,
-    lote,
-    equipo,
-    niveles
-) {
-
-    const seccion = document.getElementById(
-        "seccionProgresoGrubbs"
-    );
-
-    const contenedor = document.getElementById(
-        "contenedorProgresoGrubbs"
-    );
-
-    const mensaje = document.getElementById(
-        "mensajeProgresoGrubbs"
-    );
-
-    seccion.hidden = false;
-    contenedor.innerHTML = "";
-
-    mensaje.textContent =
-        "Consultando mediciones registradas...";
-
-    mensaje.style.color = "#123b5d";
-
-    try {
-
-        for (const nivel of niveles) {
-
-            const nombreNivel =
-                typeof nivel === "string"
-                    ? nivel
-                    : nivel.nombre;
-
-            const parametros = new URLSearchParams({
-                prueba,
-                nivelControl: nombreNivel,
-                lote,
-                equipo
-            });
-
-            const respuesta = await fetch(
-                `/api/control/mediciones-por-nivel?${parametros}`
-            );
-
-            const resultado = await respuesta.json();
-
-            if (!respuesta.ok) {
-                throw new Error(
-                    resultado.mensaje ||
-                    "No se pudo consultar el progreso."
-                );
-            }
-
-            const progreso = resultado.progresoGrubbs;
-
-            const acumuladas =
-                progreso.medicionesAcumuladas;
-
-            const faltantes =
-                progreso.medicionesFaltantes;
-
-            const porcentaje = Math.min(
-                100,
-                (acumuladas / 20) * 100
-            );
-
-            const tarjeta = document.createElement("div");
-
-            tarjeta.className = "subtarjeta";
-
-            const titulo = document.createElement("h4");
-            titulo.textContent = nombreNivel;
-
-            const contador = document.createElement("p");
-            contador.textContent =
-                `Mediciones registradas: ${acumuladas} de 20`;
-
-            const barra = document.createElement("div");
-            barra.className = "barra-progreso";
-
-            const relleno = document.createElement("div");
-            relleno.className = "barra-progreso-relleno";
-            relleno.style.width = `${porcentaje}%`;
-
-            barra.appendChild(relleno);
-
-            const estado = document.createElement("p");
-
-            if (progreso.listoParaGrubbs) {
-
-                estado.textContent =
-                    "Conjunto completo. Grubbs disponible.";
-
-                estado.style.color = "green";
-
-            } else {
-
-                estado.textContent =
-                    `Faltan ${faltantes} mediciones para Grubbs.`;
-
-                estado.style.color = "#b45309";
-            }
-
-            tarjeta.appendChild(titulo);
-            tarjeta.appendChild(contador);
-            tarjeta.appendChild(barra);
-            tarjeta.appendChild(estado);
-
-
-// Mostrar resultados cuando Grubbs ya fue ejecutado
-const controlGrubbs = resultado.controlGrubbs;
-
-if (
-    progreso.listoParaGrubbs &&
-    controlGrubbs &&
-    controlGrubbs.resultado
-) {
-    const grubbs = controlGrubbs.resultado;
-
-    const seccionResultado = document.createElement("div");
-    seccionResultado.className = "resultado-grubbs-nivel";
-
-    const tituloResultado = document.createElement("h4");
-    tituloResultado.textContent = "Resultados de Grubbs";
-
-    seccionResultado.appendChild(tituloResultado);
-
-    const tabla = document.createElement("table");
-
-    const encabezado = document.createElement("thead");
-    const filaEncabezado = document.createElement("tr");
-
-  ["Parámetro", "Cálculo", "Resultado", "Unidades"].forEach(texto => {
-        const th = document.createElement("th");
-        th.textContent = texto;
-        filaEncabezado.appendChild(th);
-    });
-
-    encabezado.appendChild(filaEncabezado);
-    tabla.appendChild(encabezado);
-
-    const cuerpo = document.createElement("tbody");
-
-    const filas = [
-        ["Media", grubbs.media],
-        ["Desviación estándar", grubbs.desviacionEstandar],
-        ["Valor mínimo", grubbs.valorMinimo],
-        ["Valor máximo", grubbs.valorMaximo],
-        ["Estadístico G", grubbs.estadisticoG],
-        ["Valor crítico", grubbs.valorCritico]
-    ];
-
-  
-filas.forEach(([parametro, calculo, valor, unidades]) => {
-
-    const tr = document.createElement("tr");
-
-    [parametro, calculo, valor, unidades].forEach(dato => {
-
-        const td = document.createElement("td");
-
-        td.textContent =
-            typeof dato === "number"
-                ? Number(dato.toFixed(4))
-                : (dato ?? "");
-
-        tr.appendChild(td);
-    });
-
-    cuerpo.appendChild(tr);
-});
-
-
-    tabla.appendChild(cuerpo);
-    seccionResultado.appendChild(tabla);
-
-    const interpretacion = document.createElement("p");
-
-    if (grubbs.esAtipico) {
-        interpretacion.textContent =
-            `Posible valor atípico detectado: ` +
-            `${grubbs.valorSospechoso}. ` +
-            `Se requiere investigación y documentación.`;
-
-        interpretacion.style.color = "red";
-    } else {
-        interpretacion.textContent =
-            "No se detectaron valores atípicos.";
-
-        interpretacion.style.color = "green";
-    }
-
-    seccionResultado.appendChild(interpretacion);
-    tarjeta.appendChild(seccionResultado);
-}
-
-
-            contenedor.appendChild(tarjeta);
-        }
-
-        mensaje.textContent =
-            "Progreso actualizado correctamente.";
-
-        mensaje.style.color = "green";
-
-    } catch (error) {
-
-        console.error(
-            "Error al consultar progreso de Grubbs:",
-            error
-        );
-
-        mensaje.textContent = error.message;
-        mensaje.style.color = "red";
-    }
-}
-
-// Mostrar una fila al iniciar
+// mostrar una fila al iniciar
 agregarMedicionDiaria();
+
+// habilitar solamente el registro de corridas actualizado
+
+document.getElementById("tabDiario").click();
+
+document.getElementById("tabRegistroCompleto").hidden = false;
+
+document.getElementById(
+  "panelRegistroCompleto"
+).hidden = true;
+
+document.getElementById(
+  "registroDiarioAnterior"
+).hidden = true;
+
+document.getElementById(
+  "btnNuevoRegistroDiario"
+).hidden = true;
+
+document.getElementById(
+  "tarjetaProgresoDiario"
+).hidden = true;
+
+document.getElementById(
+  "btnGuardarMedicionesDiarias"
+).disabled = true;
+
+document.getElementById(
+  "btnAnalizar"
+).disabled = true;
+
+// preparar la captura completa por nivel
+const borradoresL3 = new Map();
+let guardandoL9 = false;
+let registroConfirmadoL9 = false;
+let registroInciertoL9 = false;
+function actualizarCapturaCompletaL3(niveles) {
+  const selector = document.getElementById("nivelCompletoL3");
+  const anterior = selector.value;
+  selector.replaceChildren();
+  for (const n of niveles) {
+    const clave = `${n.nombre}|${n.tipo}`;
+    if (!borradoresL3.has(clave)) borradoresL3.set(clave, Array.from({length:20},()=>({fecha:"",valor:""})));
+    selector.add(new Option(`${n.nombre} — ${n.tipo}`,clave));
+  }
+  for (const clave of borradoresL3.keys()) if (![...selector.options].some(o=>o.value===clave)) borradoresL3.delete(clave);
+  if ([...selector.options].some(o=>o.value===anterior)) selector.value=anterior;
+  renderizarCapturaCompletaL3();
+}
+function progresoCompletoL3() {
+  btnAnalizar.disabled = guardandoL9 || registroConfirmadoL9 || registroInciertoL9 || !capturaValidaL9();
+  document.getElementById("progresoCompletoL3").textContent = [...borradoresL3].map(([k,filas])=>`${k.replace("|"," — ")}: ${filas.filter(f=>f.fecha && f.valor.trim()!=="" && Number.isFinite(Number(f.valor))).length}/20`).join(" | ") || "Configura los niveles de control.";
+}
+function renderizarCapturaCompletaL3() {
+  tablaMediciones.replaceChildren();
+  const filas=borradoresL3.get(document.getElementById("nivelCompletoL3").value)||[];
+  filas.forEach((dato,i)=>{
+    const tr=tablaMediciones.insertRow(); tr.insertCell().textContent=i+1;
+    for(const campo of ["fecha","valor"]) {
+      const input=document.createElement("input"); input.type=campo==="fecha"?"date":"number";
+      if(campo==="valor") input.step="any";
+      else input.max=document.getElementById("fechaCorrida").value;
+      input.value=dato[campo]; input.required=true;
+      input.setAttribute("aria-label",`${campo} de medición ${i+1}`);
+      input.addEventListener("input",()=>{dato[campo]=input.value;progresoCompletoL3();});
+      tr.insertCell().append(input);
+    }
+  });
+  progresoCompletoL3();
+}
+document.getElementById("nivelCompletoL3").addEventListener("change",renderizarCapturaCompletaL3);
+
+// validar la captura antes de enviar una sola solicitud
+function capturaValidaL9() {
+  return borradoresL3.size > 0 && [...borradoresL3.values()].every(filas => filas.length === 20 && filas.every(f => f.fecha && f.valor.trim() !== "" && Number.isFinite(Number(f.valor))));
+}
+btnAnalizar.addEventListener("click", async () => {
+  if (guardandoL9 || registroConfirmadoL9 || registroInciertoL9 || !capturaValidaL9()) return;
+  const prueba = campoPrueba.value.trim();
+  const lote = document.getElementById("loteControl").value.trim();
+  const equipo = document.getElementById("equipoControl").value.trim();
+  if (!prueba || !lote || !equipo) { mensaje.textContent = "Introduce la prueba, lote y equipo."; return; }
+  const niveles = [...borradoresL3].map(([clave, filas]) => {
+    const [nombre,tipo] = clave.split("|");
+    return {nombre,tipo,mediciones:filas.map(f=>({fecha:f.fecha,valor:Number(f.valor)}))};
+  });
+  if (!window.confirm(`¿Guardar ${20*niveles.length} mediciones de ${prueba}?`)) return;
+  guardandoL9 = true;
+  const controles = [...document.querySelectorAll("main input, main select, main button")].filter(e=>!e.disabled);
+  controles.forEach(e=>e.disabled=true);
+  mensaje.textContent = "Guardando y analizando las mediciones...";
+  try {
+    const r = await fetch("/api/control/registrar-completo", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prueba,lote,equipo,niveles})});
+    if (r.status === 201) registroConfirmadoL9 = true;
+    const datos = await r.json();
+    if (!r.ok) {
+      if (r.status >= 500 || r.status === 409) registroInciertoL9 = true;
+      mensaje.textContent = [datos.mensaje,datos.accion].filter(Boolean).join(" ") || "No se pudo guardar.";
+      if (registroInciertoL9) mensaje.textContent += " Consulta el historial antes de volver a registrar.";
+      return;
+    }
+    registroConfirmadoL9 = true;
+    mensaje.replaceChildren();
+    elementoK8("p", `Registro guardado: ${datos.totalMedicionesGuardadas} mediciones en ${datos.totalCorridas} corridas.`, mensaje);
+    for (const nivel of niveles) {
+      const ultimo = datos.corridas.at(-1);
+      const progreso = ultimo.progresoGrubbsPorNivel?.find(p=>p.nivelControl===nivel.nombre);
+      elementoK8("p", `${nivel.nombre}: ${progreso ? (progreso.analisisAutomatico?.estado || `${progreso.medicionesAcumuladas}/20 mediciones iniciales`) : "Seguimiento — consulta las evaluaciones por corrida"}`, mensaje);
+    }
+    iniciarResultadosL92({prueba,lote,equipo}, niveles, datos.corridas);
+    void actualizarProgresoL954();
+    const enlace = elementoK8("a", "Consultar resultados en Historial", mensaje);
+    enlace.href = "historial.html";
+    elementoK8("p", "Para iniciar otro registro, recarga la página después de consultar los resultados.", mensaje);
+  } catch (error) {
+    registroInciertoL9 = true;
+    mensaje.textContent = registroConfirmadoL9 ? "Registro confirmado, pero no se pudo presentar el resumen. Consulta Historial." : "No se pudo confirmar el registro. Consulta Historial antes de repetirlo.";
+    console.error(error);
+  } finally {
+    guardandoL9 = false;
+    controles.forEach(e=>e.disabled=false);
+    progresoCompletoL3();
+  }
+});
+
+// presentar resultados guardados sin modificar el conjunto de control
+let contextoL92 = null;
+let consultaL92 = 0;
+const selectorL92 = document.getElementById("selectorL92");
+const detalleL92 = document.getElementById("detalleL92");
+const estadoL92 = document.getElementById("estadoL92");
+function iniciarResultadosL92(identidad, niveles, corridas) {
+  contextoL92 = {identidad, niveles, corridas};
+  selectorL92.replaceChildren();
+  for (const nivel of niveles) {
+    const opcion = elementoK8("option", `${nivel.nombre} — ${nivel.tipo}`, selectorL92);
+    opcion.value = nivel.nombre;
+  }
+  document.getElementById("identidadL92").textContent = `${identidad.prueba} | ${identidad.lote} | ${identidad.equipo}`;
+  document.getElementById("resultadosCompletoL92").hidden = false;
+  void consultarNivelL92();
+}
+selectorL92.addEventListener("change", consultarNivelL92);
+async function consultarNivelL92() {
+  const turno = ++consultaL92;
+  detalleL92.replaceChildren();
+  estadoL92.textContent = "Consultando resultados guardados...";
+  const contexto = contextoL92;
+  if (!contexto) return;
+  const nivelControl = selectorL92.value;
+  const ultimo = contexto.corridas.at(-1);
+  try {
+    const progreso = ultimo.progresoGrubbsPorNivel?.find(p => p.nivelControl === nivelControl);
+    const id = progreso?.analisisAutomatico?.analisisId;
+    if (!id) {
+      estadoL92.textContent = progreso ? "Etapa inicial: análisis aún no disponible." : "Seguimiento: consulta las corridas en Historial. La presentación automática de Westgard se integrará en el siguiente bloque.";
+      return;
+    }
+    const respuesta = await fetch(`/api/control/analisis-guardado/${encodeURIComponent(id)}`, {cache: "no-store"});
+    const datos = await respuesta.json();
+    if (turno !== consultaL92) return;
+    if (!respuesta.ok) throw new Error(datos.mensaje || "No se pudo recuperar el análisis.");
+    const analisis = datos.analisis;
+    if (!analisis || String(analisis._id) !== String(id) || analisis.nivelControl !== nivelControl || Object.entries(contexto.identidad).some(([k,v])=>analisis[k]!==v)) throw new Error("La identidad del análisis no coincide con el nivel seleccionado.");
+    estadoL92.textContent = `${nivelControl} | Estado: ${analisis.estado} | Válidas: ${datos.resumen.totalValidas}/20`;
+    elementoK8("h3", "Prueba de Grubbs", detalleL92);
+    if (analisis.analisisGrubbs) {
+      const tabla = document.createElement("table");
+      tabla.className = "tabla-resultados";
+      const cabecera = tabla.createTHead().insertRow();
+      for (const texto of ["Parámetro", "Cálculo", "Resultado", "Unidades"]) elementoK8("th", texto, cabecera);
+      const cuerpo = tabla.createTBody();
+      detalleL92.append(tabla);
+      renderizarTablaGrubbs(cuerpo, analisis.analisisGrubbs, analisis);
+      elementoK8("p", conclusionGrubbs(analisis.analisisGrubbs), detalleL92);
+    }
+    elementoK8("h3", "Gráfica de Levey-Jennings", detalleL92);
+    if (analisis.estado === "completo") {
+      const aviso = elementoK8("p", "Cargando gráfica...", detalleL92);
+      const imagen = document.createElement("img");
+      imagen.alt = `Gráfica de ${nivelControl}`;
+      imagen.style.maxWidth = "100%";
+      detalleL92.append(imagen);
+      cargarGraficaK7(detalleL92, imagen, aviso, `/api/control/analisis/${encodeURIComponent(id)}/grafica`, analisis.parametrosUtilizados?.parametroId ? "Gráfica inicial versionada" : "Gráfica preliminar: parámetros aún no aprobados");
+    } else {
+      elementoK8("p", "La gráfica estará disponible al completar Grubbs. Utiliza la consulta de análisis existente para revisar o reemplazar mediciones.", detalleL92);
+    }
+    elementoK8("h3", "Reglas de Westgard", detalleL92);
+    elementoK8("p", "Etapa inicial. Westgard estará disponible en las corridas de seguimiento con parámetros aprobados y vigentes.", detalleL92);
+  } catch (error) {
+    if (turno !== consultaL92) return;
+    detalleL92.replaceChildren();
+    estadoL92.textContent = error.message;
+  }
+}
+
+// recuperar un conjunto existente sin registrar nuevas mediciones
+ document.getElementById("consultarGuardadoL92").addEventListener("click", async (evento) => {
+  const boton = evento.currentTarget;
+  const identidad = {prueba:campoPrueba.value.trim(), lote:document.getElementById("loteControl").value.trim(), equipo:document.getElementById("equipoControl").value.trim()};
+  if (Object.values(identidad).some(v=>!v) || !borradoresL3.size) { mensaje.textContent = "Introduce prueba, lote, equipo y configura los niveles."; return; }
+  boton.disabled = true;
+  ++consultaL92;
+  document.getElementById("resultadosCompletoL92").hidden = true;
+  detalleL92.replaceChildren();
+  try {
+    const niveles = [...borradoresL3.keys()].map(clave=>{const [nombre,tipo]=clave.split("|");return {nombre,tipo};});
+    const progresoGrubbsPorNivel = [];
+    for (const nivel of niveles) {
+      const r = await fetch(`/api/control/mediciones-por-nivel?${new URLSearchParams({...identidad,nivelControl:nivel.nombre})}`);
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.mensaje || "No se pudo consultar el nivel.");
+      const analisis = d.analisisActivo || d.ultimoAnalisisCompleto;
+      progresoGrubbsPorNivel.push({nivelControl:nivel.nombre,analisisAutomatico:analisis ? {analisisId:analisis.id} : null});
+    }
+    iniciarResultadosL92(identidad,niveles,[{progresoGrubbsPorNivel}]);
+  } catch(error) { mensaje.textContent = error.message; }
+  finally { boton.disabled = false; }
+});
+// consultar el progreso inicial guardado, sin incluir mediciones de seguimiento
+let turnoL954 = 0;
+let esperaL954;
+const panelL954 = document.getElementById("progresoL954");
+const tarjetasL954 = document.getElementById("tarjetasL954");
+function identidadActualL954() {
+  return {prueba:campoPrueba.value.trim(),lote:document.getElementById("loteControl").value.trim(),equipo:document.getElementById("equipoControl").value.trim()};
+}
+async function leerL954(url) {
+  const r=await fetch(url,{cache:"no-store"});
+  const d=await r.json();
+  if(!r.ok) throw new Error(d.mensaje || "No se pudo consultar el progreso.");
+  return d;
+}
+async function actualizarProgresoL954() {
+  const turno=++turnoL954;
+  const identidad=identidadActualL954();
+  const niveles=[...borradoresL3.keys()].map(k=>k.split("|"));
+  tarjetasL954.replaceChildren();
+  panelL954.hidden=!niveles.length || Object.values(identidad).some(v=>!v);
+  if(panelL954.hidden)return;
+  document.getElementById("identidadL954").textContent=Object.values(identidad).join(" | ");
+  await Promise.all(niveles.map(async ([nivel,tipo])=>{
+    const tarjeta=elementoK8("article","",tarjetasL954); tarjeta.className="qc-progreso";
+    elementoK8("h4",`${nivel} — ${tipo}`,tarjeta);
+    const cuerpo=elementoK8("div","Consultando…",tarjeta);
+    try {
+      const d=await leerL954(`/api/control/mediciones-por-nivel?${new URLSearchParams({...identidad,nivelControl:nivel})}`);
+      const a=d.analisisActivo||d.ultimoAnalisisCompleto;
+      let filas=d.mediciones, estado="en_recopilacion";
+      if(a?.id){
+        const detalle=await leerL954(`/api/control/analisis-guardado/${encodeURIComponent(a.id)}`);
+        if(detalle.analisis.nivelControl!==nivel || Object.entries(identidad).some(([k,v])=>detalle.analisis[k]!==v))throw new Error("Identidad del análisis incorrecta.");
+        filas=detalle.mediciones; estado=detalle.analisis.estado;
+      }
+      if(turno!==turnoL954)return;
+      if(!Array.isArray(filas))throw new Error("Mediciones no disponibles.");
+      if(filas.some(m=>m.tipoMedicion!=="inicial" || m.nivelControl!==nivel || Object.entries(identidad).some(([k,v])=>m[k]!==v)))throw new Error("Mediciones incompatibles con el conjunto inicial.");
+      const validas=estado==="requiere_revision_empate"?0:filas.filter(m=>m.estado==="valida").length;
+      const pendientes=filas.filter(m=>m.estado==="pendiente_revision").length;
+      const excluidas=filas.filter(m=>m.estado==="excluida").length;
+      cuerpo.replaceChildren();
+      const completo=estado==="completo"&&validas===20&&pendientes===0;
+      const revision=pendientes>0||["requiere_reemplazo","requiere_revision_empate","pendiente_revision"].includes(estado);
+      elementoK8("strong",`${validas}/20 · ${Math.min(100,validas*5)}%`,cuerpo).className="k3-cantidad";
+      const barra=elementoK8("progress","",cuerpo); barra.max=20; barra.value=validas; barra.style.accentColor=completo?"#237a3b":revision?"#b45309":"#1976b9"; barra.setAttribute("aria-label",`Mediciones válidas de ${nivel}`);
+      elementoK8("p",completo?"Análisis inicial completo":revision?({pendiente_revision:"Pendiente de revisión",requiere_reemplazo:"Requiere reemplazo",requiere_revision_empate:"Empate significativo"}[estado]||"Revisión necesaria"):"En recopilación",cuerpo);
+      if(estado==="requiere_revision_empate") elementoK8("p","20 candidatas pendientes de investigación del empate; no son válidas confirmadas.",cuerpo);
+      elementoK8("p",`Registradas: ${filas.length} | Válidas: ${validas} | Faltantes válidas: ${Math.max(0,20-validas)} | Pendientes: ${pendientes} | Excluidas: ${excluidas}`,cuerpo);
+      const boton=elementoK8("button","Ver mediciones",cuerpo); boton.type="button"; boton.setAttribute("aria-expanded","false");
+      const lista=elementoK8("div","",cuerpo); lista.hidden=true; lista.className="qc-lista";
+      boton.onclick=()=>{lista.hidden=!lista.hidden; boton.textContent=lista.hidden?"Ver mediciones":"Ocultar mediciones"; boton.setAttribute("aria-expanded",String(!lista.hidden));};
+      if(!filas.length)elementoK8("p","No hay mediciones iniciales guardadas.",lista);
+      else {
+        const tabla=elementoK8("table","",lista); const cab=tabla.createTHead().insertRow();
+        ["N.º","Fecha","Valor","Estado"].forEach(t=>elementoK8("th",t,cab));
+        const tb=tabla.createTBody();
+        filas.forEach((m,i)=>{const tr=tb.insertRow(); [i+1,fechaGrubbs(m.fecha),m.valor,({valida:"Válida",excluida:"Excluida",pendiente_revision:"Pendiente"}[m.estado]||m.estado)].forEach(v=>elementoK8("td",String(v),tr));});
+      }
+      if(a?.id){
+        const b=elementoK8("button",({pendiente_revision:"Revisar valor atípico",requiere_reemplazo:"Registrar reemplazo",requiere_revision_empate:"Revisar empate"}[estado]||"Consultar análisis"),cuerpo);
+        b.type="button";
+        b.onclick=()=>{if(turno!==turnoL954)return; if(["pendiente_revision","requiere_reemplazo","requiere_revision_empate"].includes(estado)) void abrirGestionL96(a.id,{...identidad,nivelControl:nivel}); else void recuperarAnalisis(a.id);};
+      }
+    }catch(e){if(turno===turnoL954)cuerpo.textContent="No se pudo consultar: "+e.message;}
+  }));
+}
+document.getElementById("actualizarL954").onclick=actualizarProgresoL954;
+for(const id of ["prueba","loteControl","equipoControl"])document.getElementById(id).addEventListener("input",()=>{++turnoL954;panelL954.hidden=true;clearTimeout(esperaL954);esperaL954=setTimeout(actualizarProgresoL954,450);});
+// ampliar exclusivamente la gráfica cargada
+function habilitarAmpliacionL954(imagen){
+  if(imagen.dataset.ampliacionL954)return;
+  imagen.dataset.ampliacionL954="1";
+  const b=document.createElement("button");b.type="button";b.textContent="Ampliar gráfica";b.className="qc-ampliar";imagen.after(b);
+  b.onclick=()=>{if(imagen.hidden||!imagen.complete||!imagen.naturalWidth)return;const dialogo=document.getElementById("graficaL954");dialogo.querySelector("img").src=imagen.src;dialogo.showModal();};
+}
+document.getElementById("cerrarGraficaL954").onclick=()=>document.getElementById("graficaL954").close();
+
+// gestionar cada analisis con una identidad fija, sin usar la seleccion global
+async function abrirGestionL96(id, identidad) {
+  if(document.getElementById("gestionL96")) return;
+  const dialogo=document.createElement("dialog"); dialogo.id="gestionL96"; dialogo.className="qc-gestion";
+  document.body.append(dialogo);
+  const titulo=elementoK8("h3",`Grubbs — ${identidad.nivelControl}`,dialogo);
+  elementoK8("p",[identidad.prueba,identidad.lote,identidad.equipo].join(" | "),dialogo);
+  const cuerpo=elementoK8("div","Consultando análisis…",dialogo);
+  const aviso=elementoK8("p","",dialogo); aviso.setAttribute("role","status");
+  const cerrar=elementoK8("button","Cerrar",dialogo); cerrar.type="button";
+  let ocupado=false;
+  cerrar.onclick=()=>{if(!ocupado)dialogo.close();};
+  dialogo.addEventListener("cancel",e=>{if(ocupado)e.preventDefault();});
+  dialogo.addEventListener("close",()=>dialogo.remove(),{once:true});
+  dialogo.showModal();
+  const ruta=encodeURIComponent(id);
+  const verificar=a=>{if(String(a._id)!==String(id)||Object.entries(identidad).some(([k,v])=>a[k]!==v))throw new Error("Identidad del análisis incorrecta.");};
+  const campo=(texto,tipo="text")=>{const l=elementoK8("label",texto,cuerpo);const e=document.createElement(tipo==="textarea"?"textarea":"input");if(tipo!=="textarea")e.type=tipo;l.append(e);return e;};
+  const boton=(texto,fn)=>{const b=elementoK8("button",texto,cuerpo);b.type="button";b.onclick=fn;return b;};
+  async function escribir(url,method,datos,claveLocal=null){
+    if(ocupado)return;
+    if(!window.confirm("¿Confirmas la operación para "+identidad.nivelControl+"?"))return;
+    ocupado=true;cerrar.disabled=true;
+    const controles=[...cuerpo.querySelectorAll("button,input,textarea,select")];controles.forEach(e=>e.disabled=true);
+    aviso.textContent="Guardando…";
+    try{
+      const headers={"Content-Type":"application/json"};
+      if(claveLocal){const payload=JSON.stringify(datos);let p=JSON.parse(sessionStorage.getItem(claveLocal)||"null");if(p&&p.payload!==payload)throw new Error("Existe un reemplazo sin confirmar. Usa los mismos datos.");if(!p){p={payload,clave:crypto.randomUUID()};sessionStorage.setItem(claveLocal,JSON.stringify(p));}headers["Idempotency-Key"]=p.clave;}
+      const r=await fetch(url,{method,headers,body:JSON.stringify(datos)});const d=await r.json();
+      if(!r.ok){if(claveLocal&&[400,422].includes(r.status))sessionStorage.removeItem(claveLocal);throw new Error(d.mensaje||"No se confirmó la operación.");}
+      if(claveLocal)sessionStorage.removeItem(claveLocal);
+      aviso.textContent=d.mensaje||"Operación guardada.";
+    }catch(e){aviso.textContent=e.message+" Consulta el estado antes de repetir.";}
+    finally{
+      await cargar();
+      await actualizarProgresoL954();
+      // actualizar tambien el panel del registro completo si corresponde al mismo conjunto
+      if(contextoL92 && !document.getElementById("resultadosCompletoL92").hidden &&
+        Object.entries(contextoL92.identidad).every(([k,v])=>identidad[k]===v)){
+        await consultarNivelL92();
+      }
+      ocupado=false;cerrar.disabled=false;
+    }
+  }
+  async function cargar(){
+    cuerpo.textContent="Consultando análisis…";
+    try{
+      const d=await leerL954(`/api/control/analisis-guardado/${ruta}`);const a=d.analisis;verificar(a);
+      if(!Array.isArray(d.mediciones)||d.mediciones.some(m=>String(m.analisisId)!==String(id)||m.tipoMedicion!=="inicial"||Object.entries(identidad).some(([k,v])=>m[k]!==v)))throw new Error("Mediciones incompatibles con el análisis.");
+      cuerpo.replaceChildren();elementoK8("p",`Estado: ${a.estado} | Válidas: ${d.resumen.totalValidas} | Excluidas: ${d.resumen.totalExcluidas} | Pendientes: ${d.resumen.totalPendientes}`,cuerpo);
+      if(a.estado==="completo"){elementoK8("p","Análisis completo. Cierra esta ventana y consulta los resultados actualizados.",cuerpo);return;}
+      if(a.estado==="requiere_reemplazo"){
+        const fecha=campo("Fecha del reemplazo","date"),valor=campo("Valor","number");valor.step="any";
+        const clave=`qc-reemplazo-l96-${id}`;const previo=JSON.parse(sessionStorage.getItem(clave)||"null");if(previo){const p=JSON.parse(previo.payload);fecha.value=p.fecha;valor.value=p.valor;}
+        boton("Guardar reemplazo",()=>{if(!fecha.value||!valor.value.trim()||!Number.isFinite(Number(valor.value))){aviso.textContent="Introduce fecha y valor válidos.";return;}void escribir(`/api/control/agregar-reemplazo/${ruta}`,"POST",{fecha:fecha.value,valor:Number(valor.value)},clave);});return;
+      }
+      let empate=null, sospechosa=null, selector=null;
+      if(a.estado==="requiere_revision_empate"){
+        empate=await leerL954(`/api/control/evidencia-empate/${ruta}`);
+        if(String(empate.analisisId)!==String(id)||Object.entries(identidad).some(([k,v])=>empate[k]!==v)||!empate.firmaConjunto||!Array.isArray(empate.medicionesExtremas))throw new Error("Evidencia de empate incompatible.");
+        elementoK8("p","Empate significativo: investiga los extremos. Conservar no resuelve el empate.",cuerpo);
+        selector=elementoK8("select","",cuerpo);selector.add(new Option("Selecciona la medición a excluir",""));
+        for(const m of empate.medicionesExtremas){if(!d.mediciones.some(x=>String(x._id)===String(m.id)))throw new Error("Extremo ajeno al análisis.");selector.add(new Option(`${fechaGrubbs(m.fecha)} | ${m.valor} | ${m.extremo}`,m.id));}
+      }else if(a.estado==="pendiente_revision"){
+        const pendientes=d.mediciones.filter(m=>m.estado==="pendiente_revision");if(pendientes.length!==1)throw new Error("No existe una única medición pendiente.");sospechosa=pendientes[0];
+        elementoK8("p",`Medición sospechosa: ${fechaGrubbs(sospechosa.fecha)} | Valor: ${sospechosa.valor}`,cuerpo);
+      }else{elementoK8("p","No hay operaciones de revisión disponibles.",cuerpo);return;}
+      const obs=campo("Observaciones de investigación","textarea"),motivo=campo("Motivo técnico","textarea"),responsable=campo("Responsable de autorización");
+      for(const decision of ["conservar","excluir"])boton(decision==="conservar"?"Conservar":"Excluir",()=>{
+        if(!obs.value.trim()||((empate||decision==="excluir")&&(!motivo.value.trim()||!responsable.value.trim()))||(empate&&decision==="excluir"&&!selector.value)){aviso.textContent="Completa la investigación y los campos obligatorios.";return;}
+        const datos={decision,observaciones:obs.value.trim(),motivo:motivo.value.trim(),autorizadoPor:responsable.value.trim()};
+        if(empate){datos.firmaConjunto=empate.firmaConjunto;if(decision==="excluir")datos.medicionId=selector.value;void escribir(`/api/control/resolver-empate/${ruta}`,"PATCH",datos);}
+        else void escribir(`/api/control/revisar-medicion/${encodeURIComponent(sospechosa._id)}`,"PATCH",datos);
+      });
+    }catch(e){cuerpo.textContent=e.message;}
+  }
+  await cargar();
+}

@@ -13,12 +13,19 @@
   <body>
     <!-- ENCABEZADO PRINCIPAL -->
     <header class="encabezado">
-      <h1>Control de Calidad</h1>
+      <h1>Control de Calidad Interno</h1>
 
-      <p>Sistema de análisis estadístico de laboratorio</p>
+      <p>Sistema de análisis estadístico de laboratorio para control interno</p>
     </header>
 
     <main class="contenedor">
+      <section class="tarjeta">
+        <nav aria-label="Navegación principal" style="display:flex;flex-wrap:wrap;gap:12px">
+          <a href="index.html" aria-current="page" style="padding:10px 18px;border-radius:8px;background:#123b5d;color:white;text-decoration:none;font-weight:600">Registro de mediciones</a>
+          <a href="historial.html" style="padding:10px 18px;border-radius:8px;border:1px solid #123b5d;color:#123b5d;text-decoration:none;font-weight:600">Historial</a>
+        </nav>
+      </section>
+
       <!-- =====================================
              REGISTRO Y RECUPERACIÓN
         ====================================== -->
@@ -116,10 +123,9 @@
         Mediciones por nivel
     </label>
 
-    <select id="medicionesPorNivel">
-        <option value="1">1 medición por nivel</option>
-        <option value="2">2 mediciones por nivel</option>
-    </select>
+   <select id="medicionesPorNivel">
+    <option value="1">1 medición por nivel</option>
+</select>
 </div>
 
 <div class="campo">
@@ -168,6 +174,7 @@
                     <option value="bajo">Bajo</option>
                     <option value="normal">Normal</option>
                     <option value="alto" selected>Alto</option>
+                    <option value="">No utilizar este nivel</option>
                   </select>
                 </div>
               </div>
@@ -209,7 +216,7 @@
               class="pestana activa"
               aria-selected="true"
             >
-              Registro completo
+              Completo
             </button>
           </div>
 
@@ -217,7 +224,12 @@
      PANEL DE REGISTRO DIARIO
 ====================================== -->
 
-          <div id="panelDiario" class="panel-pestana" hidden>
+          <section id="progresoL954" class="bloque" hidden>
+<h3>Progreso inicial de Grubbs por nivel</h3>
+<p id="identidadL954"></p><button type="button" id="actualizarL954">Actualizar progreso</button>
+<div id="tarjetasL954" aria-live="polite"></div>
+</section>
+<div id="panelDiario" class="panel-pestana" hidden>
             <h3>Registro diario de mediciones</h3>
 
             <!-- =====================================
@@ -246,11 +258,10 @@
     class="bloque"
     hidden
 >
-    <h3>Progreso de Grubbs por nivel</h3>
+    <h3>Resultados de la corrida guardada</h3>
 
     <p class="descripcion">
-        Se requieren 20 mediciones por cada nivel
-        de control para realizar la prueba de Grubbs.
+        Evaluación y gráficas de la corrida registrada.
     </p>
 
     <div id="contenedorProgresoGrubbs"></div>
@@ -283,8 +294,7 @@
 </div>
 
             <p class="descripcion">
-              Introduce las mediciones una por una. Puedes agregar hasta 20
-              registros.
+              Introduce una o dos mediciones por nivel según la configuración de la corrida.
             </p>
 
             <div id="registroDiarioAnterior">
@@ -385,9 +395,12 @@
           <!-- PANEL REGISTRO COMPLETO -->
           <div id="panelRegistroCompleto" class="panel-pestana">
             <p class="descripcion">
-              Introduce las 20 mediciones con sus respectivas fechas.
+              Introduce las 20 mediciones con sus respectivas fechas por nivel. Configura primero los niveles de control.
             </p>
 
+            <div class="campo"><label for="nivelCompletoL3">Nivel de control</label><select id="nivelCompletoL3"></select></div>
+            <p id="progresoCompletoL3" aria-live="polite">Configura los niveles de control.</p>
+            <p class="descripcion">Registra las 20 mediciones de cada nivel. Verifica las fechas y los valores antes de guardar.</p>
             <div class="tabla-contenedor">
               <table>
                 <thead>
@@ -402,7 +415,8 @@
               </table>
             </div>
 
-            <button type="button" id="btnAnalizar">Guardar y analizar</button>
+            <button type="button" id="btnAnalizar" disabled>Guardar y analizar</button>
+            <button type="button" id="consultarGuardadoL92">Consultar resultados iniciales guardados</button>
 
             <div id="mensaje" aria-live="polite"></div>
           </div>
@@ -413,6 +427,15 @@
       <!-- =====================================
              RESULTADOS DEL ANÁLISIS
         ====================================== -->
+
+      <section class="tarjeta" id="resultadosCompletoL92" hidden>
+        <h2>Resultados del registro completo</h2>
+        <p id="identidadL92"></p>
+        <label for="selectorL92">Nivel de control</label>
+        <select id="selectorL92"></select>
+        <p id="estadoL92" aria-live="polite"></p>
+        <div id="detalleL92"></div>
+      </section>
 
       <section class="tarjeta" id="seccionResultados" hidden>
         <h2>Resultados del análisis estadístico</h2>
@@ -723,6 +746,7 @@
     </main>
 
     <!-- JAVASCRIPT -->
-    <script src="app.js"></script>
+    <dialog id="graficaL954" aria-labelledby="tituloGraficaL954"><h3 id="tituloGraficaL954">Gráfica de Levey-Jennings</h3><button type="button" id="cerrarGraficaL954">Cerrar gráfica</button><img alt="Gráfica ampliada" /></dialog>
+<script src="app.js"></script>
   </body>
 </html>

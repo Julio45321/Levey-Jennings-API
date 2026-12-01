@@ -1,0 +1,339 @@
+﻿
+EJECUTANDO: probarIntegracionWestgardA.js
+
+INICIO DEL BLOQUE A DE INTEGRACION WESTGARD
+
+CORRECTO 1: Medicion en la media objetivo
+CORRECTO 2: Advertencia superior 1-2s
+CORRECTO 3: Advertencia inferior 1-2s
+CORRECTO 4: Rechazo superior 1-3s
+CORRECTO 5: Rechazo inferior 1-3s
+CORRECTO 6: Rechazo superior 2-2s
+CORRECTO 7: Rechazo inferior 2-2s
+CORRECTO 8: Rechazo R-4s
+CORRECTO 9: Rechazo 2de3-2s
+CORRECTO 10: Rechazo combinado 3-1s
+
+RESUMEN FINAL DEL BLOQUE A DE INTEGRACION
+{
+  totalPruebas: 10,
+  pruebasExitosas: 10,
+  pruebasFallidas: 0,
+  pruebasNoEjecutadas: 0,
+  porcentajeExitoso: 100,
+  pruebaExitosa: true
+}
+CODIGO DE SALIDA: 0
+
+EJECUTANDO: pruebaWestgardIntegracionB.js
+
+INICIO DEL BLOQUE B DE INTEGRACION WESTGARD
+
+CORRECTO 1: Historial sin desviaciones
+CORRECTO 2: Rechazo historico superior 2-2s
+CORRECTO 3: Rechazo historico inferior 2-2s
+CORRECTO 4: Rechazo historico superior 4-1s
+CORRECTO 5: Rechazo historico inferior 4-1s
+CORRECTO 6: Rechazo historico superior 10x
+CORRECTO 7: Rechazo historico inferior 10x
+CORRECTO 8: Interrupcion de secuencia historica
+CORRECTO 9: Historial insuficiente para evaluar reglas
+CORRECTO 10: No repetir rechazos de corridas anteriores
+
+RESUMEN FINAL DEL BLOQUE B DE INTEGRACION
+{
+  totalPruebas: 10,
+  pruebasExitosas: 10,
+  pruebasFallidas: 0,
+  pruebasNoEjecutadas: 0,
+  porcentajeExitoso: 100,
+  pruebaExitosa: true
+}
+CODIGO DE SALIDA: 0
+
+EJECUTANDO: pruebaWestgardIntegracionC.js
+
+INICIO DEL BLOQUE C DE INTEGRACION WESTGARD
+
+CORRECTO 1: Historial combinado sin desviaciones
+CORRECTO 2: Rechazo combinado superior 4-1s
+CORRECTO 3: Rechazo combinado inferior 4-1s
+CORRECTO 4: Rechazo combinado superior 10x
+CORRECTO 5: Rechazo combinado inferior 10x
+CORRECTO 6: Rechazo combinado superior 3-1s
+CORRECTO 7: Rechazo combinado inferior 3-1s
+CORRECTO 8: Rechazo combinado superior 12x
+CORRECTO 9: Rechazo combinado inferior 12x
+CORRECTO 10: Interrupcion de secuencia combinada
+CORRECTO 11: Historial combinado insuficiente
+CORRECTO 12: No repetir rechazos combinados anteriores
+
+RESUMEN FINAL DEL BLOQUE C DE INTEGRACION
+{
+  totalPruebas: 12,
+  pruebasExitosas: 12,
+  pruebasFallidas: 0,
+  pruebasNoEjecutadas: 0,
+  porcentajeExitoso: 100,
+  pruebaExitosa: true
+}
+CODIGO DE SALIDA: 0
+
+EJECUTANDO: pruebaWestgardIntegracionD.js
+
+INICIO DEL BLOQUE D DE INTEGRACION WESTGARD
+
+CORRECTO 1: Interrupcion por cambio de lote
+CORRECTO 2: Rechazo por version de parametros incompatible
+CORRECTO 3: Rechazo por media objetivo incompatible
+CORRECTO 4: Rechazo por desviacion estandar incompatible
+CORRECTO 5: Rechazo por equipo incompatible
+CORRECTO 6: Rechazo por analito incompatible
+CORRECTO 7: Interrupcion por configuracion de niveles incompatible
+CORRECTO 8: Interrupcion por mediciones historicas incompletas
+CORRECTO 9: Rechazo por mediciones duplicadas
+CORRECTO 10: Interrupcion por tipo de corrida incompatible
+CORRECTO 11: Integracion correcta de corridas compatibles
+CORRECTO 12: No generar rechazo combinado despues de un cambio de lote
+
+RESUMEN FINAL DEL BLOQUE D DE INTEGRACION
+{
+  totalPruebas: 12,
+  pruebasExitosas: 12,
+  pruebasFallidas: 0,
+  pruebasNoEjecutadas: 0,
+  porcentajeExitoso: 100,
+  pruebaExitosa: true
+}
+CODIGO DE SALIDA: 0
+
+EJECUTANDO: pruebaWestgardIntegracionE.js
+
+INICIO DEL BLOQUE E DE INTEGRACION WESTGARD
+
+CORRECTO 1: Preparacion correcta de un nivel
+CORRECTO 2: Preparacion correcta de dos niveles
+CORRECTO 3: Preparacion correcta de tres niveles
+CORRECTO 4: Calculo correcto del z-score
+CORRECTO 5: Rechazo de parametros no validados
+CORRECTO 6: Rechazo de parametros inactivos
+CORRECTO 7: Rechazo de niveles de parametros duplicados
+CORRECTO 8: Rechazo de fecha de corrida invalida
+CORRECTO 9: Rechazo de fecha de corrida futura
+CORRECTO 10: Rechazo de identificador de corrida invalido
+CORRECTO 11: Rechazo de desviacion estandar invalida
+CORRECTO 12: Rechazo de cantidad de parametros incompatible
+CORRECTO 13: Rechazo de identificador de medicion invalido
+CORRECTO 14: Rechazo de mediciones actuales duplicadas
+CORRECTO 15: Rechazo de medicion perteneciente a otra corrida
+CORRECTO 16: Rechazo de medicion que no pertenece a seguimiento
+CORRECTO 17: Rechazo de medicion excluida
+CORRECTO 18: Rechazo de mediciones del mismo nivel
+CORRECTO 19: Rechazo de medicion con lote incompatible
+CORRECTO 20: Rechazo de fecha de medicion incompatible
+CORRECTO 21: Rechazo de valor de medicion invalido
+CORRECTO 22: Rechazo de parametros no activos en la fecha registrada
+CORRECTO 23: Rechazo de version de parametros invalida
+CORRECTO 24: Ordenamiento correcto de los niveles de control
+
+RESUMEN FINAL DEL BLOQUE E DE INTEGRACION
+{
+  totalPruebas: 24,
+  pruebasExitosas: 24,
+  pruebasFallidas: 0,
+  pruebasNoEjecutadas: 0,
+  porcentajeExitoso: 100,
+  pruebaExitosa: true
+}
+CODIGO DE SALIDA: 0
+
+EJECUTANDO: pruebaWestgardIntegracionF.js
+
+INICIO DEL BLOQUE F DE INTEGRACION WESTGARD
+
+CORRECTO 1: Continuidad correcta de un nivel
+CORRECTO 2: Continuidad correcta de dos niveles
+CORRECTO 3: Continuidad correcta de tres niveles
+CORRECTO 4: Interrupcion por cambio de lote
+CORRECTO 5: Interrupcion por medicion compatible no recuperada
+CORRECTO 6: Permitir alternancia de niveles sin interrumpir continuidad
+CORRECTO 7: Interrupcion por medicion de etapa inicial
+CORRECTO 8: Continuidad independiente entre niveles
+CORRECTO 9: Verificacion correcta de historial vacio
+CORRECTO 10: Recuperar solamente la ventana historica requerida
+CORRECTO 11: No generar falso rechazo despues de cambio de lote
+CORRECTO 12: Integracion de continuidad con evaluacion westgard
+CORRECTO 13: Rechazo de cronologia con orden indeterminado
+CORRECTO 14: Rechazo de niveles duplicados en una corrida
+CORRECTO 15: Interrupcion por corrida sin clasificacion
+CORRECTO 16: Rechazo de cronologia perteneciente a otro equipo
+
+RESUMEN FINAL DEL BLOQUE F DE INTEGRACION
+{
+  totalPruebas: 16,
+  pruebasExitosas: 16,
+  pruebasFallidas: 0,
+  pruebasNoEjecutadas: 0,
+  porcentajeExitoso: 100,
+  pruebaExitosa: true
+}
+CODIGO DE SALIDA: 0
+
+EJECUTANDO: probarWestgardJ7.js
+┌─────────┬─────────────────────────┬────────────┐
+│ (index) │ nombre                  │ estado     │
+├─────────┼─────────────────────────┼────────────┤
+│ 0       │ 'N1 (1x1) sin rechazo'  │ 'correcto' │
+│ 1       │ 'N1 (1x1) rechazo 1-3s' │ 'correcto' │
+│ 2       │ 'N2 (1x2) sin rechazo'  │ 'correcto' │
+│ 3       │ 'N2 (1x2) rechazo 1-3s' │ 'correcto' │
+│ 4       │ 'N2 (2x1) sin rechazo'  │ 'correcto' │
+│ 5       │ 'N2 (2x1) rechazo 1-3s' │ 'correcto' │
+│ 6       │ 'N3 (3x1) sin rechazo'  │ 'correcto' │
+│ 7       │ 'N3 (3x1) rechazo 1-3s' │ 'correcto' │
+│ 8       │ 'N4 (2x2) sin rechazo'  │ 'correcto' │
+│ 9       │ 'N4 (2x2) rechazo 1-3s' │ 'correcto' │
+│ 10      │ 'N6 (3x2) sin rechazo'  │ 'correcto' │
+│ 11      │ 'N6 (3x2) rechazo 1-3s' │ 'correcto' │
+└─────────┴─────────────────────────┴────────────┘
+{ totalPruebas: 12, pruebasExitosas: 12, pruebasFallidas: 0 }
+CODIGO DE SALIDA: 0
+
+EJECUTANDO: probarRegistroInicialJ7.js
+┌─────────┬──────────────┬───┬────────────┐
+│ (index) │ distribucion │ N │ estado     │
+├─────────┼──────────────┼───┼────────────┤
+│ 0       │ '1'          │ 1 │ 'correcto' │
+│ 1       │ '2'          │ 2 │ 'correcto' │
+│ 2       │ '1+1'        │ 2 │ 'correcto' │
+│ 3       │ '2+1'        │ 3 │ 'correcto' │
+│ 4       │ '1+2'        │ 3 │ 'correcto' │
+│ 5       │ '1+1+1'      │ 3 │ 'correcto' │
+│ 6       │ '2+2'        │ 4 │ 'correcto' │
+│ 7       │ '2+1+1'      │ 4 │ 'correcto' │
+│ 8       │ '1+2+1'      │ 4 │ 'correcto' │
+│ 9       │ '1+1+2'      │ 4 │ 'correcto' │
+│ 10      │ '2+2+1'      │ 5 │ 'correcto' │
+│ 11      │ '2+1+2'      │ 5 │ 'correcto' │
+│ 12      │ '1+2+2'      │ 5 │ 'correcto' │
+│ 13      │ '2+2+2'      │ 6 │ 'correcto' │
+└─────────┴──────────────┴───┴────────────┘
+{
+  totalPruebas: 14,
+  pruebasExitosas: 14,
+  pruebasFallidas: 0,
+  prefijo: 'J7-INICIAL-1796063934390'
+}
+CODIGO DE SALIDA: 0
+
+EJECUTANDO: probarSeguimientoJ7.js
+┌─────────┬──────────────┬───────────┬────────────┐
+│ (index) │ distribucion │ escenario │ estado     │
+├─────────┼──────────────┼───────────┼────────────┤
+│ 0       │ '1'          │ 'parcial' │ 'correcto' │
+│ 1       │ '1'          │ 'rechazo' │ 'correcto' │
+│ 2       │ '2'          │ 'parcial' │ 'correcto' │
+│ 3       │ '2'          │ 'rechazo' │ 'correcto' │
+│ 4       │ '1+1'        │ 'parcial' │ 'correcto' │
+│ 5       │ '1+1'        │ 'rechazo' │ 'correcto' │
+│ 6       │ '1+1+1'      │ 'parcial' │ 'correcto' │
+│ 7       │ '1+1+1'      │ 'rechazo' │ 'correcto' │
+│ 8       │ '2+2'        │ 'parcial' │ 'correcto' │
+│ 9       │ '2+2'        │ 'rechazo' │ 'correcto' │
+│ 10      │ '2+2+2'      │ 'parcial' │ 'correcto' │
+│ 11      │ '2+2+2'      │ 'rechazo' │ 'correcto' │
+│ 12      │ '2+1'        │ 'bloqueo' │ 'correcto' │
+│ 13      │ '1+2'        │ 'bloqueo' │ 'correcto' │
+│ 14      │ '2+1+1'      │ 'bloqueo' │ 'correcto' │
+│ 15      │ '1+2+1'      │ 'bloqueo' │ 'correcto' │
+│ 16      │ '1+1+2'      │ 'bloqueo' │ 'correcto' │
+│ 17      │ '2+2+1'      │ 'bloqueo' │ 'correcto' │
+│ 18      │ '2+1+2'      │ 'bloqueo' │ 'correcto' │
+│ 19      │ '1+2+2'      │ 'bloqueo' │ 'correcto' │
+└─────────┴──────────────┴───────────┴────────────┘
+{
+  totalPruebas: 20,
+  pruebasExitosas: 20,
+  pruebasFallidas: 0,
+  prefijo: 'J7-SEGUIMIENTO-1796063992130'
+}
+CODIGO DE SALIDA: 0
+
+EJECUTANDO: probarGrubbsRepetidasJ7.js
+┌─────────┬──────────────┬───────────┬────────────┐
+│ (index) │ distribucion │ modo      │ estado     │
+├─────────┼──────────────┼───────────┼────────────┤
+│ 0       │ '2'          │ 'normal'  │ 'correcto' │
+│ 1       │ '2+2'        │ 'normal'  │ 'correcto' │
+│ 2       │ '2+2+2'      │ 'normal'  │ 'correcto' │
+│ 3       │ '2+1'        │ 'normal'  │ 'correcto' │
+│ 4       │ '2+2+1'      │ 'normal'  │ 'correcto' │
+│ 5       │ '2'          │ 'atipico' │ 'correcto' │
+│ 6       │ '2'          │ 'empate'  │ 'correcto' │
+│ 7       │ '2'          │ 'exceso'  │ 'correcto' │
+└─────────┴──────────────┴───────────┴────────────┘
+{
+  totalPruebas: 8,
+  pruebasExitosas: 8,
+  pruebasFallidas: 0,
+  prefijo: 'J7-GRUBBS-1796064030057'
+}
+CODIGO DE SALIDA: 0
+
+EJECUTANDO: probarGraficasJ6.js
+Base de datos: westgard_integracion_test
+[CORRECTA] Grafica preliminar de 20 mediciones
+[CORRECTA] Grafica inicial con parametros vinculados
+[CORRECTA] Seguimiento sin alertas
+[CORRECTA] Seguimiento con advertencia
+[CORRECTA] Seguimiento con rechazo
+[CORRECTA] Seguimiento con evaluacion parcial
+[CORRECTA] Consulta por version de parametros
+[CORRECTA] Consulta por rango de fechas
+[CORRECTA] Generacion de grafica con valores extremos
+[CORRECTA] Validacion de filtros incorrectos
+[CORRECTA] Verificacion del formato PNG
+[CORRECTA] Consulta sin modificar los registros relacionados
+
+RESUMEN FINAL DEL BLOQUE J6
+{
+  totalPruebas: 12,
+  pruebasExitosas: 12,
+  pruebasFallidas: 0,
+  pruebasOmitidas: 0
+}
+
+Carpeta de imagenes: C:\Users\julio\levey-jennings-api\scripts\graficasJ6
+
+Conexion con MongoDB cerrada.
+CODIGO DE SALIDA: 0
+
+EJECUTANDO: probarGraficasJ7.js
+┌─────────┬──────────────────────────┬────────────┐
+│ (index) │ nombre                   │ estado     │
+├─────────┼──────────────────────────┼────────────┤
+│ 0       │ 'seguimiento-2-nivel-1'  │ 'correcto' │
+│ 1       │ 'seguimiento-3-nivel-1'  │ 'correcto' │
+│ 2       │ 'seguimiento-8-nivel-1'  │ 'correcto' │
+│ 3       │ 'seguimiento-8-nivel-2'  │ 'correcto' │
+│ 4       │ 'seguimiento-9-nivel-1'  │ 'correcto' │
+│ 5       │ 'seguimiento-9-nivel-2'  │ 'correcto' │
+│ 6       │ 'seguimiento-10-nivel-1' │ 'correcto' │
+│ 7       │ 'seguimiento-10-nivel-2' │ 'correcto' │
+│ 8       │ 'seguimiento-10-nivel-3' │ 'correcto' │
+│ 9       │ 'seguimiento-11-nivel-1' │ 'correcto' │
+│ 10      │ 'seguimiento-11-nivel-2' │ 'correcto' │
+│ 11      │ 'seguimiento-11-nivel-3' │ 'correcto' │
+│ 12      │ 'preliminar-0'           │ 'correcto' │
+│ 13      │ 'preliminar-1'           │ 'correcto' │
+│ 14      │ 'preliminar-2'           │ 'correcto' │
+│ 15      │ 'preliminar-3'           │ 'correcto' │
+│ 16      │ 'preliminar-4'           │ 'correcto' │
+└─────────┴──────────────────────────┴────────────┘
+{
+  totalPruebas: 17,
+  pruebasExitosas: 17,
+  pruebasFallidas: 0,
+  carpeta: 'C:\\Users\\julio\\levey-jennings-api\\scripts\\graficasJ7'
+}
+CODIGO DE SALIDA: 0

@@ -1,0 +1,70 @@
+﻿
+INICIO DEL BLOQUE F DE INTEGRACION WESTGARD
+
+CORRECTO 1: Continuidad correcta de un nivel
+CORRECTO 2: Continuidad correcta de dos niveles
+CORRECTO 3: Continuidad correcta de tres niveles
+CORRECTO 4: Interrupcion por cambio de lote
+CORRECTO 5: Interrupcion por medicion compatible no recuperada
+CORRECTO 6: Permitir alternancia de niveles sin interrumpir continuidad
+CORRECTO 7: Interrupcion por medicion de etapa inicial
+CORRECTO 8: Continuidad independiente entre niveles
+CORRECTO 9: Verificacion correcta de historial vacio
+CORRECTO 10: Recuperar solamente la ventana historica requerida
+node : ERROR 11: No generar falso rechazo despues de cambio de lote
+En línea: 1 Carácter: 1
++ node .\scripts\pruebaWestgardIntegracionF.js 2>&1 | Out-File .\result ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (ERROR 11: No ge... cambio de lote:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+TypeError: evaluarWestgardAutomatico is not a function
+    at evaluarEscenario (C:\Users\julio\levey-jennings-api\scripts\pruebaWestgardIntegracionF.js:394:9)
+    at C:\Users\julio\levey-jennings-api\scripts\pruebaWestgardIntegracionF.js:959:13
+    at ejecutarPrueba (C:\Users\julio\levey-jennings-api\scripts\pruebaWestgardIntegracionF.js:494:9)
+    at Object.<anonymous> (C:\Users\julio\levey-jennings-api\scripts\pruebaWestgardIntegracionF.js:948:1)
+    at Module._compile (node:internal/modules/cjs/loader:1562:14)
+    at Object..js (node:internal/modules/cjs/loader:1699:10)
+    at Module.load (node:internal/modules/cjs/loader:1313:32)
+    at Function._load (node:internal/modules/cjs/loader:1123:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:322:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:217:24)
+ERROR 12: Integracion de continuidad con evaluacion westgard
+TypeError: evaluarWestgardAutomatico is not a function
+    at evaluarEscenario (C:\Users\julio\levey-jennings-api\scripts\pruebaWestgardIntegracionF.js:394:9)
+    at C:\Users\julio\levey-jennings-api\scripts\pruebaWestgardIntegracionF.js:1008:13
+    at ejecutarPrueba (C:\Users\julio\levey-jennings-api\scripts\pruebaWestgardIntegracionF.js:494:9)
+    at Object.<anonymous> (C:\Users\julio\levey-jennings-api\scripts\pruebaWestgardIntegracionF.js:1000:1)
+    at Module._compile (node:internal/modules/cjs/loader:1562:14)
+    at Object..js (node:internal/modules/cjs/loader:1699:10)
+    at Module.load (node:internal/modules/cjs/loader:1313:32)
+    at Function._load (node:internal/modules/cjs/loader:1123:12)
+    at TracingChannel.traceSync (node:diagnostics_channel:322:14)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:217:24)
+CORRECTO 13: Rechazo de cronologia con orden indeterminado
+CORRECTO 14: Rechazo de niveles duplicados en una corrida
+CORRECTO 15: Interrupcion por corrida sin clasificacion
+CORRECTO 16: Rechazo de cronologia perteneciente a otro equipo
+
+RESUMEN FINAL DEL BLOQUE F DE INTEGRACION
+{
+  totalPruebas: 16,
+  pruebasExitosas: 14,
+  pruebasFallidas: 2,
+  pruebasNoEjecutadas: 0,
+  porcentajeExitoso: 87.5,
+  pruebaExitosa: false
+}
+
+DETALLE DE ERRORES
+ÔöîÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔö¼ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔö¼ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔö¼ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔö¼ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÉ
+Ôöé (index) Ôöé prueba Ôöé nombre                                               Ôöé estado    Ôöé error                                         Ôöé
+Ôö£ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔö╝ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔö╝ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔö╝ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔö╝ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöñ
+Ôöé 0       Ôöé 11     Ôöé 'No generar falso rechazo despues de cambio de lote' Ôöé 'fallido' Ôöé 'evaluarWestgardAutomatico is not a function' Ôöé
+Ôöé 1       Ôöé 12     Ôöé 'Integracion de continuidad con evaluacion westgard' Ôöé 'fallido' Ôöé 'evaluarWestgardAutomatico is not a function' Ôöé
+ÔööÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔö┤ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔö┤ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔö┤ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔö┤ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÿ
+(node:24248) Warning: Accessing non-existent property 'prepararHistorialMultinivelWestgard' of module 
+exports inside circular dependency
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:24248) Warning: Accessing non-existent property 'obtenerReglasHistoricasPorNivelWestgard' of module 
+exports inside circular dependency
