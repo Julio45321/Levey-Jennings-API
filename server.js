@@ -7748,3 +7748,14 @@ async function cancelarTransaccionSiActiva(session) {
 }
 
 iniciarServidor();
+
+
+// Esto va al final del archivo
+
+module.exports = app;
+
+// Solo arranca el servidor cuando lo corres en tu PC
+if (require.main === module) {
+  const PORT = process.env.PORT || 3000;
+  app.listen(PORT, () => console.log(`Servidor en puerto ${PORT}`));
+}

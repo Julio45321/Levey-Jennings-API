@@ -64,7 +64,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function boton(padre, nombre, accion) { const b = elemento('button',nombre,padre); b.type='button'; b.onclick=accion; return b; }
   async function json(url) { const r=await fetch(url,{cache:'no-store'}); const d=await r.json(); if(!r.ok) throw Error(d.mensaje || `Error ${r.status}`); return d; }
   function limpiar() {
-    revision++; west.replaceChildren(); grub.replaceChildren(); $('detalleHistorialGrubbs').replaceChildren();
+    revision++; west.replaceChildren(); grub.replaceChildren(); $('detalleHistorialGrubbs').replaceChildren(); limpiarTrazabilidad();
     img.hidden=true; img.removeAttribute('src'); if(urlImagen) URL.revokeObjectURL(urlImagen); urlImagen=null;
     for(const id of ['mensajeHistorialLevey','mensajeHistorialWestgard','mensajeHistorialGrubbs']) texto(id,'Selecciona una consulta del conjunto.');
     texto('progresoHistorialGrubbs','Grubbs: selecciona un análisis.'); texto('estadoHistorialWestgard','Westgard: selecciona una corrida.');
@@ -82,7 +82,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   function mediciones(ms, corrida) {
     tabla.replaceChildren();
-    for(const m of ms) fila(tabla,[fecha(m.fecha),m.prueba,m.nivelControl,m.lote,m.equipo,m.valor,m.tipoMedicion==='seguimiento' ? (corrida ? estado(corrida.estado) : 'Consultar corrida') : 'No aplica',estado(m.estado)]);
+    for(const m of ms) fila(tabla,[fecha(m.fecha),m.prueba,m.nivelControl,m.lote,m.equipo,m.valor,m.tipoMedicion,m.tipoMedicion==='seguimiento' ? (corrida ? estado(corrida.estado) : 'Consultar corrida') : 'No aplica',estado(m.estado)]);
   }
   function mostrarWest(c) {
     const e=c.evaluacionWestgard; texto('estadoHistorialWestgard','Westgard: '+(e?estado(c.estado):'No aplica'));
@@ -96,33 +96,78 @@ document.addEventListener('DOMContentLoaded', () => {
   async function consultarCorrida(id) {
     const token=revision, solicitud=++revCorrida;
     west.replaceChildren();
-    try { const c=await json('/api/control/corridas/'+encodeURIComponent(id)); if(token!==revision || solicitud!==revCorrida)return; mostrarWest(c); }
+    try { const c=await json('/api/control/corridas/'+encodeURIComponent(id)); if(token!==revision || solicitud!==revCorrida)return; mostrarWest(c); elemento('p',`${fecha(c.fechaCorrida)} | ${c.tipoCorrida} | N = ${c.N}`,west); const t=elemento('table','',west); fila(t,['Nivel','Valor','Etapa','Estado Grubbs','Z']); for(const m of c.mediciones||[]) fila(t,[m.nivelControl,m.valor,m.tipoMedicion,estado(m.estado),numero(m.zScore)]); }
     catch(e){if(token===revision && solicitud===revCorrida)texto('mensajeHistorialWestgard',e.message);}
+  }
+  // presentar antecedentes del análisis sin modificar los registros
+  function limpiarTrazabilidad() {
+    const panel = $('trazabilidadHistorialGrubbs');
+    panel.replaceChildren(); panel.hidden = true;
+  }
+  function mostrarTrazabilidad(d) {
+    const panel = $('trazabilidadHistorialGrubbs');
+    limpiarTrazabilidad(); panel.hidden = false;
+    elemento('h3', 'Historial de investigación de valores atípicos', panel);
+    const r = d.resumen || {};
+    elemento('p', `Registradas: ${r.totalRegistradas ?? '—'} | Válidas: ${r.totalValidas ?? '—'} | Excluidas: ${r.totalExcluidas ?? '—'} | Pendientes: ${r.totalPendientes ?? '—'}`, panel);
+    if (!Array.isArray(d.mediciones)) { elemento('p','Antecedentes no disponibles.',panel); return; }
+    const ms = d.mediciones;
+    const revisadas = ms.filter(m => m.estado === 'excluida' || m.estado === 'pendiente_revision' || m.decisionRevision || m.investigacion?.fechaRevision);
+    if (!revisadas.length && !ms.some(m => m.reemplazaMedicionId)) elemento('p','No hay investigaciones documentadas en las mediciones recuperadas.',panel);
+    const campo = (nombre, valor, padre) => elemento('p', `${nombre}: ${valor ?? 'No registrado'}`, padre);
+    for (const m of revisadas) {
+      const bloque = elemento('div','',panel);
+      bloque.style.cssText = 'border:1px solid #d5e1ed;border-radius:8px;padding:12px;margin:12px 0;background:#f5f8fb';
+      elemento('h4', `${fecha(m.fecha)} | Resultado: ${m.valor} | ${estado(m.estado)}`, bloque);
+      campo('Decisión', m.decisionRevision === 'conservar' ? 'Conservar' : m.decisionRevision === 'excluir' ? 'Excluir' : m.decisionRevision, bloque);
+      campo('Observaciones',m.investigacion?.observaciones,bloque);
+      campo('Fecha de revisión',m.investigacion?.fechaRevision ? fecha(m.investigacion.fechaRevision) : null,bloque);
+      if (m.estado === 'excluida') {
+        campo('Motivo de exclusión',m.exclusion?.motivo,bloque);
+        campo('Autorizado por (registro)',m.exclusion?.autorizadoPor,bloque);
+        campo('Fecha de exclusión',m.exclusion?.fechaExclusion ? fecha(m.exclusion.fechaExclusion) : null,bloque);
+        if (!ms.some(x => x.reemplazaMedicionId && String(x.reemplazaMedicionId) === String(m._id))) elemento('p','No se recuperó un reemplazo vinculado a esta medición.',bloque);
+      }
+    }
+    for (const m of ms.filter(x => x.reemplazaMedicionId)) {
+      const original = ms.find(x => String(x._id) === String(m.reemplazaMedicionId));
+      const bloque = elemento('div','',panel);
+      bloque.style.cssText = 'border:1px solid #d5e1ed;border-radius:8px;padding:12px;margin:12px 0';
+      elemento('h4',`Medición de reemplazo | ${estado(m.estado)}`,bloque);
+      campo('Fecha',fecha(m.fecha),bloque); campo('Resultado',m.valor,bloque);
+      campo('Medición original vinculada',original ? `${fecha(original.fecha)} | ${original.valor}` : 'No recuperada',bloque);
+    }
+    elemento('p',`Estado del análisis: ${estado(d.analisis?.estado)}`,panel);
   }
   async function consultarGrubbs(id, mostrarGrafica=true) {
     const token=revision, solicitud=++revGrubbs;
-    grub.replaceChildren(); $('detalleHistorialGrubbs').replaceChildren();
+    grub.replaceChildren(); $('detalleHistorialGrubbs').replaceChildren(); limpiarTrazabilidad();
     try {
       const d=await json('/api/control/analisis-guardado/'+encodeURIComponent(id)); if(token!==revision || solicitud!==revGrubbs)return;
       const a=d.analisis,g=a.analisisGrubbs,u=a.unidad||'Unidad de la prueba';
       texto('progresoHistorialGrubbs',`Grubbs: ${estado(a.estado)} | Válidas: ${d.resumen.totalValidas} | Excluidas: ${d.resumen.totalExcluidas} | Pendientes: ${d.resumen.totalPendientes}`);
       texto('mensajeHistorialGrubbs',a.estado==='completo'?'Resultados guardados.':'Resultados históricos; análisis no definitivo.');
+      mostrarTrazabilidad(d);
       if(!g||g.error){texto('mensajeHistorialGrubbs',g?.error||'Sin cálculo disponible.');return;}
       for(const r of [['Número de resultados (N)','N/A',g.numeroMediciones,'S/U'],['X̄','Media',numero(g.media),u],['DE','Desviación estándar',numero(g.desviacionEstandar),u],['X mínimo','Resultado más bajo',numero(g.valorMinimo),u],['X máximo','Resultado más alto',numero(g.valorMaximo),u],['D inferior','X̄ − X mínimo',numero(g.distanciaInferior),u],['D superior','X máximo − X̄',numero(g.distanciaSuperior),u],['D máximo','Mayor distancia',numero(g.distanciaMaxima),u],['G calculado','D máximo / DE',numero(g.estadisticoG),'S/U'],[`G crítico bilateral (α = ${g.nivelSignificancia??0.05}; n = ${g.numeroMediciones})`,'N/A',numero(g.valorCritico),'S/U']]) fila(grub,r);
-      texto('detalleHistorialGrubbs',g.requiereRevisionEmpate?'Empate significativo: requiere investigación.':g.esAtipico?`Valor atípico detectado: ${g.valorSospechoso} | ${fecha(g.fechaValorSospechoso)}`:'No se detectaron valores atípicos en este conjunto.');
+      texto('detalleHistorialGrubbs',g.requiereRevisionEmpate?'Empate significativo: requiere investigación.':g.esAtipico?`Valor atípico detectado: ${g.valorSospechoso} | ${fecha(g.fechaValorSospechoso)} | ${a.estado==='completo'?'Investigado y conservado':'Requiere investigación'}`:'No se detectaron valores atípicos en la evaluación mostrada. Consulta los antecedentes debajo.');
       if(a.estado==='completo' && mostrarGrafica) await grafica('/api/control/analisis/'+encodeURIComponent(id)+'/grafica',token);
     } catch(e){if(token===revision && solicitud===revGrubbs)texto('mensajeHistorialGrubbs',e.message);}
   }
   const acciones=elemento('div','',conjuntos.closest('section'));
+  const destino = new URLSearchParams(location.search);
   function seleccionar(ms) {
     limpiar(); acciones.replaceChildren(); mediciones(ms);
     const m=ms[0]; texto('resumenHistorial',`${m.prueba} | ${m.nivelControl} | ${m.lote} | ${m.equipo} | ${ms.length} mediciones`);
     const ids=new Map(), analisis=new Set(), versiones=new Set();
     for(const x of ms){if(x.corridaId)ids.set(String(x.corridaId),fecha(x.fecha)); if(x.analisisId)analisis.add(String(x.analisisId)); if(x.tipoMedicion==='seguimiento'&&Number.isInteger(x.parametrosUtilizados?.version))versiones.add(x.parametrosUtilizados.version);}
     elemento('h3','Consultar corrida',acciones);
-    for(const [id,f] of ids) boton(acciones,`${f} · ${id.slice(-6)}`,()=>consultarCorrida(id));
+    const selectorCorrida=elemento('select','',acciones); selectorCorrida.setAttribute('aria-label','Corrida por fecha');
+    for(const [id,f] of ids) selectorCorrida.add(new Option(`${f} · ${id.slice(-6)}`,id));
+    selectorCorrida.onchange=()=>consultarCorrida(selectorCorrida.value);
     elemento('h3','Análisis de Grubbs',acciones);
-    for(const id of analisis) boton(acciones,'Análisis '+id.slice(-6),()=>consultarGrubbs(id,!versiones.size));
+    for(const id of analisis) boton(acciones,'Grubbs '+id.slice(-6),()=>consultarGrubbs(id,false));
+    for(const id of analisis) boton(acciones,'Gráfica inicial '+id.slice(-6),()=>consultarGrubbs(id,true));
     elemento('h3','Gráficas de seguimiento por versión',acciones);
     async function consultarVersion(version) {
       const token=revision;
@@ -134,7 +179,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const versionesOrdenadas=[...versiones].sort((a,b)=>b-a);
     for(const version of versionesOrdenadas) boton(acciones,'Versión '+version,()=>consultarVersion(version));
     const ultima=ms.find(x=>x.tipoMedicion==='seguimiento' && x.corridaId) || ms.find(x=>x.corridaId);
-    if(ultima) consultarCorrida(String(ultima.corridaId));
+    if(ultima) { selectorCorrida.value=ids.has(destino.get('corridaId'))?destino.get('corridaId'):String(ultima.corridaId); consultarCorrida(selectorCorrida.value); }
     if(versionesOrdenadas.length) consultarVersion(versionesOrdenadas[0]);
     const ultimoAnalisis=ms.find(x=>x.analisisId);
     if(ultimoAnalisis) consultarGrubbs(String(ultimoAnalisis.analisisId),!versionesOrdenadas.length);
@@ -151,6 +196,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const grupos=new Map(); for(const m of ms){const k=JSON.stringify([m.prueba,m.nivelControl,m.lote,m.equipo]);if(!grupos.has(k))grupos.set(k,[]);grupos.get(k).push(m);}
       for(const g of grupos.values()){const m=g[0],tr=fila(conjuntos,[m.nivelControl,m.lote,m.equipo,g.length]);boton(tr.cells[0],'Consultar',()=>seleccionar(g));}
       mediciones(ms); texto('mensajeHistorial',ms.length?'Selecciona un conjunto.':'Sin resultados.');texto('resumenHistorial',`${prueba} | ${ms.length} mediciones`);
+      const elegido=[...grupos.values()].find(g=>['lote','equipo','nivelControl'].every(k=>!destino.has(k)||g[0][k]===destino.get(k))); if(destino.get('prueba')===prueba && elegido) seleccionar(elegido);
     }catch(e){if(token===revision){texto('mensajeHistorial',e.message);texto('resumenHistorial','Consulta no disponible.');}}finally{$('btnConsultarHistorial').disabled=false;}
   };
+  if(destino.get('prueba')) { $('historialPrueba').value=destino.get('prueba'); $('btnConsultarHistorial').click(); }
 });

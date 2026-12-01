@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -118,9 +117,12 @@
 
         <!-- MEDICIONES HISTÓRICAS -->
         <section class="tarjeta">
-            <h2>Mediciones registradas</h2>
+            <details id="panelMedicionesHistorial">
+                <summary style="cursor:pointer;font-size:1.2rem;font-weight:700;color:#123b5d;padding:8px 0;">
+                    Mediciones registradas — mostrar u ocultar
+                </summary>
 
-            <div class="tabla-contenedor">
+            <div class="tabla-contenedor" style="max-height:420px;overflow:auto;margin-top:16px;">
                 <table>
                   <thead>
     <tr>
@@ -130,6 +132,7 @@
         <th>Lote</th>
         <th>Equipo</th>
         <th>Resultado</th>
+                        <th>Etapa</th>
         <th>Estado Westgard</th>
         <th>Estado Grubbs</th>
     </tr>
@@ -137,13 +140,14 @@
 
                     <tbody id="tablaHistorialMediciones">
                         <tr>
-                            <td colspan="8">
+                            <td colspan="9">
                                 No se ha realizado ninguna consulta.
                             </td>
                         </tr>
                     </tbody>
                 </table>
             </div>
+            </details>
         </section>
 
         <!-- LEVEY-JENNINGS -->
@@ -198,6 +202,7 @@
             </div>
 
             <div id="detalleHistorialGrubbs"></div>
+            <div id="trazabilidadHistorialGrubbs" hidden></div>
         </section>
 
     </main>

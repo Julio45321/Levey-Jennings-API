@@ -32,7 +32,7 @@
 
       <section class="tarjeta">
         <!-- RECUPERAR ANÁLISIS -->
-        <div id="seccionRecuperarAnalisis" class="bloque">
+        <div id="seccionRecuperarAnalisis" class="bloque" hidden style="display:none">
           <h2>Recuperar análisis guardado</h2>
 
           <p class="descripcion">
@@ -416,7 +416,7 @@
             </div>
 
             <button type="button" id="btnAnalizar" disabled>Guardar y analizar</button>
-            <button type="button" id="consultarGuardadoL92">Consultar resultados iniciales guardados</button>
+            <button type="button" id="consultarGuardadoL92" hidden style="display:none">Consultar resultados iniciales guardados</button>
 
             <div id="mensaje" aria-live="polite"></div>
           </div>
@@ -428,7 +428,7 @@
              RESULTADOS DEL ANÁLISIS
         ====================================== -->
 
-      <section class="tarjeta" id="resultadosCompletoL92" hidden>
+      <section class="tarjeta" id="resultadosCompletoL92" hidden style="display:none">
         <h2>Resultados del registro completo</h2>
         <p id="identidadL92"></p>
         <label for="selectorL92">Nivel de control</label>
@@ -437,7 +437,7 @@
         <div id="detalleL92"></div>
       </section>
 
-      <section class="tarjeta" id="seccionResultados" hidden>
+      <section class="tarjeta" id="seccionResultados" hidden style="display:none">
         <h2>Resultados del análisis estadístico</h2>
 
         <p id="nombrePruebaResultado" hidden></p>

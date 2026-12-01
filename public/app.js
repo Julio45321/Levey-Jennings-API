@@ -140,7 +140,8 @@ function fechaGrubbs(v) {
   const d = new Date(v);
   return Number.isFinite(d.getTime()) ? d.toLocaleDateString("es-MX", {timeZone:"UTC"}) : "No disponible";
 }
-function conclusionGrubbs(g) {
+function conclusionGrubbs(g, analisis = {}) {
+  if (g.esAtipico === true && analisis.estado === "completo") return "Resultado atípico detectado, investigado y conservado en el conjunto final.";
   if (g.error) return String(g.error);
   if (g.requiereRevisionEmpate === true) return "Empate significativo: requiere investigación.";
   if (g.esAtipico === true) return "Resultado atípico detectado: requiere investigación.";
@@ -214,10 +215,10 @@ function mostrarResultados(analisis) {
   tablaResultados.innerHTML = "";
 
   renderizarTablaGrubbs(tablaResultados, grubbs, analisis);
-  interpretacionGrubbs.textContent = conclusionGrubbs(grubbs);
+  interpretacionGrubbs.textContent = conclusionGrubbs(grubbs, analisis);
   interpretacionGrubbs.style.color = grubbs.error || grubbs.esAtipico || grubbs.requiereRevisionEmpate ? "#b45309" : "#174b70";
   informacionAtipicos.textContent = grubbs.esAtipico
-    ? `Resultado atípico detectado: ${fechaGrubbs(grubbs.fechaValorSospechoso)} | ${formatoGrubbs(grubbs.valorSospechoso)} | ${analisis.nivelControl || "Nivel no indicado"}. Requiere investigación.`
+    ? `Resultado atípico detectado: ${fechaGrubbs(grubbs.fechaValorSospechoso)} | ${formatoGrubbs(grubbs.valorSospechoso)} | ${analisis.nivelControl || "Nivel no indicado"}. ${analisis.estado === "completo" ? "Investigado y conservado." : "Requiere investigación."}`
     : "";
   informacionAtipicos.style.color = grubbs.esAtipico ? "#b42318" : "#174b70";
 
@@ -2120,22 +2121,9 @@ document.addEventListener("DOMContentLoaded", () => {
       estado.style.display="block";
       estado.style.color=d.estado==="rechazada"?"#b42318":d.estado==="aceptada"?"#237a3b":"#a15c00";
       void actualizarProgresoL954();
-      progreso.replaceChildren(); el("seccionProgresoGrubbs").hidden=false;
-      el("mensajeProgresoGrubbs").textContent="Resultados de la corrida guardada.";
-      if (d.aplicaWestgard) {
-        const bloqueWestgard = document.createElement("div");
-        bloqueWestgard.className = "subtarjeta";
-        bloqueWestgard.style.gridColumn = "1 / -1";
-        mostrarWestgardCorridaK8(bloqueWestgard, d);
-        progreso.append(bloqueWestgard);
-      }
-      for(const n of d.niveles||[]){
-        const tarjeta=document.createElement("div"); tarjeta.className="subtarjeta";
-        const h=document.createElement("h4");h.textContent=n.nombre;tarjeta.append(h);
-        const p=document.createElement("p");tarjeta.append(p);progreso.append(tarjeta);
-        if(n.tipoMedicion==="seguimiento"){p.textContent=`Seguimiento Westgard: ${d.estado}.`;agregarGraficaSeguimientoK7(tarjeta,d,n.nombre);continue;}
-        p.textContent="Etapa inicial. Consulta el cuadro de progreso de este nivel.";
-      }
+      progreso.replaceChildren(); el("seccionProgresoGrubbs").hidden=true;
+      const enlace = elementoK8("a", "Consultar corrida en Historial", mensaje);
+      enlace.href = enlaceHistorialL98({prueba,lote,equipo,corridaId:d.corridaId});
     }catch(e){mensaje.style.color="red";mensaje.textContent=e.message+". Si hubo un fallo de conexión, verifica si se guardó antes de reintentar.";}
     finally{ocupado=false;controles.forEach(c=>c.disabled=false);guardar.disabled=guardado;}
   };
@@ -2252,10 +2240,10 @@ btnAnalizar.addEventListener("click", async () => {
       const progreso = ultimo.progresoGrubbsPorNivel?.find(p=>p.nivelControl===nivel.nombre);
       elementoK8("p", `${nivel.nombre}: ${progreso ? (progreso.analisisAutomatico?.estado || `${progreso.medicionesAcumuladas}/20 mediciones iniciales`) : "Seguimiento — consulta las evaluaciones por corrida"}`, mensaje);
     }
-    iniciarResultadosL92({prueba,lote,equipo}, niveles, datos.corridas);
+    // los resultados guardados se consultan en historial
     void actualizarProgresoL954();
     const enlace = elementoK8("a", "Consultar resultados en Historial", mensaje);
-    enlace.href = "historial.html";
+    enlace.href = enlaceHistorialL98({prueba,lote,equipo});
     elementoK8("p", "Para iniciar otro registro, recarga la página después de consultar los resultados.", mensaje);
   } catch (error) {
     registroInciertoL9 = true;
@@ -2296,9 +2284,13 @@ async function consultarNivelL92() {
   const ultimo = contexto.corridas.at(-1);
   try {
     const progreso = ultimo.progresoGrubbsPorNivel?.find(p => p.nivelControl === nivelControl);
-    const id = progreso?.analisisAutomatico?.analisisId;
+    const consulta = await leerL954(`/api/control/mediciones-por-nivel?${new URLSearchParams({...contexto.identidad,nivelControl})}`);
+    if (turno !== consultaL92) return;
+    const id = (consulta.analisisActivo || consulta.ultimoAnalisisCompleto)?.id || progreso?.analisisAutomatico?.analisisId;
+    await presentarSeguimientoL976(contexto, nivelControl, turno);
+    if (turno !== consultaL92) return;
     if (!id) {
-      estadoL92.textContent = progreso ? "Etapa inicial: análisis aún no disponible." : "Seguimiento: consulta las corridas en Historial. La presentación automática de Westgard se integrará en el siguiente bloque.";
+      estadoL92.textContent = "Análisis inicial no disponible para este nivel.";
       return;
     }
     const respuesta = await fetch(`/api/control/analisis-guardado/${encodeURIComponent(id)}`, {cache: "no-store"});
@@ -2307,7 +2299,7 @@ async function consultarNivelL92() {
     if (!respuesta.ok) throw new Error(datos.mensaje || "No se pudo recuperar el análisis.");
     const analisis = datos.analisis;
     if (!analisis || String(analisis._id) !== String(id) || analisis.nivelControl !== nivelControl || Object.entries(contexto.identidad).some(([k,v])=>analisis[k]!==v)) throw new Error("La identidad del análisis no coincide con el nivel seleccionado.");
-    estadoL92.textContent = `${nivelControl} | Estado: ${analisis.estado} | Válidas: ${datos.resumen.totalValidas}/20`;
+    estadoL92.textContent = `${nivelControl} | Estado: ${analisis.estado} | Válidas: ${analisis.estado === "requiere_revision_empate" ? 0 : datos.resumen.totalValidas}/20`;
     elementoK8("h3", "Prueba de Grubbs", detalleL92);
     if (analisis.analisisGrubbs) {
       const tabla = document.createElement("table");
@@ -2317,7 +2309,7 @@ async function consultarNivelL92() {
       const cuerpo = tabla.createTBody();
       detalleL92.append(tabla);
       renderizarTablaGrubbs(cuerpo, analisis.analisisGrubbs, analisis);
-      elementoK8("p", conclusionGrubbs(analisis.analisisGrubbs), detalleL92);
+      elementoK8("p", conclusionGrubbs(analisis.analisisGrubbs, analisis), detalleL92);
     }
     elementoK8("h3", "Gráfica de Levey-Jennings", detalleL92);
     if (analisis.estado === "completo") {
@@ -2330,8 +2322,7 @@ async function consultarNivelL92() {
     } else {
       elementoK8("p", "La gráfica estará disponible al completar Grubbs. Utiliza la consulta de análisis existente para revisar o reemplazar mediciones.", detalleL92);
     }
-    elementoK8("h3", "Reglas de Westgard", detalleL92);
-    elementoK8("p", "Etapa inicial. Westgard estará disponible en las corridas de seguimiento con parámetros aprobados y vigentes.", detalleL92);
+
   } catch (error) {
     if (turno !== consultaL92) return;
     detalleL92.replaceChildren();
@@ -2411,20 +2402,12 @@ async function actualizarProgresoL954() {
       elementoK8("p",completo?"Análisis inicial completo":revision?({pendiente_revision:"Pendiente de revisión",requiere_reemplazo:"Requiere reemplazo",requiere_revision_empate:"Empate significativo"}[estado]||"Revisión necesaria"):"En recopilación",cuerpo);
       if(estado==="requiere_revision_empate") elementoK8("p","20 candidatas pendientes de investigación del empate; no son válidas confirmadas.",cuerpo);
       elementoK8("p",`Registradas: ${filas.length} | Válidas: ${validas} | Faltantes válidas: ${Math.max(0,20-validas)} | Pendientes: ${pendientes} | Excluidas: ${excluidas}`,cuerpo);
-      const boton=elementoK8("button","Ver mediciones",cuerpo); boton.type="button"; boton.setAttribute("aria-expanded","false");
-      const lista=elementoK8("div","",cuerpo); lista.hidden=true; lista.className="qc-lista";
-      boton.onclick=()=>{lista.hidden=!lista.hidden; boton.textContent=lista.hidden?"Ver mediciones":"Ocultar mediciones"; boton.setAttribute("aria-expanded",String(!lista.hidden));};
-      if(!filas.length)elementoK8("p","No hay mediciones iniciales guardadas.",lista);
-      else {
-        const tabla=elementoK8("table","",lista); const cab=tabla.createTHead().insertRow();
-        ["N.º","Fecha","Valor","Estado"].forEach(t=>elementoK8("th",t,cab));
-        const tb=tabla.createTBody();
-        filas.forEach((m,i)=>{const tr=tb.insertRow(); [i+1,fechaGrubbs(m.fecha),m.valor,({valida:"Válida",excluida:"Excluida",pendiente_revision:"Pendiente"}[m.estado]||m.estado)].forEach(v=>elementoK8("td",String(v),tr));});
-      }
+      const enlace=elementoK8("a","Ver mediciones en Historial",cuerpo);
+      enlace.href=enlaceHistorialL98({...identidad,nivelControl:nivel});
       if(a?.id){
         const b=elementoK8("button",({pendiente_revision:"Revisar valor atípico",requiere_reemplazo:"Registrar reemplazo",requiere_revision_empate:"Revisar empate"}[estado]||"Consultar análisis"),cuerpo);
         b.type="button";
-        b.onclick=()=>{if(turno!==turnoL954)return; if(["pendiente_revision","requiere_reemplazo","requiere_revision_empate"].includes(estado)) void abrirGestionL96(a.id,{...identidad,nivelControl:nivel}); else void recuperarAnalisis(a.id);};
+        b.onclick=()=>{if(turno!==turnoL954)return; if(["pendiente_revision","requiere_reemplazo","requiere_revision_empate"].includes(estado)) void abrirGestionL96(a.id,{...identidad,nivelControl:nivel}); else window.location.href=enlaceHistorialL98({...identidad,nivelControl:nivel});};
       }
     }catch(e){if(turno===turnoL954)cuerpo.textContent="No se pudo consultar: "+e.message;}
   }));
@@ -2489,7 +2472,7 @@ async function abrirGestionL96(id, identidad) {
     try{
       const d=await leerL954(`/api/control/analisis-guardado/${ruta}`);const a=d.analisis;verificar(a);
       if(!Array.isArray(d.mediciones)||d.mediciones.some(m=>String(m.analisisId)!==String(id)||m.tipoMedicion!=="inicial"||Object.entries(identidad).some(([k,v])=>m[k]!==v)))throw new Error("Mediciones incompatibles con el análisis.");
-      cuerpo.replaceChildren();elementoK8("p",`Estado: ${a.estado} | Válidas: ${d.resumen.totalValidas} | Excluidas: ${d.resumen.totalExcluidas} | Pendientes: ${d.resumen.totalPendientes}`,cuerpo);
+      cuerpo.replaceChildren();elementoK8("p",`Estado: ${estadoL976(a.estado)} | ${a.estado === "requiere_revision_empate" ? `Candidatas: ${d.resumen.totalValidas} | Válidas confirmadas: 0` : `Válidas: ${d.resumen.totalValidas}`} | Excluidas: ${d.resumen.totalExcluidas} | Pendientes: ${d.resumen.totalPendientes}`,cuerpo);
       if(a.estado==="completo"){elementoK8("p","Análisis completo. Cierra esta ventana y consulta los resultados actualizados.",cuerpo);return;}
       if(a.estado==="requiere_reemplazo"){
         const fecha=campo("Fecha del reemplazo","date"),valor=campo("Valor","number");valor.step="any";
@@ -2518,3 +2501,50 @@ async function abrirGestionL96(id, identidad) {
   }
   await cargar();
 }
+// presentar las corridas persistidas sin recalcular westgard
+function estadoL976(v) {
+  return ({aceptada:"Aceptada",rechazada:"Rechazada",advertencia:"Advertencia",evaluacion_parcial:"Evaluación parcial",completo:"Completo",pendiente_revision:"Pendiente de revisión",requiere_reemplazo:"Requiere reemplazo",requiere_revision_empate:"Empate significativo"})[v] || v || "No disponible";
+}
+async function presentarSeguimientoL976(contexto, nivel, turno) {
+  const panel = elementoK8("section", "", detalleL92);
+  elementoK8("h3", "Seguimiento — Westgard y Levey-Jennings", panel);
+  try {
+    const h = await leerL954(`/api/control/historial?${new URLSearchParams(contexto.identidad)}`);
+    if (turno !== consultaL92) return;
+    const ms = h.mediciones.filter(m => m.tipoMedicion === "seguimiento" && Object.entries(contexto.identidad).every(([k,v]) => m[k] === v));
+    const ids = [...new Set(ms.map(m => m.corridaId).filter(Boolean))];
+    if (!ids.length) { elementoK8("p", "No hay corridas de seguimiento guardadas.", panel); return; }
+    const corridas = [];
+    for (let i=0;i<ids.length;i+=5) {
+      const grupo = await Promise.all(ids.slice(i,i+5).map(id => leerL954(`/api/control/corridas/${encodeURIComponent(id)}`)));
+      if (turno !== consultaL92) return;
+      corridas.push(...grupo);
+    }
+    if (corridas.some(c => !ids.includes(c.corridaId) || Object.entries(contexto.identidad).some(([k,v]) => c[k] !== v) || !c.evaluacionWestgard)) throw Error("Corrida incompatible o sin evaluación almacenada.");
+    corridas.sort((a,b)=>String(a.fechaCorrida).localeCompare(String(b.fechaCorrida)));
+    elementoK8("p", `${corridas.length} corridas | ${["aceptada","evaluacion_parcial","advertencia","rechazada"].map(e=>`${estadoL976(e)}: ${corridas.filter(c=>c.estado===e).length}`).join(" | ")}`,panel);
+    const etiqueta = elementoK8("label","Fecha de corrida (Westgard de todos los niveles)",panel);
+    const selector = elementoK8("select","",etiqueta);
+    corridas.forEach((c,i)=>selector.add(new Option(`${fechaGrubbs(c.fechaCorrida)} — ${estadoL976(c.estado)}`,String(i))));
+    selector.value=String(corridas.length-1);
+    const west = elementoK8("div","",panel);
+    const mostrar = ()=>{
+      west.replaceChildren();
+      const c=corridas[Number(selector.value)];
+      elementoK8("h4",estadoL976(c.estado),west);
+      if(c.evaluacionWestgard.evaluacionCompleta!==true) elementoK8("p","Evaluación incompleta: existen alcances pendientes.",west);
+      presentarWestgardK91(west,c.evaluacionWestgard);
+    };
+    selector.onchange=mostrar; mostrar();
+    elementoK8("h4",`Gráficas completas de seguimiento — ${nivel}`,panel);
+    const versiones=[...new Set(ms.filter(m=>m.nivelControl===nivel).map(m=>m.parametrosUtilizados?.version).filter(v=>Number.isSafeInteger(v)&&v>0))].sort((a,b)=>a-b);
+    if(!versiones.length) elementoK8("p","No hay gráfica de seguimiento para este nivel.",panel);
+    for(const version of versiones){
+      const caja=elementoK8("div","",panel), aviso=elementoK8("p","",caja), imagen=elementoK8("img","",caja);
+      imagen.alt=`Seguimiento ${nivel}, versión ${version}`; imagen.style.width="100%";
+      cargarGraficaK7(caja,imagen,aviso,`/api/control/grafica?${new URLSearchParams({...contexto.identidad,nivelControl:nivel,version:String(version)})}`,`Historial completo de seguimiento — versión ${version}. Independiente de la fecha seleccionada en Westgard.`);
+    }
+  } catch(e) { if(turno===consultaL92) elementoK8("p","No se pudo recuperar el seguimiento: "+e.message,panel); }
+}
+
+function enlaceHistorialL98(identidad) { return "historial.html?" + new URLSearchParams(identidad); }
