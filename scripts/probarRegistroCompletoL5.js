@@ -1,3 +1,4 @@
+const { verificarServidor, solicitarSeguro } = require('./seguridadRegresionL987');
 require('dotenv').config({quiet:true});
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
@@ -14,7 +15,7 @@ function crear(nombre, n, cantidad) {
   return {prueba:prefijo+'-'+nombre,lote:'LOTE-L5',equipo:'EQUIPO-L5',niveles:Array.from({length:n},(_,i)=>({nombre:'Nivel '+(i+1),tipo:['bajo','normal','alto'][i],mediciones:Array.from({length:20},(_,j)=>{const d=new Date(inicio);d.setUTCDate(d.getUTCDate()+Math.floor(j/cantidad));return {fecha:d.toISOString().slice(0,10),valor:100*(i+1)+(j%2?1:-1)};})}))};
 }
 async function enviar(body) {
-  const r=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const r=await solicitarSeguro(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   return {status:r.status,datos:await r.json()};
 }
 async function conteos(b) {
@@ -23,9 +24,12 @@ async function conteos(b) {
 }
 async function prueba(nombre,fn) {
   try {await fn();resultados.push({nombre,estado:'correcto'});}
-  catch(e){resultados.push({nombre,estado:'fallido',error:e.message});console.error(nombre,e.message);}
+  catch(e){
+    if (e?.interrupcionHTTP) throw e;
+resultados.push({nombre,estado:'fallido',error:e.message});console.error(nombre,e.message);}
 }
 async function main(){
+  await verificarServidor();
   assert.equal(process.env.MODO_PRUEBAS,'true');
   assert.equal(process.env.CONFIRMAR_SERVIDOR_PRUEBAS,'westgard_integracion_test');
   await mongoose.connect(process.env.MONGODB_URI,{dbName:'westgard_integracion_test',autoIndex:false,autoCreate:false});

@@ -1,4 +1,4 @@
-
+const { verificarServidor, solicitarSeguro } = require('./seguridadRegresionL987');
 require("dotenv").config();
 
 const mongoose = require("mongoose");
@@ -12,7 +12,7 @@ const {
   normalizarFechaLaboratorio,
 } = require("../utils/fechasLaboratorio");
 
-const URL_API = "http://localhost:3000";
+const URL_API = "http://127.0.0.1:3000";
 
 const BASE_PRUEBAS = "westgard_integracion_test";
 
@@ -74,7 +74,7 @@ async function solicitar(
 
   }
 
-  const respuesta = await fetch(
+  const respuesta = await solicitarSeguro(
     `${URL_API}${ruta}`,
     opciones
   );
@@ -96,6 +96,7 @@ async function solicitar(
 async function ejecutarPruebas() {
 
   try {
+    await verificarServidor();
 
     // impedir la ejecucion fuera del modo de pruebas
 

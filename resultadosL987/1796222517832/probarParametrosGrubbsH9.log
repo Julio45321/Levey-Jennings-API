@@ -1,0 +1,94 @@
+◇ injected env (2) from .env
+Base de datos: westgard_integracion_test
+HTTP inicio: GET /api/sistema/estado
+HTTP fin: GET /api/sistema/estado | 200 | 40 ms
+Version del script: L9.8.7.6.2
+Identificador de prueba: 6b102e4845916a3a7b199f4e
+Preparando escenario ficticio: Glucosa H9 Sin Atipicos 6b102e4845916a3a7b199f4e
+HTTP inicio: GET /api/sistema/estado
+HTTP fin: GET /api/sistema/estado | 200 | 3 ms
+HTTP inicio: POST /registrar-completo
+HTTP fin: POST /registrar-completo | 201 | 18608 ms
+Escenario ficticio preparado: Glucosa H9 Sin Atipicos 6b102e4845916a3a7b199f4e
+Preparando escenario ficticio: Glucosa H9 Con Atipico 6b102e4845916a3a7b199f4e
+HTTP inicio: GET /api/sistema/estado
+HTTP fin: GET /api/sistema/estado | 200 | 10 ms
+HTTP inicio: POST /registrar-completo
+HTTP fin: POST /registrar-completo | 201 | 18796 ms
+HTTP inicio: PATCH /revisar-medicion/6b102e6fc01bff3fb62ce4ea
+HTTP fin: PATCH /revisar-medicion/6b102e6fc01bff3fb62ce4ea | 200 | 750 ms
+HTTP inicio: POST /agregar-reemplazo/6b102e6fc01bff3fb62ce4ee
+HTTP fin: POST /agregar-reemplazo/6b102e6fc01bff3fb62ce4ee | 201 | 1439 ms
+Escenario ficticio preparado: Glucosa H9 Con Atipico 6b102e4845916a3a7b199f4e
+Preparando escenario ficticio: Glucosa H9 Empate 6b102e4845916a3a7b199f4e
+HTTP inicio: GET /api/sistema/estado
+HTTP fin: GET /api/sistema/estado | 200 | 5 ms
+HTTP inicio: POST /registrar-completo
+HTTP fin: POST /registrar-completo | 201 | 21072 ms
+Escenario ficticio preparado: Glucosa H9 Empate 6b102e4845916a3a7b199f4e
+CORRECTO 1: verificar indices unicos de mongodb
+HTTP inicio: POST /analisis/6b102e87c01bff3fb62ce591/registrar-parametros
+HTTP fin: POST /analisis/6b102e87c01bff3fb62ce591/registrar-parametros | 409 | 207 ms
+CORRECTO 2: rechazar parametros desde analisis con empate
+HTTP inicio: POST /analisis/6b102e5cc01bff3fb62ce474/registrar-parametros
+HTTP fin: POST /analisis/6b102e5cc01bff3fb62ce474/registrar-parametros | 201 | 737 ms
+Parametro normal: 6b102e88c01bff3fb62ce5e3
+CORRECTO 3: registrar parametros desde grubbs completo
+HTTP inicio: POST /analisis/6b102e5cc01bff3fb62ce474/registrar-parametros
+HTTP fin: POST /analisis/6b102e5cc01bff3fb62ce474/registrar-parametros | 200 | 563 ms
+CORRECTO 4: repetir registro sin duplicar parametros
+HTTP inicio: PATCH /parametros/6b102e88c01bff3fb62ce5e3/activar
+HTTP fin: PATCH /parametros/6b102e88c01bff3fb62ce5e3/activar | 409 | 203 ms
+CORRECTO 5: rechazar activacion sin validacion
+HTTP inicio: PATCH /parametros/6b102e88c01bff3fb62ce5e3/validar
+HTTP fin: PATCH /parametros/6b102e88c01bff3fb62ce5e3/validar | 400 | 4 ms
+CORRECTO 6: rechazar validacion sin responsable
+HTTP inicio: PATCH /parametros/6b102e88c01bff3fb62ce5e3/validar
+HTTP fin: PATCH /parametros/6b102e88c01bff3fb62ce5e3/validar | 200 | 202 ms
+CORRECTO 7: validar parametros correctamente
+HTTP inicio: PATCH /parametros/6b102e88c01bff3fb62ce5e3/validar
+HTTP fin: PATCH /parametros/6b102e88c01bff3fb62ce5e3/validar | 409 | 105 ms
+CORRECTO 8: rechazar una segunda validacion
+HTTP inicio: PATCH /parametros/6b102e88c01bff3fb62ce5e3/activar
+HTTP fin: PATCH /parametros/6b102e88c01bff3fb62ce5e3/activar | 400 | 4 ms
+CORRECTO 9: rechazar activacion sin responsable
+HTTP inicio: PATCH /parametros/6b102e88c01bff3fb62ce5e3/activar
+HTTP fin: PATCH /parametros/6b102e88c01bff3fb62ce5e3/activar | 200 | 846 ms
+CORRECTO 10: activar parametros correctamente
+HTTP inicio: PATCH /parametros/6b102e88c01bff3fb62ce5e3/activar
+HTTP fin: PATCH /parametros/6b102e88c01bff3fb62ce5e3/activar | 409 | 204 ms
+CORRECTO 11: rechazar una segunda activacion
+CORRECTO 12: verificar vinculacion con analisis de grubbs
+CORRECTO 13: recuperar parametros objetivo vigentes
+CORRECTO 14: clasificar automaticamente como seguimiento
+HTTP inicio: POST /analisis/6b102e6fc01bff3fb62ce4ee/registrar-parametros
+HTTP fin: POST /analisis/6b102e6fc01bff3fb62ce4ee/registrar-parametros | 201 | 741 ms
+Parametro con reemplazo: 6b102e8cc01bff3fb62ce65c
+CORRECTO 15: registrar parametros desde analisis con reemplazo
+HTTP inicio: PATCH /parametros/6b102e8cc01bff3fb62ce65c/validar
+HTTP fin: PATCH /parametros/6b102e8cc01bff3fb62ce65c/validar | 200 | 220 ms
+HTTP inicio: PATCH /parametros/6b102e8cc01bff3fb62ce65c/activar
+HTTP fin: PATCH /parametros/6b102e8cc01bff3fb62ce65c/activar | 200 | 860 ms
+CORRECTO 16: validar y activar parametros con reemplazo
+
+PARAMETROS OBJETIVO VIGENTES
+┌─────────┬─────────────────┬───────┬───────┬─────────┬────────┐
+│ (index) │ escenario       │ media │ DE    │ version │ activo │
+├─────────┼─────────────────┼───────┼───────┼─────────┼────────┤
+│ 0       │ 'Sin atipicos'  │ 100   │ 1.026 │ 1       │ true   │
+│ 1       │ 'Con reemplazo' │ 100   │ 1.026 │ 1       │ true   │
+└─────────┴─────────────────┴───────┴───────┴─────────┴────────┘
+CORRECTO 17: verificar persistencia de ambos conjuntos
+
+Conexion con MongoDB cerrada.
+
+RESUMEN FINAL H9.2.6
+{
+  baseDatos: 'westgard_integracion_test',
+  identificadorPrueba: '6b102e4845916a3a7b199f4e',
+  totalPruebas: 17,
+  pruebasExitosas: 17,
+  pruebasFallidas: 0,
+  pruebasNoEjecutadas: 0,
+  validacionesExitosas: true
+}

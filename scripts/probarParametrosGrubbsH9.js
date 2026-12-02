@@ -1,4 +1,3 @@
-
 require("dotenv").config();
 
 const mongoose = require("mongoose");
@@ -18,10 +17,11 @@ const {
 
 const BASE_DATOS = "westgard_integracion_test";
 
-const API = "http://localhost:3000/api/control";
+const API = "http://127.0.0.1:3000/api/control";
+const { obtenerFechaLaboratorio } = require("../utils/fechasLaboratorio");
 
 const IDENTIFICADOR =
-    "6b099205ccc0ad42d578a891";
+    new mongoose.Types.ObjectId().toString();
 
 const RESPONSABLE =
     "Responsable ficticio H9";
@@ -31,41 +31,34 @@ const TOTAL_PRUEBAS = 17;
 let pruebasExitosas = 0;
 let pruebasFallidas = 0;
 
-// ejecutar solicitudes http
-
+// ejecutar solicitudes http con diagnostico de duracion
 async function solicitar(
     metodo,
     ruta,
     estadoEsperado,
-    cuerpo = null
+    cuerpo = null,
+    headers = {}
 ) {
-
-    const respuesta = await fetch(`${API}${ruta}`, {
-
-        method: metodo,
-
-        headers: {
-            "Content-Type": "application/json"
-        },
-
-        ...(cuerpo !== null
-            ? { body: JSON.stringify(cuerpo) }
-            : {}),
-
-        signal: AbortSignal.timeout(30000)
-
-    });
-
-    const datos = await respuesta.json();
-
-    assert.equal(
-        respuesta.status,
-        estadoEsperado,
-        JSON.stringify(datos)
-    );
-
-    return datos;
-
+    const inicio = Date.now();
+    console.log(`HTTP inicio: ${metodo} ${ruta}`);
+    try {
+        const respuesta = await fetch(`${API}${ruta}`, {
+            method: metodo,
+            headers: {
+                "Content-Type": "application/json",
+                ...headers
+            },
+            ...(cuerpo !== null ? { body: JSON.stringify(cuerpo) } : {}),
+            signal: AbortSignal.timeout(120000)
+        });
+        const datos = await respuesta.json();
+        console.log(`HTTP fin: ${metodo} ${ruta} | ${respuesta.status} | ${Date.now() - inicio} ms`);
+        assert.equal(respuesta.status, estadoEsperado, JSON.stringify(datos));
+        return datos;
+    } catch (error) {
+        console.error(`HTTP error: ${metodo} ${ruta} | ${Date.now() - inicio} ms | ${error.name}: ${error.message}`);
+        throw error;
+    }
 }
 
 // ejecutar una prueba individual
@@ -274,6 +267,101 @@ async function verificarVinculacion(
 
 }
 
+// comprobar el servidor antes de preparar datos ficticios
+async function verificarServidor() {
+    const ruta = "/api/sistema/estado";
+    const inicio = Date.now();
+    console.log(`HTTP inicio: GET ${ruta}`);
+    try {
+        const respuesta = await fetch(`http://127.0.0.1:3000${ruta}`, {
+            signal: AbortSignal.timeout(10000), cache: "no-store"
+        });
+        const estado = await respuesta.json();
+        console.log(`HTTP fin: GET ${ruta} | ${respuesta.status} | ${Date.now() - inicio} ms`);
+        assert.equal(respuesta.status, 200);
+        assert.equal(estado.estado, "operativo");
+        assert.equal(estado.modoPruebas, true);
+        assert.equal(estado.baseDatos, BASE_DATOS);
+        assert.equal(estado.mongoDBConectado, true);
+    } catch (error) {
+        console.error(`HTTP error: GET ${ruta} | ${Date.now() - inicio} ms | ${error.name}: ${error.message}`);
+        throw error;
+    }
+}
+
+// consultar la persistencia observada sin repetir escrituras
+async function diagnosticarPersistencia() {
+    if (mongoose.connection.readyState !== 1 || mongoose.connection.name !== BASE_DATOS) {
+        console.error("Diagnostico no disponible: conexion de pruebas no confirmada.");
+        return;
+    }
+    const db = mongoose.connection.db;
+    const filtro = { prueba: { $regex: IDENTIFICADOR } };
+    const opciones = { maxTimeMS: 10000 };
+    const resultado = { baseDatos: db.databaseName, identificadorPrueba: IDENTIFICADOR };
+    for (const [clave, coleccion] of Object.entries({
+        mediciones: "mediciones", corridas: "corridasControl",
+        analisis: "analisis", parametros: "parametrocontrols"
+    })) {
+        resultado[clave] = await db.collection(coleccion).countDocuments(filtro, opciones);
+    }
+    resultado.detalleAnalisis = await db.collection("analisis").find(filtro, {
+        ...opciones,
+        projection: { prueba: 1, estado: 1, totalMediciones: 1, totalMedicionesValidas: 1 }
+    }).toArray();
+    console.log("PERSISTENCIA OBSERVADA TRAS INTERRUPCION:");
+    console.log(JSON.stringify(resultado, null, 2));
+    console.log("La consulta no confirma que una transaccion en curso haya terminado. No se repetiran escrituras.");
+}
+
+// crear escenarios independientes mediante los endpoints vigentes
+async function prepararEscenarios() {
+    const fecha = obtenerFechaLaboratorio();
+    for (const escenario of ["Sin Atipicos", "Con Atipico", "Empate"]) {
+        const identidad = {
+            prueba: `Glucosa H9 ${escenario} ${IDENTIFICADOR}`,
+            lote: "LOTE-FICTICIO-H9-PARAMETROS",
+            equipo: "Analizador ficticio H9"
+        };
+        assert.equal(await Analisis.countDocuments(identidad), 0);
+        assert.equal(await ParametroControl.countDocuments(identidad), 0);
+        const mediciones = Array.from({ length: 20 }, (_, i) => {
+            const dia = new Date(`${fecha}T12:00:00Z`);
+            dia.setUTCDate(dia.getUTCDate() - 25 + i);
+            let valor = i % 2 ? 101 : 99;
+            if (escenario === "Con Atipico" && i === 19) valor = 150;
+            if (escenario === "Empate") valor = i === 0 ? 50 : i === 19 ? 150 : 100;
+            return { fecha: dia.toISOString().slice(0, 10), valor };
+        });
+        console.log("Preparando escenario ficticio:", identidad.prueba);
+        await verificarServidor();
+        const registro = await solicitar("POST", "/registrar-completo", 201, {
+            ...identidad, niveles: [{ nombre: "Nivel 1", tipo: "normal", mediciones }]
+        });
+        assert.equal(registro.totalMedicionesGuardadas, 20);
+        const analisis = await Analisis.findOne(identidad).lean();
+        assert.ok(analisis, "No se recupero el analisis nuevo en la base de pruebas.");
+        if (escenario === "Con Atipico") {
+            assert.equal(analisis.estado, "pendiente_revision");
+            const sospechosas = await Medicion.find({ analisisId: analisis._id, estado: "pendiente_revision" }).lean();
+            assert.equal(sospechosas.length, 1);
+            assert.equal(sospechosas[0].valor, 150);
+            await solicitar("PATCH", `/revisar-medicion/${sospechosas[0]._id}`, 200, {
+                decision: "excluir", observaciones: "Investigacion ficticia H9",
+                motivo: "Error de pipeteo simulado", autorizadoPor: RESPONSABLE
+            });
+            const reemplazo = await solicitar("POST", `/agregar-reemplazo/${analisis._id}`, 201,
+                { fecha, valor: 101 }, { "Idempotency-Key": `H9-${IDENTIFICADOR}-rep` });
+            assert.equal(reemplazo.resumen.estado, "completo");
+            assert.equal(reemplazo.resumen.totalRegistradas, 21);
+            assert.equal(reemplazo.resumen.totalValidas, 20);
+        } else {
+            assert.equal(analisis.estado, escenario === "Empate" ? "requiere_revision_empate" : "completo");
+        }
+        console.log("Escenario ficticio preparado:", identidad.prueba);
+    }
+}
+
 // ejecutar todas las pruebas
 
 async function ejecutarPruebas() {
@@ -310,7 +398,12 @@ async function ejecutarPruebas() {
             mongoose.connection.name
         );
 
-        // recuperar los tres analisis anteriores
+        await verificarServidor();
+        console.log("Version del script: L9.8.7.6.2");
+        console.log("Identificador de prueba:", IDENTIFICADOR);
+        await prepararEscenarios();
+
+        // recuperar los tres analisis nuevos
 
         const analisisEncontrados =
             await Analisis.find({
@@ -776,7 +869,7 @@ async function ejecutarPruebas() {
             async () => {
 
                 const fechaCorrida =
-                    new Date().toISOString().slice(0, 10);
+                    obtenerFechaLaboratorio();
 
                 const clasificacion =
                     await clasificarNivelesControl({
@@ -1027,6 +1120,11 @@ async function ejecutarPruebas() {
         );
 
         process.exitCode = 1;
+        try {
+            await diagnosticarPersistencia();
+        } catch (errorDiagnostico) {
+            console.error("Error al consultar persistencia:", errorDiagnostico.message);
+        }
 
     } finally {
 

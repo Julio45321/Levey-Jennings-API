@@ -1,0 +1,50 @@
+Servidor de pruebas verificado: westgard_integracion_test
+Base de datos: westgard_integracion_test
+HTTP inicio: GET /api/control/analisis/6b09afcc367c064fb3f6516c/grafica
+HTTP fin: GET /api/control/analisis/6b09afcc367c064fb3f6516c/grafica | 200 | 2013 ms
+[CORRECTA] Grafica preliminar de 20 mediciones
+HTTP inicio: GET /api/control/analisis/6b0992080d515e773f9bf114/grafica
+HTTP fin: GET /api/control/analisis/6b0992080d515e773f9bf114/grafica | 200 | 342 ms
+[CORRECTA] Grafica inicial con parametros vinculados
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 310 ms
+[CORRECTA] Seguimiento sin alertas
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 309 ms
+[CORRECTA] Seguimiento con advertencia
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 303 ms
+[CORRECTA] Seguimiento con rechazo
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 312 ms
+[CORRECTA] Seguimiento con evaluacion parcial
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 658 ms
+[CORRECTA] Consulta por version de parametros
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 322 ms
+[CORRECTA] Consulta por rango de fechas
+[CORRECTA] Generacion de grafica con valores extremos
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 400 | 4 ms
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 400 | 3 ms
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 400 | 4 ms
+[CORRECTA] Validacion de filtros incorrectos
+[CORRECTA] Verificacion del formato PNG
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 631 ms
+[CORRECTA] Consulta sin modificar los registros relacionados
+
+RESUMEN FINAL DEL BLOQUE J6
+{
+  totalPruebas: 12,
+  pruebasExitosas: 12,
+  pruebasFallidas: 0,
+  pruebasOmitidas: 0
+}
+
+Carpeta de imagenes: C:\Users\julio\levey-jennings-api\scripts\graficasJ6\1796223164718
+
+Conexion con MongoDB cerrada.

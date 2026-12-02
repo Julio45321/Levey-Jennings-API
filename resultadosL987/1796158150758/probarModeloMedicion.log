@@ -1,0 +1,35 @@
+==========================================
+pruebas del modelo medicion
+==========================================
+
+✔ prueba 1: medicion inicial valida
+✔ prueba 2: rechazar medicion inicial con valor infinito
+✔ prueba 3: rechazar medicion inicial sin valor
+✔ prueba 4: medicion de seguimiento completa
+✔ prueba 5: rechazar seguimiento sin nivel de control
+✔ prueba 6: rechazar seguimiento sin lote
+✔ prueba 7: rechazar seguimiento sin equipo
+✔ prueba 8: rechazar seguimiento sin corridaId
+✔ prueba 9: rechazar seguimiento con corridaId invalido
+✔ prueba 10: rechazar seguimiento sin parametros objetivo
+✔ prueba 11: rechazar parametros sin identificador
+✔ prueba 12: rechazar parametros con version cero
+✔ prueba 13: rechazar parametros con version decimal
+✔ prueba 14: rechazar parametros con media infinita
+✔ prueba 15: rechazar desviacion estandar igual a cero
+✔ prueba 16: rechazar desviacion estandar negativa
+✔ prueba 17: rechazar seguimiento sin valor z
+✔ prueba 18: aceptar seguimiento con valor z igual a cero
+✔ prueba 19: rechazar fecha de evaluacion futura
+✔ prueba 20: rechazar seguimiento sin version de evaluacion
+
+==========================================
+resumen de pruebas
+==========================================
+total de pruebas: 20
+pruebas exitosas: 20
+pruebas fallidas: 0
+porcentaje exitoso: 100.00%
+
+todas las pruebas finalizaron correctamente.
+no se realizaron operaciones en mongodb.

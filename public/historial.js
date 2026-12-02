@@ -109,16 +109,44 @@ document.addEventListener('DOMContentLoaded', () => {
     limpiarTrazabilidad(); panel.hidden = false;
     elemento('h3', 'Historial de investigación de valores atípicos', panel);
     const r = d.resumen || {};
-    elemento('p', `Registradas: ${r.totalRegistradas ?? '—'} | Válidas: ${r.totalValidas ?? '—'} | Excluidas: ${r.totalExcluidas ?? '—'} | Pendientes: ${r.totalPendientes ?? '—'}`, panel);
+    const identidad = d.analisis || {};
+    elemento('p', [identidad.prueba, identidad.nivelControl].filter(Boolean).join(' — '), panel);
+    const contadores = elemento('div','',panel);
+    contadores.className = 'traza-contadores';
+    for (const [nombre,valor,color] of [['Registradas',r.totalRegistradas,'#123b5d'],['Válidas',r.totalValidas,'#15803d'],['Excluidas',r.totalExcluidas,'#b42318'],['Pendientes',r.totalPendientes,'#64748b']]) {
+      const tarjeta = elemento('div','',contadores);
+      elemento('span',nombre,tarjeta);
+      const cifra = elemento('strong',valor ?? '—',tarjeta); cifra.style.color = color;
+    }
     if (!Array.isArray(d.mediciones)) { elemento('p','Antecedentes no disponibles.',panel); return; }
     const ms = d.mediciones;
     const revisadas = ms.filter(m => m.estado === 'excluida' || m.estado === 'pendiente_revision' || m.decisionRevision || m.investigacion?.fechaRevision);
-    if (!revisadas.length && !ms.some(m => m.reemplazaMedicionId)) elemento('p','No hay investigaciones documentadas en las mediciones recuperadas.',panel);
-    const campo = (nombre, valor, padre) => elemento('p', `${nombre}: ${valor ?? 'No registrado'}`, padre);
+    const reemplazos = ms.filter(m => m.reemplazaMedicionId);
+    const mostrados = new Set();
+    if (!revisadas.length && !reemplazos.length) elemento('p','No hay investigaciones documentadas en las mediciones recuperadas.',panel);
+    const campo = (nombre, valor, padre) => {
+      const linea = elemento('p','',padre);
+      elemento('strong',nombre + ': ',linea);
+      linea.append(document.createTextNode(String(valor ?? 'No registrado')));
+    };
+    const tarjetaMedicion = (m,titulo,clase) => {
+      const bloque = elemento('div','',panel); bloque.className = 'traza-medicion ' + clase;
+      const cab = elemento('div','',bloque); cab.className = 'traza-cabecera';
+      elemento('h4',titulo,cab);
+      const etiqueta = elemento('span',estado(m.estado),cab);
+      etiqueta.className = 'traza-etiqueta ' + (m.estado === 'excluida' ? 'traza-roja' : m.estado === 'valida' ? 'traza-verde' : 'traza-ambar');
+      elemento('p',fecha(m.fecha),bloque).className = 'traza-fecha';
+      elemento('strong',m.valor ?? '—',bloque).className = 'traza-valor';
+      elemento('hr','',bloque);
+      return bloque;
+    };
+    const mostrarReemplazo = (m,original) => {
+      mostrados.add(m);
+      const bloque = tarjetaMedicion(m,'Medición de reemplazo','traza-reemplazo');
+      campo('Medición original vinculada',original ? `${fecha(original.fecha)} | ${original.valor}` : 'No recuperada',bloque);
+    };
     for (const m of revisadas) {
-      const bloque = elemento('div','',panel);
-      bloque.style.cssText = 'border:1px solid #d5e1ed;border-radius:8px;padding:12px;margin:12px 0;background:#f5f8fb';
-      elemento('h4', `${fecha(m.fecha)} | Resultado: ${m.valor} | ${estado(m.estado)}`, bloque);
+      const bloque = tarjetaMedicion(m,m.reemplazaMedicionId ? 'Investigación de medición de reemplazo' : 'Medición original','traza-original');
       campo('Decisión', m.decisionRevision === 'conservar' ? 'Conservar' : m.decisionRevision === 'excluir' ? 'Excluir' : m.decisionRevision, bloque);
       campo('Observaciones',m.investigacion?.observaciones,bloque);
       campo('Fecha de revisión',m.investigacion?.fechaRevision ? fecha(m.investigacion.fechaRevision) : null,bloque);
@@ -126,18 +154,21 @@ document.addEventListener('DOMContentLoaded', () => {
         campo('Motivo de exclusión',m.exclusion?.motivo,bloque);
         campo('Autorizado por (registro)',m.exclusion?.autorizadoPor,bloque);
         campo('Fecha de exclusión',m.exclusion?.fechaExclusion ? fecha(m.exclusion.fechaExclusion) : null,bloque);
-        if (!ms.some(x => x.reemplazaMedicionId && String(x.reemplazaMedicionId) === String(m._id))) elemento('p','No se recuperó un reemplazo vinculado a esta medición.',bloque);
+        const vinculados = reemplazos.filter(x => String(x.reemplazaMedicionId) === String(m._id));
+        if (!vinculados.length) elemento('p','No se recuperó un reemplazo vinculado a esta medición.',bloque);
+        for (const x of vinculados) {
+          elemento('div','↓',panel).className = 'traza-flecha';
+          mostrarReemplazo(x,m);
+        }
       }
     }
-    for (const m of ms.filter(x => x.reemplazaMedicionId)) {
-      const original = ms.find(x => String(x._id) === String(m.reemplazaMedicionId));
-      const bloque = elemento('div','',panel);
-      bloque.style.cssText = 'border:1px solid #d5e1ed;border-radius:8px;padding:12px;margin:12px 0';
-      elemento('h4',`Medición de reemplazo | ${estado(m.estado)}`,bloque);
-      campo('Fecha',fecha(m.fecha),bloque); campo('Resultado',m.valor,bloque);
-      campo('Medición original vinculada',original ? `${fecha(original.fecha)} | ${original.valor}` : 'No recuperada',bloque);
+    for (const m of reemplazos.filter(x => !mostrados.has(x))) {
+      mostrarReemplazo(m,ms.find(x => String(x._id) === String(m.reemplazaMedicionId)));
     }
-    elemento('p',`Estado del análisis: ${estado(d.analisis?.estado)}`,panel);
+    const pie = elemento('p',`Estado del análisis: ${estado(d.analisis?.estado)}`,panel);
+    pie.className = 'traza-pie';
+    if (d.analisis?.estado === 'completo') pie.style.color = '#15803d';
+    elemento('p','Información exclusivamente de consulta.',panel).className = 'traza-fecha';
   }
   async function consultarGrubbs(id, mostrarGrafica=true) {
     const token=revision, solicitud=++revGrubbs;

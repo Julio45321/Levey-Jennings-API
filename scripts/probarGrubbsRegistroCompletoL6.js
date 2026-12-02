@@ -1,3 +1,4 @@
+const { verificarServidor, solicitarSeguro } = require('./seguridadRegresionL987');
 require('dotenv').config({quiet:true});
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
@@ -12,14 +13,16 @@ const resultados = [];
 const fecha = obtenerFechaLaboratorio();
 const dia = f => new Date(f).toISOString().slice(0,10);
 async function solicitar(metodo,ruta,estado,cuerpo,headers={}) {
-  const r=await fetch(api+ruta,{method:metodo,headers:{'Content-Type':'application/json',...headers},...(cuerpo===undefined?{}:{body:JSON.stringify(cuerpo)})});
+  const r=await solicitarSeguro(api+ruta,{method:metodo,headers:{'Content-Type':'application/json',...headers},...(cuerpo===undefined?{}:{body:JSON.stringify(cuerpo)})});
   const datos=await r.json();
   assert.equal(r.status,estado,JSON.stringify(datos));
   return datos;
 }
 async function probar(nombre,fn){
   try{await fn();resultados.push({nombre,estado:'correcto'});}
-  catch(e){console.error(nombre,e);resultados.push({nombre,estado:'fallido',error:e.message});}
+  catch(e){
+    if (e?.interrupcionHTTP) throw e;
+console.error(nombre,e);resultados.push({nombre,estado:'fallido',error:e.message});}
 }
 function crear(nombre,n,c,modo='normal'){
   const inicio=new Date(fecha+'T12:00:00Z');inicio.setUTCDate(inicio.getUTCDate()-25);
@@ -72,6 +75,7 @@ async function sospechosa(a,b){
   return ms[0];
 }
 async function main(){
+  await verificarServidor();
   assert.equal(process.env.MODO_PRUEBAS,'true');assert.equal(process.env.CONFIRMAR_SERVIDOR_PRUEBAS,base);
   await mongoose.connect(process.env.MONGODB_URI,{dbName:base,autoIndex:false,autoCreate:false});
   assert.equal(mongoose.connection.name,base);

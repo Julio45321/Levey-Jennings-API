@@ -37,7 +37,25 @@ const {
 
 const conectarDB = require("./config/database");
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
+const HOST = "127.0.0.1";
+
+// consultar el estado real de la conexion sin modificar datos
+app.get("/api/sistema/estado", (req, res) => {
+  const modoPruebas = process.env.MODO_PRUEBAS === "true";
+  const mongoDBConectado = mongoose.connection.readyState === 1;
+  const baseDatos = mongoose.connection.name || null;
+  const operativo = mongoDBConectado &&
+    (modoPruebas === (baseDatos === "westgard_integracion_test"));
+
+  res.set("Cache-Control", "no-store");
+  return res.status(operativo ? 200 : 503).json({
+    estado: operativo ? "operativo" : "no_disponible",
+    modoPruebas,
+    baseDatos,
+    mongoDBConectado,
+  });
+});
 
 /**
  * ==========================================
@@ -7162,11 +7180,29 @@ app.post("/api/control/registrar-diario", async (req, res) => {
   }
 }); // FIN DEL ENDPOINT registrar-diario
 
+// iniciar el servidor solamente despues de verificar la conexion
 const iniciarServidor = async () => {
+  if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+    throw new Error("Puerto invalido.");
+  }
+
   await conectarDB();
 
-  app.listen(PORT, () => {
-    console.log(`Servidor ejecutándose en http://localhost:${PORT}`);
+  const modoPruebas = process.env.MODO_PRUEBAS === "true";
+  const baseDatos = mongoose.connection.name;
+  if (mongoose.connection.readyState !== 1 || !baseDatos ||
+      modoPruebas !== (baseDatos === "westgard_integracion_test")) {
+    throw new Error("La conexion no corresponde al entorno configurado.");
+  }
+
+  await new Promise((resolve, reject) => {
+    const servidor = app.listen(PORT, HOST);
+    servidor.once("error", reject);
+    servidor.once("listening", () => {
+      servidor.removeListener("error", reject);
+      console.log(`Servidor ejecutandose en http://${HOST}:${PORT}`);
+      resolve();
+    });
   });
 };
 
@@ -7747,15 +7783,14 @@ async function cancelarTransaccionSiActiva(session) {
   }
 }
 
-iniciarServidor();
-
-
-// Esto va al final del archivo
-
+// exportar express sin iniciar el servidor al importar el modulo
 module.exports = app;
 
-// Solo arranca el servidor cuando lo corres en tu PC
+// iniciar solamente cuando se ejecuta este archivo directamente
 if (require.main === module) {
-  const PORT = process.env.PORT || 3000;
-  app.listen(PORT, () => console.log(`Servidor en puerto ${PORT}`));
+  iniciarServidor().catch(async (error) => {
+    console.error("Error al iniciar el servidor:", error.message);
+    await mongoose.disconnect().catch(() => {});
+    process.exit(1);
+  });
 }

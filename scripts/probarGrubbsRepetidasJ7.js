@@ -1,3 +1,4 @@
+const { verificarServidor, solicitarSeguro } = require('./seguridadRegresionL987');
 require('dotenv').config();
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
@@ -7,6 +8,7 @@ const Analisis = require('../models/analisis');
 const { obtenerFechaLaboratorio } = require('../utils/fechasLaboratorio');
 
 async function main() {
+  await verificarServidor();
     assert.equal(process.env.MODO_PRUEBAS, 'true');
     assert.equal(process.env.CONFIRMAR_SERVIDOR_PRUEBAS, 'westgard_integracion_test');
     await mongoose.connect(process.env.MONGODB_URI, {dbName:'westgard_integracion_test',autoIndex:false,autoCreate:false});
@@ -42,7 +44,7 @@ async function main() {
             const N=mediciones.length;
             const body={...identidad,fechaCorrida:fecha,numeroNiveles:c.d.length,medicionesPorNivel:c.d.every(n=>n===c.d[0])?c.d[0]:null,N,mediciones};
             const antes=await Medicion.countDocuments(identidad);
-            const r=await fetch('http://127.0.0.1:3000/api/control/registrar-corrida',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+            const r=await solicitarSeguro('http://127.0.0.1:3000/api/control/registrar-corrida',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
             const datos=await r.json();
             if(c.modo==='exceso') {
                 assert.equal(r.status,409,JSON.stringify(datos));
@@ -75,7 +77,9 @@ async function main() {
                 }
             }
             resultados.push({distribucion:c.d.join('+'),modo:c.modo,estado:'correcto'});
-        } catch(e) {console.error(e);resultados.push({distribucion:c.d.join('+'),modo:c.modo,estado:'fallido',error:e.message});}
+        } catch(e) {
+    if (e?.interrupcionHTTP) throw e;
+console.error(e);resultados.push({distribucion:c.d.join('+'),modo:c.modo,estado:'fallido',error:e.message});}
     }
     console.table(resultados);
     const exitosas=resultados.filter(r=>r.estado==='correcto').length;

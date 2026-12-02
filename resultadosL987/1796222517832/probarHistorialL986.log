@@ -1,0 +1,483 @@
+Servidor de pruebas verificado: westgard_integracion_test
+Base de datos: westgard_integracion_test
+ESTADO INICIAL
+┌───────────────────┬───────┬────────────────────────────────────────────────────────────────────┐
+│ (index)           │ total │ firma                                                              │
+├───────────────────┼───────┼────────────────────────────────────────────────────────────────────┤
+│ mediciones        │ 7711  │ '0513ca35e1d0d5310c7e3f0c0e812a690fc9665e1830d9e9d9e24f9a4c521f9d' │
+│ analisis          │ 219   │ '61a22bf7ef8ea9f7399ca4378504fe1306b7f911b6b333465e8593846854243f' │
+│ parametrocontrols │ 602   │ '102ff0c472859a0e66f126647e5a37ad6ec8b6d59008adb07fd01affb4e758ee' │
+│ corridasControl   │ 3932  │ 'a024a64a6185f532e7e11bc4ef0b795804d644761405515e6f28919f409f5b5e' │
+└───────────────────┴───────┴────────────────────────────────────────────────────────────────────┘
+HTTP inicio: GET /api/control/historial
+HTTP fin: GET /api/control/historial | 200 | 444 ms
+HTTP inicio: GET /api/control/corridas/6b0ee1f4cd462a2d79136fa9
+HTTP fin: GET /api/control/corridas/6b0ee1f4cd462a2d79136fa9 | 200 | 208 ms
+HTTP inicio: GET /api/control/corridas/6b0ee1f6cd462a2d79136fb4
+HTTP fin: GET /api/control/corridas/6b0ee1f6cd462a2d79136fb4 | 200 | 220 ms
+HTTP inicio: GET /api/control/corridas/6b0ee1f9cd462a2d79136fbf
+HTTP fin: GET /api/control/corridas/6b0ee1f9cd462a2d79136fbf | 200 | 208 ms
+HTTP inicio: GET /api/control/corridas/6b0ee1fbcd462a2d79136fca
+HTTP fin: GET /api/control/corridas/6b0ee1fbcd462a2d79136fca | 200 | 209 ms
+HTTP inicio: GET /api/control/corridas/6b0ee1fdcd462a2d79136fd5
+HTTP fin: GET /api/control/corridas/6b0ee1fdcd462a2d79136fd5 | 200 | 212 ms
+HTTP inicio: GET /api/control/corridas/6b0ee1ffcd462a2d79136fe0
+HTTP fin: GET /api/control/corridas/6b0ee1ffcd462a2d79136fe0 | 200 | 222 ms
+HTTP inicio: GET /api/control/corridas/6b0ee201cd462a2d79136feb
+HTTP fin: GET /api/control/corridas/6b0ee201cd462a2d79136feb | 200 | 208 ms
+HTTP inicio: GET /api/control/corridas/6b0ee203cd462a2d79136ff6
+HTTP fin: GET /api/control/corridas/6b0ee203cd462a2d79136ff6 | 200 | 208 ms
+HTTP inicio: GET /api/control/corridas/6b0ee205cd462a2d79137001
+HTTP fin: GET /api/control/corridas/6b0ee205cd462a2d79137001 | 200 | 207 ms
+HTTP inicio: GET /api/control/corridas/6b0ee207cd462a2d7913700c
+HTTP fin: GET /api/control/corridas/6b0ee207cd462a2d7913700c | 200 | 212 ms
+HTTP inicio: GET /api/control/corridas/6b0ee209cd462a2d79137017
+HTTP fin: GET /api/control/corridas/6b0ee209cd462a2d79137017 | 200 | 210 ms
+HTTP inicio: GET /api/control/corridas/6b0ee20bcd462a2d79137022
+HTTP fin: GET /api/control/corridas/6b0ee20bcd462a2d79137022 | 200 | 202 ms
+HTTP inicio: GET /api/control/corridas/6b0ee20dcd462a2d7913702d
+HTTP fin: GET /api/control/corridas/6b0ee20dcd462a2d7913702d | 200 | 204 ms
+HTTP inicio: GET /api/control/corridas/6b0ee20fcd462a2d79137038
+HTTP fin: GET /api/control/corridas/6b0ee20fcd462a2d79137038 | 200 | 216 ms
+HTTP inicio: GET /api/control/corridas/6b0ee211cd462a2d79137043
+HTTP fin: GET /api/control/corridas/6b0ee211cd462a2d79137043 | 200 | 206 ms
+HTTP inicio: GET /api/control/corridas/6b0ee214cd462a2d7913704e
+HTTP fin: GET /api/control/corridas/6b0ee214cd462a2d7913704e | 200 | 208 ms
+HTTP inicio: GET /api/control/corridas/6b0ee216cd462a2d79137059
+HTTP fin: GET /api/control/corridas/6b0ee216cd462a2d79137059 | 200 | 206 ms
+HTTP inicio: GET /api/control/corridas/6b0ee218cd462a2d79137064
+HTTP fin: GET /api/control/corridas/6b0ee218cd462a2d79137064 | 200 | 218 ms
+HTTP inicio: GET /api/control/corridas/6b0ee21acd462a2d7913706f
+HTTP fin: GET /api/control/corridas/6b0ee21acd462a2d7913706f | 200 | 209 ms
+HTTP inicio: GET /api/control/corridas/6b0ee21ccd462a2d7913707a
+HTTP fin: GET /api/control/corridas/6b0ee21ccd462a2d7913707a | 200 | 199 ms
+HTTP inicio: GET /api/control/corridas/6b0ee81ecd462a2d79137103
+HTTP fin: GET /api/control/corridas/6b0ee81ecd462a2d79137103 | 200 | 211 ms
+HTTP inicio: GET /api/control/corridas/6b0ee81fcd462a2d7913710e
+HTTP fin: GET /api/control/corridas/6b0ee81fcd462a2d7913710e | 200 | 212 ms
+HTTP inicio: GET /api/control/corridas/6b0ee820cd462a2d79137119
+HTTP fin: GET /api/control/corridas/6b0ee820cd462a2d79137119 | 200 | 208 ms
+HTTP inicio: GET /api/control/corridas/6b0ee822cd462a2d79137124
+HTTP fin: GET /api/control/corridas/6b0ee822cd462a2d79137124 | 200 | 200 ms
+HTTP inicio: GET /api/control/corridas/6b0ee823cd462a2d7913712f
+HTTP fin: GET /api/control/corridas/6b0ee823cd462a2d7913712f | 200 | 209 ms
+HTTP inicio: GET /api/control/corridas/6b0ee825cd462a2d7913713a
+HTTP fin: GET /api/control/corridas/6b0ee825cd462a2d7913713a | 200 | 207 ms
+HTTP inicio: GET /api/control/corridas/6b0ee826cd462a2d79137145
+HTTP fin: GET /api/control/corridas/6b0ee826cd462a2d79137145 | 200 | 209 ms
+HTTP inicio: GET /api/control/corridas/6b0ee827cd462a2d79137150
+HTTP fin: GET /api/control/corridas/6b0ee827cd462a2d79137150 | 200 | 205 ms
+HTTP inicio: GET /api/control/corridas/6b0ee829cd462a2d7913715b
+HTTP fin: GET /api/control/corridas/6b0ee829cd462a2d7913715b | 200 | 210 ms
+HTTP inicio: GET /api/control/corridas/6b0ee82acd462a2d79137166
+HTTP fin: GET /api/control/corridas/6b0ee82acd462a2d79137166 | 200 | 202 ms
+HTTP inicio: GET /api/control/corridas/6b0ee82bcd462a2d79137171
+HTTP fin: GET /api/control/corridas/6b0ee82bcd462a2d79137171 | 200 | 206 ms
+HTTP inicio: GET /api/control/corridas/6b0ee82dcd462a2d7913717c
+HTTP fin: GET /api/control/corridas/6b0ee82dcd462a2d7913717c | 200 | 201 ms
+HTTP inicio: GET /api/control/corridas/6b0ee82ecd462a2d79137187
+HTTP fin: GET /api/control/corridas/6b0ee82ecd462a2d79137187 | 200 | 199 ms
+HTTP inicio: GET /api/control/corridas/6b0ee830cd462a2d79137192
+HTTP fin: GET /api/control/corridas/6b0ee830cd462a2d79137192 | 200 | 207 ms
+HTTP inicio: GET /api/control/corridas/6b0ee831cd462a2d7913719d
+HTTP fin: GET /api/control/corridas/6b0ee831cd462a2d7913719d | 200 | 203 ms
+HTTP inicio: GET /api/control/corridas/6b0ee832cd462a2d791371a8
+HTTP fin: GET /api/control/corridas/6b0ee832cd462a2d791371a8 | 200 | 212 ms
+HTTP inicio: GET /api/control/corridas/6b0ee834cd462a2d791371b3
+HTTP fin: GET /api/control/corridas/6b0ee834cd462a2d791371b3 | 200 | 202 ms
+HTTP inicio: GET /api/control/corridas/6b0ee835cd462a2d791371be
+HTTP fin: GET /api/control/corridas/6b0ee835cd462a2d791371be | 200 | 208 ms
+HTTP inicio: GET /api/control/corridas/6b0ee837cd462a2d791371c9
+HTTP fin: GET /api/control/corridas/6b0ee837cd462a2d791371c9 | 200 | 227 ms
+HTTP inicio: GET /api/control/corridas/6b0ee838cd462a2d791371d4
+HTTP fin: GET /api/control/corridas/6b0ee838cd462a2d791371d4 | 200 | 218 ms
+HTTP inicio: GET /api/control/corridas/6b0f2100cd462a2d791378b1
+HTTP fin: GET /api/control/corridas/6b0f2100cd462a2d791378b1 | 200 | 259 ms
+HTTP inicio: GET /api/control/analisis-guardado/6b0ee21ccd462a2d79137085
+HTTP fin: GET /api/control/analisis-guardado/6b0ee21ccd462a2d79137085 | 200 | 223 ms
+HTTP inicio: GET /api/control/analisis/6b0ee21ccd462a2d79137085/grafica
+HTTP fin: GET /api/control/analisis/6b0ee21ccd462a2d79137085/grafica | 200 | 368 ms
+HTTP inicio: GET /api/control/analisis-guardado/6b0ee21dcd462a2d7913709b
+HTTP fin: GET /api/control/analisis-guardado/6b0ee21dcd462a2d7913709b | 200 | 215 ms
+HTTP inicio: GET /api/control/analisis/6b0ee21dcd462a2d7913709b/grafica
+HTTP fin: GET /api/control/analisis/6b0ee21dcd462a2d7913709b/grafica | 200 | 292 ms
+HTTP inicio: GET /api/control/analisis-guardado/6b0ee21ecd462a2d791370b1
+HTTP fin: GET /api/control/analisis-guardado/6b0ee21ecd462a2d791370b1 | 200 | 213 ms
+HTTP inicio: GET /api/control/analisis/6b0ee21ecd462a2d791370b1/grafica
+HTTP fin: GET /api/control/analisis/6b0ee21ecd462a2d791370b1/grafica | 200 | 286 ms
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 412 ms
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 408 ms
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 334 ms
+Vuelta 1: Glucosa Prueba Web L975 — consultas correctas
+HTTP inicio: GET /api/control/historial
+HTTP fin: GET /api/control/historial | 200 | 207 ms
+HTTP inicio: GET /api/control/corridas/6b0f0851cd462a2d791374af
+HTTP fin: GET /api/control/corridas/6b0f0851cd462a2d791374af | 200 | 210 ms
+HTTP inicio: GET /api/control/corridas/6b0f0853cd462a2d791374ba
+HTTP fin: GET /api/control/corridas/6b0f0853cd462a2d791374ba | 200 | 202 ms
+HTTP inicio: GET /api/control/corridas/6b0f0855cd462a2d791374c5
+HTTP fin: GET /api/control/corridas/6b0f0855cd462a2d791374c5 | 200 | 201 ms
+HTTP inicio: GET /api/control/corridas/6b0f0857cd462a2d791374d0
+HTTP fin: GET /api/control/corridas/6b0f0857cd462a2d791374d0 | 200 | 200 ms
+HTTP inicio: GET /api/control/corridas/6b0f085acd462a2d791374db
+HTTP fin: GET /api/control/corridas/6b0f085acd462a2d791374db | 200 | 208 ms
+HTTP inicio: GET /api/control/corridas/6b0f085ccd462a2d791374e6
+HTTP fin: GET /api/control/corridas/6b0f085ccd462a2d791374e6 | 200 | 209 ms
+HTTP inicio: GET /api/control/corridas/6b0f085ecd462a2d791374f1
+HTTP fin: GET /api/control/corridas/6b0f085ecd462a2d791374f1 | 200 | 212 ms
+HTTP inicio: GET /api/control/corridas/6b0f0860cd462a2d791374fc
+HTTP fin: GET /api/control/corridas/6b0f0860cd462a2d791374fc | 200 | 205 ms
+HTTP inicio: GET /api/control/corridas/6b0f0862cd462a2d79137507
+HTTP fin: GET /api/control/corridas/6b0f0862cd462a2d79137507 | 200 | 203 ms
+HTTP inicio: GET /api/control/corridas/6b0f0864cd462a2d79137512
+HTTP fin: GET /api/control/corridas/6b0f0864cd462a2d79137512 | 200 | 201 ms
+HTTP inicio: GET /api/control/corridas/6b0f0866cd462a2d7913751d
+HTTP fin: GET /api/control/corridas/6b0f0866cd462a2d7913751d | 200 | 201 ms
+HTTP inicio: GET /api/control/corridas/6b0f0868cd462a2d79137528
+HTTP fin: GET /api/control/corridas/6b0f0868cd462a2d79137528 | 200 | 201 ms
+HTTP inicio: GET /api/control/corridas/6b0f086acd462a2d79137533
+HTTP fin: GET /api/control/corridas/6b0f086acd462a2d79137533 | 200 | 209 ms
+HTTP inicio: GET /api/control/corridas/6b0f086dcd462a2d7913753e
+HTTP fin: GET /api/control/corridas/6b0f086dcd462a2d7913753e | 200 | 201 ms
+HTTP inicio: GET /api/control/corridas/6b0f086fcd462a2d79137549
+HTTP fin: GET /api/control/corridas/6b0f086fcd462a2d79137549 | 200 | 209 ms
+HTTP inicio: GET /api/control/corridas/6b0f0871cd462a2d79137554
+HTTP fin: GET /api/control/corridas/6b0f0871cd462a2d79137554 | 200 | 200 ms
+HTTP inicio: GET /api/control/corridas/6b0f0873cd462a2d7913755f
+HTTP fin: GET /api/control/corridas/6b0f0873cd462a2d7913755f | 200 | 201 ms
+HTTP inicio: GET /api/control/corridas/6b0f0875cd462a2d7913756a
+HTTP fin: GET /api/control/corridas/6b0f0875cd462a2d7913756a | 200 | 209 ms
+HTTP inicio: GET /api/control/corridas/6b0f0877cd462a2d79137575
+HTTP fin: GET /api/control/corridas/6b0f0877cd462a2d79137575 | 200 | 209 ms
+HTTP inicio: GET /api/control/corridas/6b0f087ccd462a2d79137580
+HTTP fin: GET /api/control/corridas/6b0f087ccd462a2d79137580 | 200 | 219 ms
+HTTP inicio: GET /api/control/analisis-guardado/6b0f087ecd462a2d7913758b
+HTTP fin: GET /api/control/analisis-guardado/6b0f087ecd462a2d7913758b | 200 | 203 ms
+HTTP inicio: GET /api/control/analisis/6b0f087ecd462a2d7913758b/grafica
+HTTP fin: GET /api/control/analisis/6b0f087ecd462a2d7913758b/grafica | 200 | 329 ms
+HTTP inicio: GET /api/control/analisis-guardado/6b0f087ecd462a2d791375a1
+HTTP fin: GET /api/control/analisis-guardado/6b0f087ecd462a2d791375a1 | 200 | 214 ms
+HTTP inicio: GET /api/control/analisis/6b0f087ecd462a2d791375a1/grafica
+HTTP fin: GET /api/control/analisis/6b0f087ecd462a2d791375a1/grafica | 200 | 306 ms
+HTTP inicio: GET /api/control/analisis-guardado/6b0f087fcd462a2d791375b7
+HTTP fin: GET /api/control/analisis-guardado/6b0f087fcd462a2d791375b7 | 200 | 210 ms
+HTTP inicio: GET /api/control/analisis/6b0f087fcd462a2d791375b7/grafica
+HTTP fin: GET /api/control/analisis/6b0f087fcd462a2d791375b7/grafica | 200 | 307 ms
+Vuelta 1: Glucosa Prueba Web L98 — consultas correctas
+HTTP inicio: GET /api/control/historial
+HTTP fin: GET /api/control/historial | 200 | 212 ms
+HTTP inicio: GET /api/control/corridas/6b0dee6d59085709bccb964b
+HTTP fin: GET /api/control/corridas/6b0dee6d59085709bccb964b | 200 | 241 ms
+HTTP inicio: GET /api/control/corridas/6b0dee6f59085709bccb9656
+HTTP fin: GET /api/control/corridas/6b0dee6f59085709bccb9656 | 200 | 204 ms
+HTTP inicio: GET /api/control/corridas/6b0dee7159085709bccb9661
+HTTP fin: GET /api/control/corridas/6b0dee7159085709bccb9661 | 200 | 208 ms
+HTTP inicio: GET /api/control/corridas/6b0dee7359085709bccb966c
+HTTP fin: GET /api/control/corridas/6b0dee7359085709bccb966c | 200 | 262 ms
+HTTP inicio: GET /api/control/corridas/6b0dee7759085709bccb9677
+HTTP fin: GET /api/control/corridas/6b0dee7759085709bccb9677 | 200 | 223 ms
+HTTP inicio: GET /api/control/corridas/6b0dee7959085709bccb9682
+HTTP fin: GET /api/control/corridas/6b0dee7959085709bccb9682 | 200 | 199 ms
+HTTP inicio: GET /api/control/corridas/6b0dee7c59085709bccb968d
+HTTP fin: GET /api/control/corridas/6b0dee7c59085709bccb968d | 200 | 202 ms
+HTTP inicio: GET /api/control/corridas/6b0dee7e59085709bccb9698
+HTTP fin: GET /api/control/corridas/6b0dee7e59085709bccb9698 | 200 | 239 ms
+HTTP inicio: GET /api/control/corridas/6b0dee8059085709bccb96a3
+HTTP fin: GET /api/control/corridas/6b0dee8059085709bccb96a3 | 200 | 204 ms
+HTTP inicio: GET /api/control/corridas/6b0dee8259085709bccb96ae
+HTTP fin: GET /api/control/corridas/6b0dee8259085709bccb96ae | 200 | 201 ms
+HTTP inicio: GET /api/control/corridas/6b0dee8459085709bccb96b9
+HTTP fin: GET /api/control/corridas/6b0dee8459085709bccb96b9 | 200 | 204 ms
+HTTP inicio: GET /api/control/corridas/6b0dee8659085709bccb96c4
+HTTP fin: GET /api/control/corridas/6b0dee8659085709bccb96c4 | 200 | 200 ms
+HTTP inicio: GET /api/control/corridas/6b0dee8859085709bccb96cf
+HTTP fin: GET /api/control/corridas/6b0dee8859085709bccb96cf | 200 | 202 ms
+HTTP inicio: GET /api/control/corridas/6b0dee8a59085709bccb96da
+HTTP fin: GET /api/control/corridas/6b0dee8a59085709bccb96da | 200 | 201 ms
+HTTP inicio: GET /api/control/corridas/6b0dee8d59085709bccb96e5
+HTTP fin: GET /api/control/corridas/6b0dee8d59085709bccb96e5 | 200 | 202 ms
+HTTP inicio: GET /api/control/corridas/6b0dee8f59085709bccb96f0
+HTTP fin: GET /api/control/corridas/6b0dee8f59085709bccb96f0 | 200 | 200 ms
+HTTP inicio: GET /api/control/corridas/6b0dee9159085709bccb96fb
+HTTP fin: GET /api/control/corridas/6b0dee9159085709bccb96fb | 200 | 202 ms
+HTTP inicio: GET /api/control/corridas/6b0dee9359085709bccb9706
+HTTP fin: GET /api/control/corridas/6b0dee9359085709bccb9706 | 200 | 208 ms
+HTTP inicio: GET /api/control/corridas/6b0dee9559085709bccb9711
+HTTP fin: GET /api/control/corridas/6b0dee9559085709bccb9711 | 200 | 230 ms
+HTTP inicio: GET /api/control/corridas/6b0dee9759085709bccb971c
+HTTP fin: GET /api/control/corridas/6b0dee9759085709bccb971c | 200 | 257 ms
+HTTP inicio: GET /api/control/analisis-guardado/6b0dee9859085709bccb9727
+HTTP fin: GET /api/control/analisis-guardado/6b0dee9859085709bccb9727 | 200 | 237 ms
+HTTP inicio: GET /api/control/analisis/6b0dee9859085709bccb9727/grafica
+HTTP fin: GET /api/control/analisis/6b0dee9859085709bccb9727/grafica | 200 | 310 ms
+HTTP inicio: GET /api/control/analisis-guardado/6b0dee9859085709bccb973d
+HTTP fin: GET /api/control/analisis-guardado/6b0dee9859085709bccb973d | 200 | 206 ms
+HTTP inicio: GET /api/control/analisis/6b0dee9859085709bccb973d/grafica
+HTTP fin: GET /api/control/analisis/6b0dee9859085709bccb973d/grafica | 200 | 320 ms
+HTTP inicio: GET /api/control/analisis-guardado/6b0dee9959085709bccb9753
+HTTP fin: GET /api/control/analisis-guardado/6b0dee9959085709bccb9753 | 200 | 209 ms
+HTTP inicio: GET /api/control/analisis/6b0dee9959085709bccb9753/grafica
+HTTP fin: GET /api/control/analisis/6b0dee9959085709bccb9753/grafica | 200 | 296 ms
+Vuelta 1: Glucosa Empate L96 — consultas correctas
+HTTP inicio: GET /api/control/historial
+HTTP fin: GET /api/control/historial | 200 | 101 ms
+HTTP inicio: GET /api/control/corridas/6b0f1ed8cd462a2d79137864
+HTTP fin: GET /api/control/corridas/6b0f1ed8cd462a2d79137864 | 200 | 200 ms
+Vuelta 1: Glucosa Diario L98 — consultas correctas
+HTTP inicio: GET /api/control/historial
+HTTP fin: GET /api/control/historial | 200 | 347 ms
+HTTP inicio: GET /api/control/corridas/6b0ee1f4cd462a2d79136fa9
+HTTP fin: GET /api/control/corridas/6b0ee1f4cd462a2d79136fa9 | 200 | 206 ms
+HTTP inicio: GET /api/control/corridas/6b0ee1f6cd462a2d79136fb4
+HTTP fin: GET /api/control/corridas/6b0ee1f6cd462a2d79136fb4 | 200 | 204 ms
+HTTP inicio: GET /api/control/corridas/6b0ee1f9cd462a2d79136fbf
+HTTP fin: GET /api/control/corridas/6b0ee1f9cd462a2d79136fbf | 200 | 204 ms
+HTTP inicio: GET /api/control/corridas/6b0ee1fbcd462a2d79136fca
+HTTP fin: GET /api/control/corridas/6b0ee1fbcd462a2d79136fca | 200 | 203 ms
+HTTP inicio: GET /api/control/corridas/6b0ee1fdcd462a2d79136fd5
+HTTP fin: GET /api/control/corridas/6b0ee1fdcd462a2d79136fd5 | 200 | 200 ms
+HTTP inicio: GET /api/control/corridas/6b0ee1ffcd462a2d79136fe0
+HTTP fin: GET /api/control/corridas/6b0ee1ffcd462a2d79136fe0 | 200 | 219 ms
+HTTP inicio: GET /api/control/corridas/6b0ee201cd462a2d79136feb
+HTTP fin: GET /api/control/corridas/6b0ee201cd462a2d79136feb | 200 | 205 ms
+HTTP inicio: GET /api/control/corridas/6b0ee203cd462a2d79136ff6
+HTTP fin: GET /api/control/corridas/6b0ee203cd462a2d79136ff6 | 200 | 211 ms
+HTTP inicio: GET /api/control/corridas/6b0ee205cd462a2d79137001
+HTTP fin: GET /api/control/corridas/6b0ee205cd462a2d79137001 | 200 | 204 ms
+HTTP inicio: GET /api/control/corridas/6b0ee207cd462a2d7913700c
+HTTP fin: GET /api/control/corridas/6b0ee207cd462a2d7913700c | 200 | 208 ms
+HTTP inicio: GET /api/control/corridas/6b0ee209cd462a2d79137017
+HTTP fin: GET /api/control/corridas/6b0ee209cd462a2d79137017 | 200 | 208 ms
+HTTP inicio: GET /api/control/corridas/6b0ee20bcd462a2d79137022
+HTTP fin: GET /api/control/corridas/6b0ee20bcd462a2d79137022 | 200 | 206 ms
+HTTP inicio: GET /api/control/corridas/6b0ee20dcd462a2d7913702d
+HTTP fin: GET /api/control/corridas/6b0ee20dcd462a2d7913702d | 200 | 199 ms
+HTTP inicio: GET /api/control/corridas/6b0ee20fcd462a2d79137038
+HTTP fin: GET /api/control/corridas/6b0ee20fcd462a2d79137038 | 200 | 203 ms
+HTTP inicio: GET /api/control/corridas/6b0ee211cd462a2d79137043
+HTTP fin: GET /api/control/corridas/6b0ee211cd462a2d79137043 | 200 | 201 ms
+HTTP inicio: GET /api/control/corridas/6b0ee214cd462a2d7913704e
+HTTP fin: GET /api/control/corridas/6b0ee214cd462a2d7913704e | 200 | 213 ms
+HTTP inicio: GET /api/control/corridas/6b0ee216cd462a2d79137059
+HTTP fin: GET /api/control/corridas/6b0ee216cd462a2d79137059 | 200 | 210 ms
+HTTP inicio: GET /api/control/corridas/6b0ee218cd462a2d79137064
+HTTP fin: GET /api/control/corridas/6b0ee218cd462a2d79137064 | 200 | 207 ms
+HTTP inicio: GET /api/control/corridas/6b0ee21acd462a2d7913706f
+HTTP fin: GET /api/control/corridas/6b0ee21acd462a2d7913706f | 200 | 209 ms
+HTTP inicio: GET /api/control/corridas/6b0ee21ccd462a2d7913707a
+HTTP fin: GET /api/control/corridas/6b0ee21ccd462a2d7913707a | 200 | 203 ms
+HTTP inicio: GET /api/control/corridas/6b0ee81ecd462a2d79137103
+HTTP fin: GET /api/control/corridas/6b0ee81ecd462a2d79137103 | 200 | 213 ms
+HTTP inicio: GET /api/control/corridas/6b0ee81fcd462a2d7913710e
+HTTP fin: GET /api/control/corridas/6b0ee81fcd462a2d7913710e | 200 | 201 ms
+HTTP inicio: GET /api/control/corridas/6b0ee820cd462a2d79137119
+HTTP fin: GET /api/control/corridas/6b0ee820cd462a2d79137119 | 200 | 258 ms
+HTTP inicio: GET /api/control/corridas/6b0ee822cd462a2d79137124
+HTTP fin: GET /api/control/corridas/6b0ee822cd462a2d79137124 | 200 | 207 ms
+HTTP inicio: GET /api/control/corridas/6b0ee823cd462a2d7913712f
+HTTP fin: GET /api/control/corridas/6b0ee823cd462a2d7913712f | 200 | 210 ms
+HTTP inicio: GET /api/control/corridas/6b0ee825cd462a2d7913713a
+HTTP fin: GET /api/control/corridas/6b0ee825cd462a2d7913713a | 200 | 216 ms
+HTTP inicio: GET /api/control/corridas/6b0ee826cd462a2d79137145
+HTTP fin: GET /api/control/corridas/6b0ee826cd462a2d79137145 | 200 | 272 ms
+HTTP inicio: GET /api/control/corridas/6b0ee827cd462a2d79137150
+HTTP fin: GET /api/control/corridas/6b0ee827cd462a2d79137150 | 200 | 203 ms
+HTTP inicio: GET /api/control/corridas/6b0ee829cd462a2d7913715b
+HTTP fin: GET /api/control/corridas/6b0ee829cd462a2d7913715b | 200 | 208 ms
+HTTP inicio: GET /api/control/corridas/6b0ee82acd462a2d79137166
+HTTP fin: GET /api/control/corridas/6b0ee82acd462a2d79137166 | 200 | 213 ms
+HTTP inicio: GET /api/control/corridas/6b0ee82bcd462a2d79137171
+HTTP fin: GET /api/control/corridas/6b0ee82bcd462a2d79137171 | 200 | 203 ms
+HTTP inicio: GET /api/control/corridas/6b0ee82dcd462a2d7913717c
+HTTP fin: GET /api/control/corridas/6b0ee82dcd462a2d7913717c | 200 | 208 ms
+HTTP inicio: GET /api/control/corridas/6b0ee82ecd462a2d79137187
+HTTP fin: GET /api/control/corridas/6b0ee82ecd462a2d79137187 | 200 | 202 ms
+HTTP inicio: GET /api/control/corridas/6b0ee830cd462a2d79137192
+HTTP fin: GET /api/control/corridas/6b0ee830cd462a2d79137192 | 200 | 202 ms
+HTTP inicio: GET /api/control/corridas/6b0ee831cd462a2d7913719d
+HTTP fin: GET /api/control/corridas/6b0ee831cd462a2d7913719d | 200 | 205 ms
+HTTP inicio: GET /api/control/corridas/6b0ee832cd462a2d791371a8
+HTTP fin: GET /api/control/corridas/6b0ee832cd462a2d791371a8 | 200 | 204 ms
+HTTP inicio: GET /api/control/corridas/6b0ee834cd462a2d791371b3
+HTTP fin: GET /api/control/corridas/6b0ee834cd462a2d791371b3 | 200 | 205 ms
+HTTP inicio: GET /api/control/corridas/6b0ee835cd462a2d791371be
+HTTP fin: GET /api/control/corridas/6b0ee835cd462a2d791371be | 200 | 215 ms
+HTTP inicio: GET /api/control/corridas/6b0ee837cd462a2d791371c9
+HTTP fin: GET /api/control/corridas/6b0ee837cd462a2d791371c9 | 200 | 202 ms
+HTTP inicio: GET /api/control/corridas/6b0ee838cd462a2d791371d4
+HTTP fin: GET /api/control/corridas/6b0ee838cd462a2d791371d4 | 200 | 203 ms
+HTTP inicio: GET /api/control/corridas/6b0f2100cd462a2d791378b1
+HTTP fin: GET /api/control/corridas/6b0f2100cd462a2d791378b1 | 200 | 205 ms
+HTTP inicio: GET /api/control/analisis-guardado/6b0ee21ccd462a2d79137085
+HTTP fin: GET /api/control/analisis-guardado/6b0ee21ccd462a2d79137085 | 200 | 214 ms
+HTTP inicio: GET /api/control/analisis/6b0ee21ccd462a2d79137085/grafica
+HTTP fin: GET /api/control/analisis/6b0ee21ccd462a2d79137085/grafica | 200 | 321 ms
+HTTP inicio: GET /api/control/analisis-guardado/6b0ee21dcd462a2d7913709b
+HTTP fin: GET /api/control/analisis-guardado/6b0ee21dcd462a2d7913709b | 200 | 209 ms
+HTTP inicio: GET /api/control/analisis/6b0ee21dcd462a2d7913709b/grafica
+HTTP fin: GET /api/control/analisis/6b0ee21dcd462a2d7913709b/grafica | 200 | 292 ms
+HTTP inicio: GET /api/control/analisis-guardado/6b0ee21ecd462a2d791370b1
+HTTP fin: GET /api/control/analisis-guardado/6b0ee21ecd462a2d791370b1 | 200 | 214 ms
+HTTP inicio: GET /api/control/analisis/6b0ee21ecd462a2d791370b1/grafica
+HTTP fin: GET /api/control/analisis/6b0ee21ecd462a2d791370b1/grafica | 200 | 295 ms
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 410 ms
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 405 ms
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 309 ms
+Vuelta 2: Glucosa Prueba Web L975 — consultas correctas
+HTTP inicio: GET /api/control/historial
+HTTP fin: GET /api/control/historial | 200 | 205 ms
+HTTP inicio: GET /api/control/corridas/6b0f0851cd462a2d791374af
+HTTP fin: GET /api/control/corridas/6b0f0851cd462a2d791374af | 200 | 204 ms
+HTTP inicio: GET /api/control/corridas/6b0f0853cd462a2d791374ba
+HTTP fin: GET /api/control/corridas/6b0f0853cd462a2d791374ba | 200 | 202 ms
+HTTP inicio: GET /api/control/corridas/6b0f0855cd462a2d791374c5
+HTTP fin: GET /api/control/corridas/6b0f0855cd462a2d791374c5 | 200 | 201 ms
+HTTP inicio: GET /api/control/corridas/6b0f0857cd462a2d791374d0
+HTTP fin: GET /api/control/corridas/6b0f0857cd462a2d791374d0 | 200 | 203 ms
+HTTP inicio: GET /api/control/corridas/6b0f085acd462a2d791374db
+HTTP fin: GET /api/control/corridas/6b0f085acd462a2d791374db | 200 | 209 ms
+HTTP inicio: GET /api/control/corridas/6b0f085ccd462a2d791374e6
+HTTP fin: GET /api/control/corridas/6b0f085ccd462a2d791374e6 | 200 | 206 ms
+HTTP inicio: GET /api/control/corridas/6b0f085ecd462a2d791374f1
+HTTP fin: GET /api/control/corridas/6b0f085ecd462a2d791374f1 | 200 | 205 ms
+HTTP inicio: GET /api/control/corridas/6b0f0860cd462a2d791374fc
+HTTP fin: GET /api/control/corridas/6b0f0860cd462a2d791374fc | 200 | 206 ms
+HTTP inicio: GET /api/control/corridas/6b0f0862cd462a2d79137507
+HTTP fin: GET /api/control/corridas/6b0f0862cd462a2d79137507 | 200 | 201 ms
+HTTP inicio: GET /api/control/corridas/6b0f0864cd462a2d79137512
+HTTP fin: GET /api/control/corridas/6b0f0864cd462a2d79137512 | 200 | 210 ms
+HTTP inicio: GET /api/control/corridas/6b0f0866cd462a2d7913751d
+HTTP fin: GET /api/control/corridas/6b0f0866cd462a2d7913751d | 200 | 200 ms
+HTTP inicio: GET /api/control/corridas/6b0f0868cd462a2d79137528
+HTTP fin: GET /api/control/corridas/6b0f0868cd462a2d79137528 | 200 | 208 ms
+HTTP inicio: GET /api/control/corridas/6b0f086acd462a2d79137533
+HTTP fin: GET /api/control/corridas/6b0f086acd462a2d79137533 | 200 | 203 ms
+HTTP inicio: GET /api/control/corridas/6b0f086dcd462a2d7913753e
+HTTP fin: GET /api/control/corridas/6b0f086dcd462a2d7913753e | 200 | 199 ms
+HTTP inicio: GET /api/control/corridas/6b0f086fcd462a2d79137549
+HTTP fin: GET /api/control/corridas/6b0f086fcd462a2d79137549 | 200 | 215 ms
+HTTP inicio: GET /api/control/corridas/6b0f0871cd462a2d79137554
+HTTP fin: GET /api/control/corridas/6b0f0871cd462a2d79137554 | 200 | 201 ms
+HTTP inicio: GET /api/control/corridas/6b0f0873cd462a2d7913755f
+HTTP fin: GET /api/control/corridas/6b0f0873cd462a2d7913755f | 200 | 204 ms
+HTTP inicio: GET /api/control/corridas/6b0f0875cd462a2d7913756a
+HTTP fin: GET /api/control/corridas/6b0f0875cd462a2d7913756a | 200 | 202 ms
+HTTP inicio: GET /api/control/corridas/6b0f0877cd462a2d79137575
+HTTP fin: GET /api/control/corridas/6b0f0877cd462a2d79137575 | 200 | 209 ms
+HTTP inicio: GET /api/control/corridas/6b0f087ccd462a2d79137580
+HTTP fin: GET /api/control/corridas/6b0f087ccd462a2d79137580 | 200 | 201 ms
+HTTP inicio: GET /api/control/analisis-guardado/6b0f087ecd462a2d7913758b
+HTTP fin: GET /api/control/analisis-guardado/6b0f087ecd462a2d7913758b | 200 | 221 ms
+HTTP inicio: GET /api/control/analisis/6b0f087ecd462a2d7913758b/grafica
+HTTP fin: GET /api/control/analisis/6b0f087ecd462a2d7913758b/grafica | 200 | 315 ms
+HTTP inicio: GET /api/control/analisis-guardado/6b0f087ecd462a2d791375a1
+HTTP fin: GET /api/control/analisis-guardado/6b0f087ecd462a2d791375a1 | 200 | 215 ms
+HTTP inicio: GET /api/control/analisis/6b0f087ecd462a2d791375a1/grafica
+HTTP fin: GET /api/control/analisis/6b0f087ecd462a2d791375a1/grafica | 200 | 317 ms
+HTTP inicio: GET /api/control/analisis-guardado/6b0f087fcd462a2d791375b7
+HTTP fin: GET /api/control/analisis-guardado/6b0f087fcd462a2d791375b7 | 200 | 213 ms
+HTTP inicio: GET /api/control/analisis/6b0f087fcd462a2d791375b7/grafica
+HTTP fin: GET /api/control/analisis/6b0f087fcd462a2d791375b7/grafica | 200 | 315 ms
+Vuelta 2: Glucosa Prueba Web L98 — consultas correctas
+HTTP inicio: GET /api/control/historial
+HTTP fin: GET /api/control/historial | 200 | 209 ms
+HTTP inicio: GET /api/control/corridas/6b0dee6d59085709bccb964b
+HTTP fin: GET /api/control/corridas/6b0dee6d59085709bccb964b | 200 | 209 ms
+HTTP inicio: GET /api/control/corridas/6b0dee6f59085709bccb9656
+HTTP fin: GET /api/control/corridas/6b0dee6f59085709bccb9656 | 200 | 209 ms
+HTTP inicio: GET /api/control/corridas/6b0dee7159085709bccb9661
+HTTP fin: GET /api/control/corridas/6b0dee7159085709bccb9661 | 200 | 203 ms
+HTTP inicio: GET /api/control/corridas/6b0dee7359085709bccb966c
+HTTP fin: GET /api/control/corridas/6b0dee7359085709bccb966c | 200 | 207 ms
+HTTP inicio: GET /api/control/corridas/6b0dee7759085709bccb9677
+HTTP fin: GET /api/control/corridas/6b0dee7759085709bccb9677 | 200 | 208 ms
+HTTP inicio: GET /api/control/corridas/6b0dee7959085709bccb9682
+HTTP fin: GET /api/control/corridas/6b0dee7959085709bccb9682 | 200 | 2688 ms
+HTTP inicio: GET /api/control/corridas/6b0dee7c59085709bccb968d
+HTTP fin: GET /api/control/corridas/6b0dee7c59085709bccb968d | 200 | 217 ms
+HTTP inicio: GET /api/control/corridas/6b0dee7e59085709bccb9698
+HTTP fin: GET /api/control/corridas/6b0dee7e59085709bccb9698 | 200 | 215 ms
+HTTP inicio: GET /api/control/corridas/6b0dee8059085709bccb96a3
+HTTP fin: GET /api/control/corridas/6b0dee8059085709bccb96a3 | 200 | 202 ms
+HTTP inicio: GET /api/control/corridas/6b0dee8259085709bccb96ae
+HTTP fin: GET /api/control/corridas/6b0dee8259085709bccb96ae | 200 | 200 ms
+HTTP inicio: GET /api/control/corridas/6b0dee8459085709bccb96b9
+HTTP fin: GET /api/control/corridas/6b0dee8459085709bccb96b9 | 200 | 204 ms
+HTTP inicio: GET /api/control/corridas/6b0dee8659085709bccb96c4
+HTTP fin: GET /api/control/corridas/6b0dee8659085709bccb96c4 | 200 | 209 ms
+HTTP inicio: GET /api/control/corridas/6b0dee8859085709bccb96cf
+HTTP fin: GET /api/control/corridas/6b0dee8859085709bccb96cf | 200 | 201 ms
+HTTP inicio: GET /api/control/corridas/6b0dee8a59085709bccb96da
+HTTP fin: GET /api/control/corridas/6b0dee8a59085709bccb96da | 200 | 208 ms
+HTTP inicio: GET /api/control/corridas/6b0dee8d59085709bccb96e5
+HTTP fin: GET /api/control/corridas/6b0dee8d59085709bccb96e5 | 200 | 203 ms
+HTTP inicio: GET /api/control/corridas/6b0dee8f59085709bccb96f0
+HTTP fin: GET /api/control/corridas/6b0dee8f59085709bccb96f0 | 200 | 207 ms
+HTTP inicio: GET /api/control/corridas/6b0dee9159085709bccb96fb
+HTTP fin: GET /api/control/corridas/6b0dee9159085709bccb96fb | 200 | 209 ms
+HTTP inicio: GET /api/control/corridas/6b0dee9359085709bccb9706
+HTTP fin: GET /api/control/corridas/6b0dee9359085709bccb9706 | 200 | 201 ms
+HTTP inicio: GET /api/control/corridas/6b0dee9559085709bccb9711
+HTTP fin: GET /api/control/corridas/6b0dee9559085709bccb9711 | 200 | 203 ms
+HTTP inicio: GET /api/control/corridas/6b0dee9759085709bccb971c
+HTTP fin: GET /api/control/corridas/6b0dee9759085709bccb971c | 200 | 209 ms
+HTTP inicio: GET /api/control/analisis-guardado/6b0dee9859085709bccb9727
+HTTP fin: GET /api/control/analisis-guardado/6b0dee9859085709bccb9727 | 200 | 308 ms
+HTTP inicio: GET /api/control/analisis/6b0dee9859085709bccb9727/grafica
+HTTP fin: GET /api/control/analisis/6b0dee9859085709bccb9727/grafica | 200 | 324 ms
+HTTP inicio: GET /api/control/analisis-guardado/6b0dee9859085709bccb973d
+HTTP fin: GET /api/control/analisis-guardado/6b0dee9859085709bccb973d | 200 | 216 ms
+HTTP inicio: GET /api/control/analisis/6b0dee9859085709bccb973d/grafica
+HTTP fin: GET /api/control/analisis/6b0dee9859085709bccb973d/grafica | 200 | 307 ms
+HTTP inicio: GET /api/control/analisis-guardado/6b0dee9959085709bccb9753
+HTTP fin: GET /api/control/analisis-guardado/6b0dee9959085709bccb9753 | 200 | 208 ms
+HTTP inicio: GET /api/control/analisis/6b0dee9959085709bccb9753/grafica
+HTTP fin: GET /api/control/analisis/6b0dee9959085709bccb9753/grafica | 200 | 311 ms
+Vuelta 2: Glucosa Empate L96 — consultas correctas
+HTTP inicio: GET /api/control/historial
+HTTP fin: GET /api/control/historial | 200 | 100 ms
+HTTP inicio: GET /api/control/corridas/6b0f1ed8cd462a2d79137864
+HTTP fin: GET /api/control/corridas/6b0f1ed8cd462a2d79137864 | 200 | 206 ms
+Vuelta 2: Glucosa Diario L98 — consultas correctas
+ESTADO FINAL
+┌───────────────────┬───────┬────────────────────────────────────────────────────────────────────┐
+│ (index)           │ total │ firma                                                              │
+├───────────────────┼───────┼────────────────────────────────────────────────────────────────────┤
+│ mediciones        │ 7711  │ '0513ca35e1d0d5310c7e3f0c0e812a690fc9665e1830d9e9d9e24f9a4c521f9d' │
+│ analisis          │ 219   │ '61a22bf7ef8ea9f7399ca4378504fe1306b7f911b6b333465e8593846854243f' │
+│ parametrocontrols │ 602   │ '102ff0c472859a0e66f126647e5a37ad6ec8b6d59008adb07fd01affb4e758ee' │
+│ corridasControl   │ 3932  │ 'a024a64a6185f532e7e11bc4ef0b795804d644761405515e6f28919f409f5b5e' │
+└───────────────────┴───────┴────────────────────────────────────────────────────────────────────┘
+┌─────────┬─────────────────────┬───────┬─────────┬───────────────────┐
+│ (index) │ coleccion           │ antes │ despues │ contenidoIdentico │
+├─────────┼─────────────────────┼───────┼─────────┼───────────────────┤
+│ 0       │ 'mediciones'        │ 7711  │ 7711    │ true              │
+│ 1       │ 'analisis'          │ 219   │ 219     │ true              │
+│ 2       │ 'parametrocontrols' │ 602   │ 602     │ true              │
+│ 3       │ 'corridasControl'   │ 3932  │ 3932    │ true              │
+└─────────┴─────────────────────┴───────┴─────────┴───────────────────┘
+RESUMEN FINAL L9.8.6 {
+  consultas: 214,
+  estados: [
+    'registrada',
+    'evaluacion_parcial',
+    'advertencia',
+    'rechazada',
+    'aceptada'
+  ],
+  exclusiones: 6,
+  reemplazos: 6,
+  conservadas: 2,
+  graficasIniciales: 18,
+  graficasSeguimiento: 6,
+  coleccionesIdenticas: 4,
+  sinCambios: true,
+  validacionesExitosas: true
+}
+Conexion con MongoDB cerrada.

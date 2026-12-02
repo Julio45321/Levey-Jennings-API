@@ -1,0 +1,46 @@
+
+INICIO DE REGRESION ESTADISTICA DE GRUBBS
+
+CORRECTO 1: cantidad correcta de mediciones
+CORRECTO 2: calculo correcto de la media
+CORRECTO 3: calculo correcto de la desviacion estandar muestral
+CORRECTO 4: calculo correcto del coeficiente de variacion
+CORRECTO 5: rechazar conjunto de 19 mediciones
+CORRECTO 6: rechazar conjunto de 21 mediciones
+CORRECTO 7: rechazar valores no numericos
+CORRECTO 8: rechazar valores infinitos
+CORRECTO 9: estadisticas con desviacion estandar igual a cero
+CORRECTO 10: coeficiente de variacion indefinido con media cero
+CORRECTO 11: grubbs sin valores atipicos
+CORRECTO 12: grubbs con exactamente 20 mediciones
+CORRECTO 13: valor critico bilateral para 20 mediciones
+CORRECTO 14: estadistico g de conjunto simetrico
+CORRECTO 15: deteccion de valor atipico superior
+CORRECTO 16: deteccion de valor atipico inferior
+CORRECTO 17: identificacion correcta de fecha sospechosa
+CORRECTO 18: empate entre extremos sin atipicidad
+CORRECTO 19: empate entre extremos con revision obligatoria
+CORRECTO 20: rechazar grubbs con menos de tres mediciones
+CORRECTO 21: rechazar grubbs con mediciones iguales
+CORRECTO 22: rechazar grubbs con valor no numerico
+CORRECTO 23: rechazar grubbs con valor infinito
+CORRECTO 24: rechazar grubbs con valor nan
+CORRECTO 25: nivel de significancia predeterminado
+CORRECTO 26: valor critico mayor al reducir significancia
+CORRECTO 27: calculo decimal exacto de z-score
+CORRECTO 28: comparacion exacta con limite superior
+CORRECTO 29: comparacion exacta con limite inferior
+CORRECTO 30: calculo decimal de limite superior
+CORRECTO 31: calculo decimal de limite inferior
+CORRECTO 32: rechazar desviacion estandar igual a cero
+CORRECTO 33: rechazar desviacion estandar negativa
+
+RESUMEN FINAL H9.2.2
+{
+  totalPruebas: 33,
+  pruebasExitosas: 33,
+  pruebasFallidas: 0,
+  porcentajeExitoso: 100,
+  pruebaExitosa: true,
+  operacionesMongoDB: 0
+}

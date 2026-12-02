@@ -1,3 +1,4 @@
+const { verificarServidor, solicitarSeguro } = require('./seguridadRegresionL987');
 require('dotenv').config({quiet:true});
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
@@ -11,7 +12,7 @@ const hoy = obtenerFechaLaboratorio();
 const fecha = d => new Date(Date.parse(hoy+'T12:00:00Z')+d*86400000).toISOString().slice(0,10);
 const dia = f => new Date(f).toISOString().slice(0,10);
 async function post(ruta,body){
- const r=await fetch('http://127.0.0.1:3000/api/control/'+ruta,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const r=await solicitarSeguro('http://127.0.0.1:3000/api/control/'+ruta,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  const datos=await r.json();
  assert.equal(r.status,201,JSON.stringify(datos));
  return datos;
@@ -51,6 +52,7 @@ async function caso(nombre,n,c,z,regla){
  console.log(nombre,'equivalencia verificada',x.estado);
 }
 async function main(){
+  await verificarServidor();
  assert.equal(process.env.MODO_PRUEBAS,'true');assert.equal(process.env.CONFIRMAR_SERVIDOR_PRUEBAS,'westgard_integracion_test');
  await mongoose.connect(process.env.MONGODB_URI,{dbName:'westgard_integracion_test',autoIndex:false,autoCreate:false});
  assert.equal(mongoose.connection.name,'westgard_integracion_test');
@@ -62,7 +64,9 @@ async function main(){
  assert.equal(cantidades.corridas,0);assert.equal(cantidades.mediciones,0);assert.equal(cantidades.analisis,0);
  }
  const casos=[...[ [1,1],[1,2],[2,1],[2,2],[3,1],[3,2] ].map(([n,c])=>['normal-'+n+'-'+c,n,c,()=>0,null]),['10x',1,1,(_,d)=>d>=-9?0.5:0,'10x'],['4-1s',1,1,(_,d)=>d>=-3?1.5:0,'4-1s'],['2-2s',1,1,(_,d)=>d>=-1?2.5:0,'2-2s'],['combinada-10x',2,1,(_,d)=>d>=-4?0.5:0,'10x'],['1-3s',1,1,(_,d)=>d===0?4:0,'1-3s'],['1-2s',1,1,(_,d)=>d===0?2.5:0,'1-2s']];
- for(const args of casos){try{await caso(...args);resultados.push({caso:args[0],estado:'correcto'});}catch(e){console.error(args[0],e);resultados.push({caso:args[0],estado:'fallido'});}}
+ for(const args of casos){try{await caso(...args);resultados.push({caso:args[0],estado:'correcto'});}catch(e){
+    if (e?.interrupcionHTTP) throw e;
+console.error(args[0],e);resultados.push({caso:args[0],estado:'fallido'});}}
  console.table(resultados);const exitosas=resultados.filter(r=>r.estado==='correcto').length;
  console.log('RESUMEN L86',{totalPruebas:casos.length,pruebasExitosas:exitosas,pruebasFallidas:casos.length-exitosas,prefijo});if(exitosas!==casos.length)process.exitCode=1;
 }

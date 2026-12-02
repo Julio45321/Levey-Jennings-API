@@ -1,3 +1,4 @@
+const { verificarServidor, solicitarSeguro } = require('./seguridadRegresionL987');
 require('dotenv').config();
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
@@ -7,6 +8,7 @@ const Parametro = require('../models/parametroControl');
 const { obtenerFechaLaboratorio } = require('../utils/fechasLaboratorio');
 
 async function main() {
+  await verificarServidor();
     assert.equal(process.env.MODO_PRUEBAS, 'true');
     assert.equal(process.env.CONFIRMAR_SERVIDOR_PRUEBAS, 'westgard_integracion_test');
     await mongoose.connect(process.env.MONGODB_URI, {dbName:'westgard_integracion_test',autoIndex:false,autoCreate:false});
@@ -28,7 +30,7 @@ async function main() {
             const mediciones = d.flatMap((cantidad,j)=>Array.from({length:cantidad},(_,k)=>({nivelControl:'Nivel '+(j+1),tipoNivel:['bajo','normal','alto'][j],numeroMedicion:k+1,fecha,valor:100*(j+1)+(j===0&&k===0?2*z:0)})));
             const N=mediciones.length;
             const body={...identidad,fechaCorrida:fecha,numeroNiveles:d.length,medicionesPorNivel:bloqueado?null:d[0],N,mediciones};
-            const r=await fetch('http://127.0.0.1:3000/api/control/registrar-corrida',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+            const r=await solicitarSeguro('http://127.0.0.1:3000/api/control/registrar-corrida',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
             const datos=await r.json();
             if(bloqueado){
                 assert.equal(r.status,409,JSON.stringify(datos));
@@ -61,16 +63,18 @@ async function main() {
                     assert.equal(m.zScore,(m.valor-p.media)/2);
                     assert.ok(ev.medicionesEvaluadas.some(e=>String(e.medicionId)===String(m._id)&&e.esCorridaActual===true));
                 }
-                const consulta=await fetch('http://127.0.0.1:3000/api/control/corridas/'+datos.corridaId);
+                const consulta=await solicitarSeguro('http://127.0.0.1:3000/api/control/corridas/'+datos.corridaId);
                 assert.equal(consulta.status,200);
                 assert.equal((await consulta.json()).mediciones.length,N);
-                const duplicada=await fetch('http://127.0.0.1:3000/api/control/registrar-corrida',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+                const duplicada=await solicitarSeguro('http://127.0.0.1:3000/api/control/registrar-corrida',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
                 assert.equal(duplicada.status,409);
                 assert.equal(await Corrida.countDocuments(identidad),1);
                 assert.equal(await Medicion.countDocuments(identidad),N);
             }
             resultados.push({distribucion:d.join('+'),escenario:bloqueado?'bloqueo':z?'rechazo':'parcial',estado:'correcto'});
-        }catch(e){resultados.push({distribucion:d.join('+'),escenario:bloqueado?'bloqueo':z?'rechazo':'parcial',estado:'fallido',error:e.message});console.error(e);}
+        }catch(e){
+    if (e?.interrupcionHTTP) throw e;
+resultados.push({distribucion:d.join('+'),escenario:bloqueado?'bloqueo':z?'rechazo':'parcial',estado:'fallido',error:e.message});console.error(e);}
     }
     console.table(resultados);
     const exitosas=resultados.filter(r=>r.estado==='correcto').length;

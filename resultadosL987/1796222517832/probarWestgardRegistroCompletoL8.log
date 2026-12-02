@@ -1,0 +1,122 @@
+Servidor de pruebas verificado: westgard_integracion_test
+Base de datos: westgard_integracion_test
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 14439 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 409 | 204 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 7306 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 409 | 207 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 20444 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 409 | 212 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 10170 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 409 | 207 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 26651 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 409 | 217 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 13139 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 409 | 211 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 15507 ms
+Evidencia historica verificada: {
+  caso: 'historica-10x',
+  regla: '10x',
+  fechaDeteccion: '2026-11-16',
+  origen: 'historico_por_nivel',
+  totalMediciones: 10,
+  medicionesHistoricas: 9,
+  medicionesActuales: 1
+}
+historica-10x primera alerta 2026-11-16
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 409 | 204 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 15299 ms
+Evidencia historica verificada: {
+  caso: 'historica-4-1s',
+  regla: '4-1s',
+  fechaDeteccion: '2026-11-10',
+  origen: 'historico_por_nivel',
+  totalMediciones: 4,
+  medicionesHistoricas: 3,
+  medicionesActuales: 1
+}
+historica-4-1s primera alerta 2026-11-10
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 409 | 202 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 18095 ms
+Evidencia historica verificada: {
+  caso: 'historica-2-2s',
+  regla: '2-2s',
+  fechaDeteccion: '2026-11-08',
+  origen: 'historico_por_nivel',
+  totalMediciones: 2,
+  medicionesHistoricas: 1,
+  medicionesActuales: 1
+}
+historica-2-2s primera alerta 2026-11-08
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 409 | 198 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 23105 ms
+Evidencia historica verificada: {
+  caso: 'combinada-10x',
+  regla: '10x',
+  fechaDeteccion: '2026-11-11',
+  origen: 'combinado',
+  totalMediciones: 10,
+  medicionesHistoricas: 8,
+  medicionesActuales: 2
+}
+combinada-10x primera alerta 2026-11-11
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 409 | 208 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 14349 ms
+rechazo-1-3s primera alerta 2026-11-07
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 409 | 203 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 14386 ms
+advertencia-1-2s primera alerta 2026-11-07
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 409 | 204 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 26520 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 409 | 214 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 409 | 410 ms
+┌─────────┬──────────────────────────┬────────────┐
+│ (index) │ nombre                   │ estado     │
+├─────────┼──────────────────────────┼────────────┤
+│ 0       │ 'normal-1-1'             │ 'correcto' │
+│ 1       │ 'normal-1-2'             │ 'correcto' │
+│ 2       │ 'normal-2-1'             │ 'correcto' │
+│ 3       │ 'normal-2-2'             │ 'correcto' │
+│ 4       │ 'normal-3-1'             │ 'correcto' │
+│ 5       │ 'normal-3-2'             │ 'correcto' │
+│ 6       │ 'historica-10x'          │ 'correcto' │
+│ 7       │ 'historica-4-1s'         │ 'correcto' │
+│ 8       │ 'historica-2-2s'         │ 'correcto' │
+│ 9       │ 'combinada-10x'          │ 'correcto' │
+│ 10      │ 'rechazo-1-3s'           │ 'correcto' │
+│ 11      │ 'advertencia-1-2s'       │ 'correcto' │
+│ 12      │ 'mixta'                  │ 'correcto' │
+│ 13      │ 'parametros-no-vigentes' │ 'correcto' │
+└─────────┴──────────────────────────┴────────────┘
+RESUMEN FINAL L8 {
+  totalPruebas: 14,
+  pruebasExitosas: 14,
+  pruebasFallidas: 0,
+  prefijo: 'L8-FICTICIO-1796223212889'
+}

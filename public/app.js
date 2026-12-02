@@ -2044,6 +2044,8 @@ document.addEventListener("DOMContentLoaded", () => {
     .k3-cantidad { font-size:26px; font-weight:700; color:#174b70; }
     #contenedorResultadosPorNivel .bloque-nivel-control { padding:14px; }
     #contenedorResultadosPorNivel .campo { margin-bottom:8px; }
+    .btn-medicion-dinamica { width:100%; margin-top:8px; padding:9px; border:1px solid #b9cfe0; border-radius:6px; background:#f1f6fa; color:#174b70; cursor:pointer; }
+    .btn-medicion-dinamica:disabled { opacity:.5; cursor:default; }
     @media(max-width:650px) { .k3-fila-principal,.k3-fila-datos { grid-template-columns:1fr; gap:4px; } }
   `;
   document.head.append(estiloK3);
@@ -2065,11 +2067,9 @@ document.addEventListener("DOMContentLoaded", () => {
   guardar.disabled = true;
   el("btnConfigurarNiveles").onclick = () => { if (!ocupado) modal.hidden=false; };
   el("btnCancelarNiveles").onclick = () => { modal.hidden=true; };
-  el("btnGuardarNiveles").onclick = () => {
-    if (ocupado) return;
-    if (el("tipoNivel3").value && !el("tipoNivel2").value) return alert("Habilita primero el nivel 2.");
-    niveles = [1,2,3].filter(i=>el(`tipoNivel${i}`).value).map(i=>({nombre:`Nivel ${i}`,tipo:el(`tipoNivel${i}`).value,cantidad:Number(el(`cantidadNivel${i}`).value)}));
-    actualizarCapturaCompletaL3(niveles);
+  // actualizar los campos diarios sin perder las mediciones existentes
+  function renderizarDiario(conservar = true) {
+    const valores = new Map(conservar ? [...resultados.querySelectorAll("input")].map(c => [c.id, c.value]) : []);
     resultados.replaceChildren();
     for (const nivel of niveles) {
       const bloque = document.createElement("div");
@@ -2079,21 +2079,46 @@ document.addEventListener("DOMContentLoaded", () => {
         const campo=document.createElement("div"); campo.className="campo";
         const id=`resultado-${nivel.nombre.replace(" ","-")}-${j}`;
         campo.innerHTML=`<label for="${id}">Medición ${j}</label><input id="${id}" type="number" step="any" required class="resultado-control">`;
+        campo.querySelector("input").value = valores.get(id) || "";
         bloque.append(campo);
       }
+      const boton = document.createElement("button");
+      boton.type = "button";
+      boton.className = "btn-medicion-dinamica";
+      boton.textContent = nivel.cantidad === 1 ? "+ Agregar medición" : "− Quitar medición";
+      boton.disabled = ocupado || guardado;
+      boton.onclick = () => {
+        if (ocupado || guardado) return;
+        if (nivel.cantidad === 2) {
+          const segundo = el(`resultado-${nivel.nombre.replace(" ", "-")}-2`);
+          if (segundo.value.trim() && !confirm("¿Quitar la segunda medición y descartar su valor?")) return;
+          segundo.value = "";
+        }
+        nivel.cantidad = nivel.cantidad === 1 ? 2 : 1;
+        el(`cantidadNivel${niveles.indexOf(nivel)+1}`).value = String(nivel.cantidad);
+        renderizarDiario();
+      };
+      bloque.append(boton);
       resultados.append(bloque);
     }
     resultados.style.gridTemplateColumns="repeat(auto-fit,minmax(180px,1fr))";
     el("resumenNiveles").textContent=niveles.map(n=>`${n.nombre}: ${n.tipo} (${n.cantidad})`).join(" | ");
     const distribucion=niveles.map(n=>n.cantidad);
     el("resumenEstrategiaWestgard").textContent=`Distribución ${distribucion.join("+")} — N = ${distribucion.reduce((a,b)=>a+b,0)}`+(new Set(distribucion).size>1?". Seguimiento Westgard no uniforme aún no habilitado.":"");
+  }
+  el("btnGuardarNiveles").onclick = () => {
+    if (ocupado) return;
+    if (el("tipoNivel3").value && !el("tipoNivel2").value) return alert("Habilita primero el nivel 2.");
+    niveles = [1,2,3].filter(i=>el(`tipoNivel${i}`).value).map(i=>({nombre:`Nivel ${i}`,tipo:el(`tipoNivel${i}`).value,cantidad:Number(el(`cantidadNivel${i}`).value)}));
+    actualizarCapturaCompletaL3(niveles);
+    renderizarDiario(false);
     modal.hidden=true; el("seccionResultadosPorNivel").hidden=false;
     el("seccionProgresoGrubbs").hidden=true; mensaje.textContent=""; guardado=false; guardar.disabled=false; void actualizarProgresoL954();
   };
   for(const id of ["prueba","loteControl","equipoControl"]) el(id).addEventListener("input",()=>{
     if(ocupado) return;
     el("seccionProgresoGrubbs").hidden=true;
-    if(guardado){ resultados.querySelectorAll("input").forEach(c=>c.value=""); guardado=false; guardar.disabled=false; }
+    if(guardado){ resultados.querySelectorAll("input").forEach(c=>c.value=""); guardado=false; guardar.disabled=false; renderizarDiario(); }
   });
   guardar.onclick=async()=>{
     if(ocupado||guardado||!niveles.length)return;
@@ -2109,7 +2134,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const cantidades=new Set(niveles.map(n=>n.cantidad));
     const datos={prueba,lote,equipo,fechaCorrida,numeroNiveles:niveles.length,medicionesPorNivel:cantidades.size===1?niveles[0].cantidad:null,N:mediciones.length,mediciones};
     ocupado=true; guardar.disabled=true;
-    const controles=[el("prueba"),el("loteControl"),el("equipoControl"),el("btnConfigurarNiveles"),...resultados.querySelectorAll("input")];
+    const controles=[el("prueba"),el("loteControl"),el("equipoControl"),el("btnConfigurarNiveles"),...resultados.querySelectorAll("input, button")];
     controles.forEach(c=>c.disabled=true);
     mensaje.textContent="Guardando corrida..."; mensaje.style.color="#123b5d";
     try{
@@ -2125,7 +2150,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const enlace = elementoK8("a", "Consultar corrida en Historial", mensaje);
       enlace.href = enlaceHistorialL98({prueba,lote,equipo,corridaId:d.corridaId});
     }catch(e){mensaje.style.color="red";mensaje.textContent=e.message+". Si hubo un fallo de conexión, verifica si se guardó antes de reintentar.";}
-    finally{ocupado=false;controles.forEach(c=>c.disabled=false);guardar.disabled=guardado;}
+    finally{ocupado=false;controles.forEach(c=>c.disabled=false);guardar.disabled=guardado; resultados.querySelectorAll(".btn-medicion-dinamica").forEach(c=>c.disabled=guardado);}
   };
 });
 

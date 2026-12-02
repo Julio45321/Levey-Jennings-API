@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 const assert = require("node:assert/strict");
 
@@ -8,11 +7,12 @@ const Analisis = require("../models/analisis");
 const Medicion = require("../models/medicion");
 
 const BASE_DATOS = "westgard_integracion_test";
-const API = "http://localhost:3000/api/control";
+const API = "http://127.0.0.1:3000/api/control";
 
 const IDENTIFICADOR_PRUEBA =
-    "6b099205ccc0ad42d578a891";
+    new mongoose.Types.ObjectId().toString();
 
+const { obtenerFechaLaboratorio } = require("../utils/fechasLaboratorio");
 const TOTAL_PRUEBAS = 16;
 
 let pruebasExitosas = 0;
@@ -27,7 +27,11 @@ async function solicitar(
     cuerpo = null,
     encabezados = {}
 ) {
+    const inicio = Date.now();
+    console.log(`HTTP inicio: ${metodo} ${ruta}`);
     const respuesta = await fetch(`${API}${ruta}`, {
+        signal: AbortSignal.timeout(120000),
+        redirect: "error",
         method: metodo,
         headers: {
             "Content-Type": "application/json",
@@ -39,6 +43,7 @@ async function solicitar(
     });
 
     const datos = await respuesta.json();
+    console.log(`HTTP fin: ${metodo} ${ruta} | ${respuesta.status} | ${Date.now() - inicio} ms`);
 
     assert.equal(
         respuesta.status,
@@ -92,7 +97,7 @@ async function ejecutarPruebas() {
         "Responsable ficticio H9";
 
     const fechaReemplazo =
-        new Date().toISOString().slice(0, 10);
+        obtenerFechaLaboratorio();
 
     const claveIdempotencia =
         `reemplazo-h9-${IDENTIFICADOR_PRUEBA}`;
@@ -139,6 +144,32 @@ async function ejecutarPruebas() {
             "Base de datos:",
             mongoose.connection.name
         );
+
+        // comprobar el servidor real antes de generar datos ficticios
+        const estadoHttp = await fetch("http://127.0.0.1:3000/api/sistema/estado", {
+            signal: AbortSignal.timeout(10000), cache: "no-store", redirect: "error"
+        });
+        assert.equal(estadoHttp.status, 200);
+        const estado = await estadoHttp.json();
+        assert.equal(estado.estado, "operativo");
+        assert.equal(estado.modoPruebas, true);
+        assert.equal(estado.baseDatos, BASE_DATOS);
+        assert.equal(estado.mongoDBConectado, true);
+        console.log("Identificador de prueba:", IDENTIFICADOR_PRUEBA);
+        const identidad = {
+            prueba: `Glucosa Revision H9 ${IDENTIFICADOR_PRUEBA}`,
+            lote: "LOTE-FICTICIO-H9-REVISION",
+            equipo: "Analizador ficticio H9"
+        };
+        const mediciones = Array.from({ length: 20 }, (_, i) => {
+            const dia = new Date(`${fechaReemplazo}T12:00:00Z`);
+            dia.setUTCDate(dia.getUTCDate() - 25 + i);
+            return { fecha: dia.toISOString().slice(0, 10), valor: i === 19 ? 150 : i % 2 ? 101 : 99 };
+        });
+        const registro = await solicitar("POST", "/registrar-completo", 201, {
+            ...identidad, niveles: [{ nombre: "Nivel 1", tipo: "normal", mediciones }]
+        });
+        assert.equal(registro.totalMedicionesGuardadas, 20);
 
         // prueba 1: recuperar el analisis pendiente
 

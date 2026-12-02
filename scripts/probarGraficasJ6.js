@@ -1,3 +1,4 @@
+const { verificarServidor, solicitarSeguro } = require('./seguridadRegresionL987');
 require("dotenv").config({ quiet: true });
 
 const mongoose = require("mongoose");
@@ -14,11 +15,11 @@ const {
 } = require("../utils/grafica");
 
 const BASE_DATOS = "westgard_integracion_test";
-const API = "http://localhost:3000";
+const API = "http://127.0.0.1:3000";
 
 const carpetaGraficas = path.join(
   __dirname,
-  "graficasJ6"
+  "graficasJ6", String(Date.now())
 );
 
 const resumen = {
@@ -53,6 +54,8 @@ async function ejecutarPrueba(nombre, funcion) {
     console.log(`[CORRECTA] ${nombre}`);
 
   } catch (error) {
+    if (error?.interrupcionHTTP) throw error;
+
 
     resumen.pruebasFallidas++;
 
@@ -99,7 +102,7 @@ function verificarPNG(buffer) {
 
 async function solicitarGrafica(ruta, nombreArchivo) {
 
-  const respuesta = await fetch(`${API}${ruta}`);
+  const respuesta = await solicitarSeguro(`${API}${ruta}`);
 
   if (respuesta.status !== 200) {
 
@@ -217,6 +220,7 @@ async function verificarCantidadesSeguimiento(headers, escenario, fecha) {
 // ejecutar las pruebas principales
 
 async function main() {
+  await verificarServidor();
 
   assert.equal(
     process.env.MODO_PRUEBAS,
@@ -487,7 +491,7 @@ async function main() {
     "Validacion de filtros incorrectos",
     async () => {
 
-      const respuesta = await fetch(
+      const respuesta = await solicitarSeguro(
         `${API}/api/control/grafica`
       );
 
@@ -508,7 +512,7 @@ async function main() {
         version: "0"
       };
 
-      const versionInvalida = await fetch(
+      const versionInvalida = await solicitarSeguro(
         `${API}${construirRuta(filtros)}`
       );
 
@@ -525,7 +529,7 @@ async function main() {
         "VERSION_INVALIDA"
       );
 
-      const rangoInvalido = await fetch(
+      const rangoInvalido = await solicitarSeguro(
         `${API}${construirRuta({
           ...filtros,
           version: "1",
@@ -645,7 +649,7 @@ async function main() {
     carpetaGraficas
   );
 
-  if (resumen.pruebasFallidas > 0) {
+  if (resumen.pruebasFallidas > 0 || resumen.pruebasOmitidas > 0 || resumen.pruebasExitosas !== 12) {
     process.exitCode = 1;
   }
 

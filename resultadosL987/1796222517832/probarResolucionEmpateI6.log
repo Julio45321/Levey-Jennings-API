@@ -1,0 +1,92 @@
+◇ injected env (2) from .env
+Servidor de pruebas verificado: westgard_integracion_test
+
+Base de datos: westgard_integracion_test
+
+Analisis ficticio: 6b102eae9c71c99721f8ae7e
+HTTP inicio: GET /api/control/evidencia-empate/6b102eae9c71c99721f8ae7e
+HTTP fin: GET /api/control/evidencia-empate/6b102eae9c71c99721f8ae7e | 200 | 248 ms
+
+[correcto] Consultar evidencia del empate
+HTTP inicio: PATCH /api/control/resolver-empate/6b102eae9c71c99721f8ae7e
+HTTP fin: PATCH /api/control/resolver-empate/6b102eae9c71c99721f8ae7e | 409 | 334 ms
+
+[correcto] Rechazar una firma incorrecta
+HTTP inicio: PATCH /api/control/resolver-empate/6b102eae9c71c99721f8ae7e
+HTTP fin: PATCH /api/control/resolver-empate/6b102eae9c71c99721f8ae7e | 400 | 4 ms
+
+[correcto] Rechazar una investigacion sin observaciones
+HTTP inicio: PATCH /api/control/resolver-empate/6b102eae9c71c99721f8ae7e
+HTTP fin: PATCH /api/control/resolver-empate/6b102eae9c71c99721f8ae7e | 400 | 4 ms
+
+[correcto] Rechazar una exclusion sin responsable
+HTTP inicio: PATCH /api/control/resolver-empate/6b102eae9c71c99721f8ae7e
+HTTP fin: PATCH /api/control/resolver-empate/6b102eae9c71c99721f8ae7e | 400 | 328 ms
+
+[correcto] Impedir excluir una medicion no extrema
+HTTP inicio: PATCH /api/control/resolver-empate/6b102eae9c71c99721f8ae7e
+HTTP fin: PATCH /api/control/resolver-empate/6b102eae9c71c99721f8ae7e | 200 | 562 ms
+
+[correcto] Documentar la conservacion sin aprobar el empate
+
+[correcto] Verificar la investigacion guardada en mongodb
+HTTP inicio: POST /api/control/analisis/6b102eae9c71c99721f8ae7e/registrar-parametros
+HTTP fin: POST /api/control/analisis/6b102eae9c71c99721f8ae7e/registrar-parametros | 409 | 223 ms
+
+[correcto] Impedir generar parametros con empate significativo
+HTTP inicio: PATCH /api/control/resolver-empate/6b102eae9c71c99721f8ae7e
+HTTP fin: PATCH /api/control/resolver-empate/6b102eae9c71c99721f8ae7e | 200 | 710 ms
+
+[correcto] Excluir una medicion extrema con documentacion
+
+[correcto] Verificar el historial de ambas investigaciones
+HTTP inicio: POST /api/control/agregar-reemplazo/6b102eae9c71c99721f8ae7e
+HTTP fin: POST /api/control/agregar-reemplazo/6b102eae9c71c99721f8ae7e | 201 | 1545 ms
+
+[correcto] Registrar el primer reemplazo con trazabilidad
+
+[correcto] Detectar el segundo valor atipico
+HTTP inicio: POST /api/control/agregar-reemplazo/6b102eae9c71c99721f8ae7e
+HTTP fin: POST /api/control/agregar-reemplazo/6b102eae9c71c99721f8ae7e | 200 | 115 ms
+
+[correcto] Impedir duplicar el primer reemplazo
+HTTP inicio: PATCH /api/control/revisar-medicion/6b102eae9c71c99721f8ae92
+HTTP fin: PATCH /api/control/revisar-medicion/6b102eae9c71c99721f8ae92 | 200 | 841 ms
+
+[correcto] Excluir el segundo valor atipico
+HTTP inicio: POST /api/control/agregar-reemplazo/6b102eae9c71c99721f8ae7e
+HTTP fin: POST /api/control/agregar-reemplazo/6b102eae9c71c99721f8ae7e | 201 | 1397 ms
+
+[correcto] Registrar el segundo reemplazo
+
+[correcto] Detectar el nuevo atipico sin perder su trazabilidad
+HTTP inicio: PATCH /api/control/revisar-medicion/6b102eb4c01bff3fb62ce783
+HTTP fin: PATCH /api/control/revisar-medicion/6b102eb4c01bff3fb62ce783 | 200 | 883 ms
+
+[correcto] Conservar el segundo reemplazo tras su investigacion
+
+Estadisticas finales:
+{
+  media: 100.05,
+  desviacionEstandar: 0.2236,
+  coeficienteVariacion: 0.2235,
+  totalRegistradas: 22,
+  totalValidas: 20,
+  totalExcluidas: 2,
+  totalPendientes: 0,
+  estado: 'completo'
+}
+
+[correcto] Verificar las estadisticas y los conteos definitivos
+
+Conexion con MongoDB cerrada.
+
+RESUMEN FINAL DEL BLOQUE I6
+{
+  pruebasPlanificadas: 18,
+  pruebasEjecutadas: 18,
+  pruebasExitosas: 18,
+  pruebasFallidas: 0,
+  pruebasNoEjecutadas: 0,
+  analisisId: '6b102eae9c71c99721f8ae7e'
+}

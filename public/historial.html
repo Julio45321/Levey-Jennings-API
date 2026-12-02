@@ -9,6 +9,30 @@
     <title>Historial de Control de Calidad</title>
 
     <link rel="stylesheet" href="estilos.css">
+
+    <style>
+      #trazabilidadHistorialGrubbs { margin-top:24px; color:#123b5d; }
+      #trazabilidadHistorialGrubbs .traza-contadores { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:16px 0; }
+      .traza-contadores > div { background:#f2f6fa; border:1px solid #d5e1ed; border-radius:10px; padding:14px; }
+      .traza-contadores span { display:block; font-size:.85rem; color:#45647d; }
+      .traza-contadores strong { display:block; font-size:1.8rem; margin-top:6px; }
+      #trazabilidadHistorialGrubbs .traza-medicion { border:1px solid #d5e1ed; border-radius:12px; padding:18px; margin:12px 0; overflow-wrap:anywhere; }
+      .traza-original { background:#f5f8fc; }
+      .traza-reemplazo { background:#fff; }
+      .traza-cabecera { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+      .traza-cabecera h4 { margin:0; font-size:1rem; }
+      .traza-etiqueta { border-radius:20px; padding:4px 10px; font-size:.8rem; font-weight:600; }
+      .traza-roja { background:#fee2e2; color:#b42318; }
+      .traza-verde { background:#dcfce7; color:#166534; }
+      .traza-ambar { background:#fef3c7; color:#92400e; }
+      .traza-fecha { color:#64748b; font-size:.85rem; }
+      .traza-valor { display:block; font-size:2rem; color:#123b5d; }
+      .traza-medicion hr { border:0; border-top:1px solid #d5e1ed; margin:14px 0; }
+      .traza-medicion p { margin:8px 0; line-height:1.5; }
+      .traza-flecha { text-align:center; font-size:1.7rem; color:#64748b; }
+      .traza-pie { border-top:1px solid #d5e1ed; padding-top:14px; font-weight:600; }
+      @media(max-width:600px) { #trazabilidadHistorialGrubbs .traza-contadores { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    </style>
 </head>
 
 <body>

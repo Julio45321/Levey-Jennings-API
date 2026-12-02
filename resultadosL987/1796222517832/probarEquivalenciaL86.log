@@ -1,0 +1,109 @@
+Servidor de pruebas verificado: westgard_integracion_test
+transaccion anterior normal-3-1 { corridas: 0, mediciones: 0, analisis: 0, parametros: 3 }
+transaccion anterior normal-3-2 { corridas: 0, mediciones: 0, analisis: 0, parametros: 3 }
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 14227 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 14309 ms
+HTTP inicio: POST /api/control/registrar-corrida
+HTTP fin: POST /api/control/registrar-corrida | 201 | 822 ms
+normal-1-1 equivalencia verificada aceptada
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 7252 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 7210 ms
+HTTP inicio: POST /api/control/registrar-corrida
+HTTP fin: POST /api/control/registrar-corrida | 201 | 805 ms
+normal-1-2 equivalencia verificada aceptada
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 20485 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 21072 ms
+HTTP inicio: POST /api/control/registrar-corrida
+HTTP fin: POST /api/control/registrar-corrida | 201 | 1114 ms
+normal-2-1 equivalencia verificada aceptada
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 10156 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 10331 ms
+HTTP inicio: POST /api/control/registrar-corrida
+HTTP fin: POST /api/control/registrar-corrida | 201 | 1130 ms
+normal-2-2 equivalencia verificada aceptada
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 26764 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 27635 ms
+HTTP inicio: POST /api/control/registrar-corrida
+HTTP fin: POST /api/control/registrar-corrida | 201 | 1473 ms
+normal-3-1 equivalencia verificada aceptada
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 13161 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 13784 ms
+HTTP inicio: POST /api/control/registrar-corrida
+HTTP fin: POST /api/control/registrar-corrida | 201 | 1438 ms
+normal-3-2 equivalencia verificada aceptada
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 14547 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 14464 ms
+HTTP inicio: POST /api/control/registrar-corrida
+HTTP fin: POST /api/control/registrar-corrida | 201 | 825 ms
+10x equivalencia verificada rechazada
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 14444 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 14732 ms
+HTTP inicio: POST /api/control/registrar-corrida
+HTTP fin: POST /api/control/registrar-corrida | 201 | 828 ms
+4-1s equivalencia verificada rechazada
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 14674 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 14411 ms
+HTTP inicio: POST /api/control/registrar-corrida
+HTTP fin: POST /api/control/registrar-corrida | 201 | 817 ms
+2-2s equivalencia verificada rechazada
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 20538 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 20485 ms
+HTTP inicio: POST /api/control/registrar-corrida
+HTTP fin: POST /api/control/registrar-corrida | 201 | 1150 ms
+combinada-10x equivalencia verificada rechazada
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 15570 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 14474 ms
+HTTP inicio: POST /api/control/registrar-corrida
+HTTP fin: POST /api/control/registrar-corrida | 201 | 819 ms
+1-3s equivalencia verificada rechazada
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 14473 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 14524 ms
+HTTP inicio: POST /api/control/registrar-corrida
+HTTP fin: POST /api/control/registrar-corrida | 201 | 819 ms
+1-2s equivalencia verificada advertencia
+┌─────────┬─────────────────┬────────────┐
+│ (index) │ caso            │ estado     │
+├─────────┼─────────────────┼────────────┤
+│ 0       │ 'normal-1-1'    │ 'correcto' │
+│ 1       │ 'normal-1-2'    │ 'correcto' │
+│ 2       │ 'normal-2-1'    │ 'correcto' │
+│ 3       │ 'normal-2-2'    │ 'correcto' │
+│ 4       │ 'normal-3-1'    │ 'correcto' │
+│ 5       │ 'normal-3-2'    │ 'correcto' │
+│ 6       │ '10x'           │ 'correcto' │
+│ 7       │ '4-1s'          │ 'correcto' │
+│ 8       │ '2-2s'          │ 'correcto' │
+│ 9       │ 'combinada-10x' │ 'correcto' │
+│ 10      │ '1-3s'          │ 'correcto' │
+│ 11      │ '1-2s'          │ 'correcto' │
+└─────────┴─────────────────┴────────────┘
+RESUMEN L86 {
+  totalPruebas: 12,
+  pruebasExitosas: 12,
+  pruebasFallidas: 0,
+  prefijo: 'L86-FICTICIO-1796223449460'
+}

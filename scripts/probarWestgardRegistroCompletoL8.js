@@ -1,3 +1,4 @@
+const { verificarServidor, solicitarSeguro } = require('./seguridadRegresionL987');
 require('dotenv').config({quiet:true});
 const assert=require('node:assert/strict');
 const mongoose=require('mongoose');
@@ -10,7 +11,7 @@ const prefijo='L8-FICTICIO-'+Date.now();
 const resultados=[];
 const fecha=(dias)=>new Date(Date.parse(obtenerFechaLaboratorio()+'T12:00:00Z')+dias*86400000).toISOString().slice(0,10);
 async function enviar(b){
- const r=await fetch('http://127.0.0.1:3000/api/control/registrar-completo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+ const r=await solicitarSeguro('http://127.0.0.1:3000/api/control/registrar-completo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
  return {status:r.status,datos:await r.json()};
 }
 async function caso(nombre,n,c,z,regla,opciones={}){
@@ -232,9 +233,12 @@ if (regla) {
    const repetida=await enviar(b);assert.equal(repetida.status,409);assert.equal(await Corrida.countDocuments(identidad),cs.length);assert.equal(await Medicion.countDocuments(identidad),ms.length);
   }
   resultados.push({nombre,estado:'correcto'});
- }catch(e){console.error(nombre,e);resultados.push({nombre,estado:'fallido',error:e.message});}
+ }catch(e){
+    if (e?.interrupcionHTTP) throw e;
+console.error(nombre,e);resultados.push({nombre,estado:'fallido',error:e.message});}
 }
 async function main(){
+  await verificarServidor();
  assert.equal(process.env.MODO_PRUEBAS,'true');assert.equal(process.env.CONFIRMAR_SERVIDOR_PRUEBAS,'westgard_integracion_test');
  await mongoose.connect(process.env.MONGODB_URI,{dbName:'westgard_integracion_test',autoIndex:false,autoCreate:false});assert.equal(mongoose.connection.name,'westgard_integracion_test');
  console.log('Base de datos:',mongoose.connection.name);

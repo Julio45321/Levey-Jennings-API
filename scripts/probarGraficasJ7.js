@@ -1,3 +1,4 @@
+const { verificarServidor, solicitarSeguro } = require('./seguridadRegresionL987');
 require('dotenv').config();
 const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
@@ -7,9 +8,11 @@ const Medicion = require('../models/medicion');
 const Corrida = require('../models/corridaControl');
 const Analisis = require('../models/analisis');
 const base = 'http://127.0.0.1:3000';
-const carpeta = path.join(__dirname, 'graficasJ7');
+const prefijoSeguimiento = process.argv[2];
+const prefijoGrubbs = process.argv[3];
+const carpeta = path.join(__dirname, 'graficasJ7', String(Date.now()));
 async function grafica(url, nombre, tipo, encabezados = {}) {
-    const r = await fetch(base + url);
+    const r = await solicitarSeguro(base + url);
     assert.equal(r.status, 200, r.status === 200 ? '' : await r.text());
     assert.match(r.headers.get('content-type'), /^image\/png/);
     assert.equal(r.headers.get('x-tipo-grafica'), tipo);
@@ -23,6 +26,7 @@ async function grafica(url, nombre, tipo, encabezados = {}) {
     fs.writeFileSync(path.join(carpeta,nombre+'.png'),b);
 }
 async function main() {
+  await verificarServidor();
     assert.equal(process.env.MODO_PRUEBAS,'true');
     assert.equal(process.env.CONFIRMAR_SERVIDOR_PRUEBAS,'westgard_integracion_test');
     await mongoose.connect(process.env.MONGODB_URI,{dbName:'westgard_integracion_test',autoIndex:false,autoCreate:false});
@@ -31,10 +35,14 @@ async function main() {
     const resultados=[];
     async function probar(nombre,fn){
         try { await fn(); resultados.push({nombre,estado:'correcto'}); }
-        catch(e){ console.error(nombre,e); resultados.push({nombre,estado:'fallido',error:e.message}); }
+        catch(e){
+    if (e?.interrupcionHTTP) throw e;
+ console.error(nombre,e); resultados.push({nombre,estado:'fallido',error:e.message}); }
     }
     // reutilizar exclusivamente los escenarios ficticios confirmados
-    const prefijo='J7-SEGUIMIENTO-1795813362652';
+    assert.match(prefijoSeguimiento || '', /^J7-SEGUIMIENTO-\d+$/);
+    assert.match(prefijoGrubbs || '', /^J7-GRUBBS-\d+$/);
+    const prefijo = prefijoSeguimiento;
     for(const i of [2,3,8,9,10,11]) {
         const niveles=i>=10?3:i>=8?2:1;
         for(let l=1;l<=niveles;l++) await probar(`seguimiento-${i}-nivel-${l}`,async()=>{
@@ -52,7 +60,7 @@ async function main() {
         });
     }
     for(const i of [0,1,2,3,4]) await probar('preliminar-'+i,async()=>{
-        const a=await Analisis.findOne({prueba:'J7-GRUBBS-1795813482078-'+i,nivelControl:'Nivel 1',estado:'completo'}).lean();
+        const a=await Analisis.findOne({prueba:prefijoGrubbs+'-'+i,nivelControl:'Nivel 1',estado:'completo'}).lean();
         assert.ok(a,'analisis ficticio no encontrado');
         const ms=await Medicion.find({analisisId:a._id}).sort({fecha:1,ordenAnalitico:1,_id:1}).lean();
         assert.equal(ms.length,20);

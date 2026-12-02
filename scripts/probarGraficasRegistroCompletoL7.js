@@ -1,3 +1,4 @@
+const { verificarServidor, solicitarSeguro } = require('./seguridadRegresionL987');
 require('dotenv').config({quiet:true});
 const assert=require('node:assert/strict');
 const mongoose=require('mongoose');
@@ -15,13 +16,16 @@ const orden={fecha:1,ordenAnalitico:1,_id:1};
 const dia=f=>new Date(f).toISOString().slice(0,10);
 async function probar(nombre,fn){
   try{await fn();resultados.push({nombre,estado:'correcto'});}
-  catch(e){console.error(nombre,e.message);resultados.push({nombre,estado:'fallido',error:e.message});}
+  catch(e){
+    if (e?.interrupcionHTTP) throw e;
+console.error(nombre,e.message);resultados.push({nombre,estado:'fallido',error:e.message});}
 }
 function png(b){
   assert.ok(b.length>24);assert.equal(b.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
   assert.equal(b.readUInt32BE(16),1200);assert.equal(b.readUInt32BE(20),650);
 }
 async function main(){
+  await verificarServidor();
   assert.equal(process.env.MODO_PRUEBAS,'true');
   assert.equal(process.env.CONFIRMAR_SERVIDOR_PRUEBAS,base);
   assert.match(prefijo,/^L6-FICTICIO-\d+-[a-f0-9]{8}$/);
@@ -35,7 +39,7 @@ async function main(){
     const a=aa[0];
     const ms=await Medicion.find({analisisId:a._id}).sort(orden).lean();
     const corridas=await Corrida.find(identidad).sort({_id:1}).lean();
-    const r=await fetch('http://127.0.0.1:3000/api/control/analisis/'+a._id+'/grafica');
+    const r=await solicitarSeguro('http://127.0.0.1:3000/api/control/analisis/'+a._id+'/grafica');
     if(nombre==='empate'&&l===1){
       assert.equal(a.estado,'requiere_revision_empate');assert.equal(r.status,409);assert.equal((await r.json()).estado,a.estado);
     }else{

@@ -1,0 +1,247 @@
+{
+  "resumen": {
+    "scripts": 25,
+    "exitosos": 10,
+    "fallidos": 1,
+    "noEjecutados": 14,
+    "porcentaje": 40,
+    "segundos": 18.873,
+    "carpeta": "C:\\Users\\julio\\levey-jennings-api\\resultadosL987\\1796158150758"
+  },
+  "plan": [
+    {
+      "bloque": "A",
+      "nombre": "probarRegresionGrubbs",
+      "esperadas": 33,
+      "estado": "correcto",
+      "codigo": 0,
+      "senal": null,
+      "total": 33,
+      "exitosas": 33,
+      "fallidas": 0,
+      "omitidas": 0,
+      "noEjecutadas": 0,
+      "segundos": 0.12
+    },
+    {
+      "bloque": "A",
+      "nombre": "probarModeloMedicion",
+      "esperadas": 20,
+      "estado": "correcto",
+      "codigo": 0,
+      "senal": null,
+      "total": 20,
+      "exitosas": 20,
+      "fallidas": 0,
+      "omitidas": 0,
+      "noEjecutadas": 0,
+      "segundos": 1.182
+    },
+    {
+      "bloque": "A",
+      "nombre": "probarModeloCorridaControlC",
+      "esperadas": 25,
+      "estado": "correcto",
+      "codigo": 0,
+      "senal": null,
+      "total": 25,
+      "exitosas": 25,
+      "fallidas": 0,
+      "omitidas": 0,
+      "noEjecutadas": 0,
+      "segundos": 0.933
+    },
+    {
+      "bloque": "B",
+      "nombre": "probarIntegracionWestgardA",
+      "esperadas": 10,
+      "estado": "correcto",
+      "codigo": 0,
+      "senal": null,
+      "total": 10,
+      "exitosas": 10,
+      "fallidas": 0,
+      "omitidas": 0,
+      "noEjecutadas": 0,
+      "segundos": 0.715
+    },
+    {
+      "bloque": "B",
+      "nombre": "pruebaWestgardIntegracionB",
+      "esperadas": 10,
+      "estado": "correcto",
+      "codigo": 0,
+      "senal": null,
+      "total": 10,
+      "exitosas": 10,
+      "fallidas": 0,
+      "omitidas": 0,
+      "noEjecutadas": 0,
+      "segundos": 0.782
+    },
+    {
+      "bloque": "B",
+      "nombre": "pruebaWestgardIntegracionC",
+      "esperadas": 12,
+      "estado": "correcto",
+      "codigo": 0,
+      "senal": null,
+      "total": 12,
+      "exitosas": 12,
+      "fallidas": 0,
+      "omitidas": 0,
+      "noEjecutadas": 0,
+      "segundos": 0.727
+    },
+    {
+      "bloque": "B",
+      "nombre": "pruebaWestgardIntegracionD",
+      "esperadas": 12,
+      "estado": "correcto",
+      "codigo": 0,
+      "senal": null,
+      "total": 12,
+      "exitosas": 12,
+      "fallidas": 0,
+      "omitidas": 0,
+      "noEjecutadas": 0,
+      "segundos": 0.692
+    },
+    {
+      "bloque": "B",
+      "nombre": "pruebaWestgardIntegracionF",
+      "esperadas": 16,
+      "estado": "correcto",
+      "codigo": 0,
+      "senal": null,
+      "total": 16,
+      "exitosas": 16,
+      "fallidas": 0,
+      "omitidas": 0,
+      "noEjecutadas": 0,
+      "segundos": 0.791
+    },
+    {
+      "bloque": "B",
+      "nombre": "probarWestgardJ7",
+      "esperadas": 12,
+      "estado": "correcto",
+      "codigo": 0,
+      "senal": null,
+      "total": 12,
+      "exitosas": 12,
+      "fallidas": 0,
+      "omitidas": 0,
+      "noEjecutadas": 0,
+      "segundos": 0.745
+    },
+    {
+      "bloque": "C",
+      "nombre": "probarGrubbsAutomaticoH9",
+      "esperadas": 3,
+      "estado": "correcto",
+      "codigo": 0,
+      "senal": null,
+      "total": 3,
+      "exitosas": 3,
+      "fallidas": 0,
+      "omitidas": 0,
+      "noEjecutadas": 0,
+      "segundos": 10.126
+    },
+    {
+      "bloque": "C",
+      "nombre": "probarParametrosGrubbsH9",
+      "esperadas": 17,
+      "estado": "fallido",
+      "codigo": 1,
+      "senal": null,
+      "error": "codigo de salida distinto de cero\n\n1 !== 0\n",
+      "segundos": 1.986
+    },
+    {
+      "bloque": "C",
+      "nombre": "probarRevisionReemplazoH9",
+      "esperadas": 16,
+      "estado": "no ejecutado"
+    },
+    {
+      "bloque": "C",
+      "nombre": "probarResolucionEmpateI6",
+      "esperadas": 18,
+      "estado": "no ejecutado"
+    },
+    {
+      "bloque": "C",
+      "nombre": "probarGrubbsRegistroCompletoL6",
+      "esperadas": 9,
+      "estado": "no ejecutado"
+    },
+    {
+      "bloque": "D",
+      "nombre": "probarRegistroInicialJ7",
+      "esperadas": 14,
+      "estado": "no ejecutado"
+    },
+    {
+      "bloque": "D",
+      "nombre": "probarSeguimientoJ7",
+      "esperadas": 20,
+      "estado": "no ejecutado"
+    },
+    {
+      "bloque": "D",
+      "nombre": "probarGrubbsRepetidasJ7",
+      "esperadas": 8,
+      "estado": "no ejecutado"
+    },
+    {
+      "bloque": "D",
+      "nombre": "probarRegistroCompletoL5",
+      "esperadas": 14,
+      "estado": "no ejecutado"
+    },
+    {
+      "bloque": "D",
+      "nombre": "probarGraficasJ6",
+      "esperadas": 12,
+      "estado": "no ejecutado"
+    },
+    {
+      "bloque": "D",
+      "nombre": "probarGraficasJ7",
+      "esperadas": 17,
+      "estado": "no ejecutado"
+    },
+    {
+      "bloque": "D",
+      "nombre": "probarGraficasRegistroCompletoL7",
+      "esperadas": 9,
+      "estado": "no ejecutado"
+    },
+    {
+      "bloque": "D",
+      "nombre": "probarWestgardRegistroCompletoL8",
+      "esperadas": 14,
+      "estado": "no ejecutado"
+    },
+    {
+      "bloque": "D",
+      "nombre": "probarEquivalenciaL86",
+      "esperadas": 12,
+      "estado": "no ejecutado"
+    },
+    {
+      "bloque": "E",
+      "nombre": "probarConsultaCorridasI8",
+      "esperadas": 30,
+      "estado": "no ejecutado"
+    },
+    {
+      "bloque": "E",
+      "nombre": "probarHistorialL986",
+      "esperadas": null,
+      "estado": "no ejecutado"
+    }
+  ]
+}

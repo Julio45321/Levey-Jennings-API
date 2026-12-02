@@ -1,0 +1,17 @@
+┌─────────┬─────────────────────────┬────────────┐
+│ (index) │ nombre                  │ estado     │
+├─────────┼─────────────────────────┼────────────┤
+│ 0       │ 'N1 (1x1) sin rechazo'  │ 'correcto' │
+│ 1       │ 'N1 (1x1) rechazo 1-3s' │ 'correcto' │
+│ 2       │ 'N2 (1x2) sin rechazo'  │ 'correcto' │
+│ 3       │ 'N2 (1x2) rechazo 1-3s' │ 'correcto' │
+│ 4       │ 'N2 (2x1) sin rechazo'  │ 'correcto' │
+│ 5       │ 'N2 (2x1) rechazo 1-3s' │ 'correcto' │
+│ 6       │ 'N3 (3x1) sin rechazo'  │ 'correcto' │
+│ 7       │ 'N3 (3x1) rechazo 1-3s' │ 'correcto' │
+│ 8       │ 'N4 (2x2) sin rechazo'  │ 'correcto' │
+│ 9       │ 'N4 (2x2) rechazo 1-3s' │ 'correcto' │
+│ 10      │ 'N6 (3x2) sin rechazo'  │ 'correcto' │
+│ 11      │ 'N6 (3x2) rechazo 1-3s' │ 'correcto' │
+└─────────┴─────────────────────────┴────────────┘
+{ totalPruebas: 12, pruebasExitosas: 12, pruebasFallidas: 0 }

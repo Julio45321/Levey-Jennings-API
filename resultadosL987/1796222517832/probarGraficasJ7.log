@@ -1,0 +1,63 @@
+◇ injected env (2) from .env
+Servidor de pruebas verificado: westgard_integracion_test
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 291 ms
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 278 ms
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 346 ms
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 286 ms
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 307 ms
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 309 ms
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 287 ms
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 285 ms
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 278 ms
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 315 ms
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 283 ms
+HTTP inicio: GET /api/control/grafica
+HTTP fin: GET /api/control/grafica | 200 | 287 ms
+HTTP inicio: GET /api/control/analisis/6b102fecc01bff3fb62cf01b/grafica
+HTTP fin: GET /api/control/analisis/6b102fecc01bff3fb62cf01b/grafica | 200 | 414 ms
+HTTP inicio: GET /api/control/analisis/6b102ff2c01bff3fb62cf03d/grafica
+HTTP fin: GET /api/control/analisis/6b102ff2c01bff3fb62cf03d/grafica | 200 | 307 ms
+HTTP inicio: GET /api/control/analisis/6b102ffac01bff3fb62cf07a/grafica
+HTTP fin: GET /api/control/analisis/6b102ffac01bff3fb62cf07a/grafica | 200 | 308 ms
+HTTP inicio: GET /api/control/analisis/6b103001c01bff3fb62cf0c6/grafica
+HTTP fin: GET /api/control/analisis/6b103001c01bff3fb62cf0c6/grafica | 200 | 315 ms
+HTTP inicio: GET /api/control/analisis/6b103009c01bff3fb62cf101/grafica
+HTTP fin: GET /api/control/analisis/6b103009c01bff3fb62cf101/grafica | 200 | 314 ms
+┌─────────┬──────────────────────────┬────────────┐
+│ (index) │ nombre                   │ estado     │
+├─────────┼──────────────────────────┼────────────┤
+│ 0       │ 'seguimiento-2-nivel-1'  │ 'correcto' │
+│ 1       │ 'seguimiento-3-nivel-1'  │ 'correcto' │
+│ 2       │ 'seguimiento-8-nivel-1'  │ 'correcto' │
+│ 3       │ 'seguimiento-8-nivel-2'  │ 'correcto' │
+│ 4       │ 'seguimiento-9-nivel-1'  │ 'correcto' │
+│ 5       │ 'seguimiento-9-nivel-2'  │ 'correcto' │
+│ 6       │ 'seguimiento-10-nivel-1' │ 'correcto' │
+│ 7       │ 'seguimiento-10-nivel-2' │ 'correcto' │
+│ 8       │ 'seguimiento-10-nivel-3' │ 'correcto' │
+│ 9       │ 'seguimiento-11-nivel-1' │ 'correcto' │
+│ 10      │ 'seguimiento-11-nivel-2' │ 'correcto' │
+│ 11      │ 'seguimiento-11-nivel-3' │ 'correcto' │
+│ 12      │ 'preliminar-0'           │ 'correcto' │
+│ 13      │ 'preliminar-1'           │ 'correcto' │
+│ 14      │ 'preliminar-2'           │ 'correcto' │
+│ 15      │ 'preliminar-3'           │ 'correcto' │
+│ 16      │ 'preliminar-4'           │ 'correcto' │
+└─────────┴──────────────────────────┴────────────┘
+{
+  totalPruebas: 17,
+  pruebasExitosas: 17,
+  pruebasFallidas: 0,
+  carpeta: 'C:\\Users\\julio\\levey-jennings-api\\scripts\\graficasJ7\\1796223175964'
+}

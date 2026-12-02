@@ -1,0 +1,65 @@
+Servidor de pruebas verificado: westgard_integracion_test
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 18386 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 409 | 252 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 9678 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 409 | 205 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 30942 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 409 | 210 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 16617 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 409 | 212 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 43248 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 409 | 222 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 22503 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 409 | 220 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 400 | 19 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 400 | 4 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 400 | 4 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 400 | 4 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 400 | 5 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 400 | 5 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 400 | 8 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 400 | 24 ms
+┌─────────┬────────────────────────────────────┬────────────┐
+│ (index) │ nombre                             │ estado     │
+├─────────┼────────────────────────────────────┼────────────┤
+│ 0       │ '1 niveles x 1 mediciones diarias' │ 'correcto' │
+│ 1       │ '1 niveles x 2 mediciones diarias' │ 'correcto' │
+│ 2       │ '2 niveles x 1 mediciones diarias' │ 'correcto' │
+│ 3       │ '2 niveles x 2 mediciones diarias' │ 'correcto' │
+│ 4       │ '3 niveles x 1 mediciones diarias' │ 'correcto' │
+│ 5       │ '3 niveles x 2 mediciones diarias' │ 'correcto' │
+│ 6       │ '19 mediciones'                    │ 'correcto' │
+│ 7       │ '21 mediciones'                    │ 'correcto' │
+│ 8       │ 'fecha invalida'                   │ 'correcto' │
+│ 9       │ 'fecha futura'                     │ 'correcto' │
+│ 10      │ 'tres mediciones misma fecha'      │ 'correcto' │
+│ 11      │ 'valor no numerico'                │ 'correcto' │
+│ 12      │ 'nivel duplicado'                  │ 'correcto' │
+│ 13      │ 'fecha sin todos los niveles'      │ 'correcto' │
+└─────────┴────────────────────────────────────┴────────────┘
+RESUMEN FINAL L5.1 {
+  totalPruebas: 14,
+  pruebasExitosas: 14,
+  pruebasFallidas: 0,
+  prefijo: 'L5-FICTICIO-1796223005442'
+}

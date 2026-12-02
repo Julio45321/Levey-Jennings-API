@@ -1,0 +1,100 @@
+Servidor de pruebas verificado: westgard_integracion_test
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 18813 ms
+HTTP inicio: GET /api/control/mediciones-por-nivel
+HTTP fin: GET /api/control/mediciones-por-nivel | 200 | 355 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 9856 ms
+HTTP inicio: GET /api/control/mediciones-por-nivel
+HTTP fin: GET /api/control/mediciones-por-nivel | 200 | 303 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 33114 ms
+HTTP inicio: GET /api/control/mediciones-por-nivel
+HTTP fin: GET /api/control/mediciones-por-nivel | 200 | 302 ms
+HTTP inicio: GET /api/control/mediciones-por-nivel
+HTTP fin: GET /api/control/mediciones-por-nivel | 200 | 295 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 16157 ms
+HTTP inicio: GET /api/control/mediciones-por-nivel
+HTTP fin: GET /api/control/mediciones-por-nivel | 200 | 364 ms
+HTTP inicio: GET /api/control/mediciones-por-nivel
+HTTP fin: GET /api/control/mediciones-por-nivel | 200 | 354 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 44955 ms
+HTTP inicio: GET /api/control/mediciones-por-nivel
+HTTP fin: GET /api/control/mediciones-por-nivel | 200 | 294 ms
+HTTP inicio: GET /api/control/mediciones-por-nivel
+HTTP fin: GET /api/control/mediciones-por-nivel | 200 | 305 ms
+HTTP inicio: GET /api/control/mediciones-por-nivel
+HTTP fin: GET /api/control/mediciones-por-nivel | 200 | 291 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 24319 ms
+HTTP inicio: GET /api/control/mediciones-por-nivel
+HTTP fin: GET /api/control/mediciones-por-nivel | 200 | 355 ms
+HTTP inicio: GET /api/control/mediciones-por-nivel
+HTTP fin: GET /api/control/mediciones-por-nivel | 200 | 367 ms
+HTTP inicio: GET /api/control/mediciones-por-nivel
+HTTP fin: GET /api/control/mediciones-por-nivel | 200 | 359 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 23784 ms
+HTTP inicio: GET /api/control/mediciones-por-nivel
+HTTP fin: GET /api/control/mediciones-por-nivel | 200 | 302 ms
+HTTP inicio: PATCH /api/control/revisar-medicion/6b102f68c01bff3fb62cec85
+HTTP fin: PATCH /api/control/revisar-medicion/6b102f68c01bff3fb62cec85 | 400 | 297 ms
+HTTP inicio: PATCH /api/control/revisar-medicion/6b102f68c01bff3fb62cec85
+HTTP fin: PATCH /api/control/revisar-medicion/6b102f68c01bff3fb62cec85 | 400 | 302 ms
+HTTP inicio: PATCH /api/control/revisar-medicion/6b102f68c01bff3fb62cec85
+HTTP fin: PATCH /api/control/revisar-medicion/6b102f68c01bff3fb62cec85 | 400 | 289 ms
+HTTP inicio: PATCH /api/control/revisar-medicion/6b102f68c01bff3fb62cec85
+HTTP fin: PATCH /api/control/revisar-medicion/6b102f68c01bff3fb62cec85 | 200 | 717 ms
+HTTP inicio: PATCH /api/control/revisar-medicion/6b102f68c01bff3fb62cec85
+HTTP fin: PATCH /api/control/revisar-medicion/6b102f68c01bff3fb62cec85 | 409 | 478 ms
+HTTP inicio: GET /api/control/reevaluar-grubbs/6b102f68c01bff3fb62cec94
+HTTP fin: GET /api/control/reevaluar-grubbs/6b102f68c01bff3fb62cec94 | 409 | 240 ms
+HTTP inicio: POST /api/control/agregar-reemplazo/6b102f68c01bff3fb62cec94
+HTTP fin: POST /api/control/agregar-reemplazo/6b102f68c01bff3fb62cec94 | 400 | 3 ms
+HTTP inicio: POST /api/control/agregar-reemplazo/6b102f68c01bff3fb62cec94
+HTTP fin: POST /api/control/agregar-reemplazo/6b102f68c01bff3fb62cec94 | 201 | 1684 ms
+HTTP inicio: POST /api/control/agregar-reemplazo/6b102f68c01bff3fb62cec94
+HTTP fin: POST /api/control/agregar-reemplazo/6b102f68c01bff3fb62cec94 | 200 | 107 ms
+HTTP inicio: POST /api/control/agregar-reemplazo/6b102f68c01bff3fb62cec94
+HTTP fin: POST /api/control/agregar-reemplazo/6b102f68c01bff3fb62cec94 | 409 | 120 ms
+HTTP inicio: GET /api/control/reevaluar-grubbs/6b102f68c01bff3fb62cec94
+HTTP fin: GET /api/control/reevaluar-grubbs/6b102f68c01bff3fb62cec94 | 200 | 319 ms
+HTTP inicio: GET /api/control/mediciones-por-nivel
+HTTP fin: GET /api/control/mediciones-por-nivel | 200 | 370 ms
+HTTP inicio: GET /api/control/mediciones-por-nivel
+HTTP fin: GET /api/control/mediciones-por-nivel | 200 | 428 ms
+HTTP inicio: GET /api/control/mediciones-por-nivel
+HTTP fin: GET /api/control/mediciones-por-nivel | 200 | 302 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 22267 ms
+HTTP inicio: PATCH /api/control/revisar-medicion/6b102f87c01bff3fb62cedaf
+HTTP fin: PATCH /api/control/revisar-medicion/6b102f87c01bff3fb62cedaf | 200 | 814 ms
+HTTP inicio: GET /api/control/mediciones-por-nivel
+HTTP fin: GET /api/control/mediciones-por-nivel | 200 | 295 ms
+HTTP inicio: POST /api/control/registrar-completo
+HTTP fin: POST /api/control/registrar-completo | 201 | 17297 ms
+HTTP inicio: GET /api/control/mediciones-por-nivel
+HTTP fin: GET /api/control/mediciones-por-nivel | 200 | 304 ms
+HTTP inicio: GET /api/control/mediciones-por-nivel
+HTTP fin: GET /api/control/mediciones-por-nivel | 200 | 345 ms
+┌─────────┬────────────────────────────────────────────────────────────┬────────────┐
+│ (index) │ nombre                                                     │ estado     │
+├─────────┼────────────────────────────────────────────────────────────┼────────────┤
+│ 0       │ 'normal 1 niveles x 1'                                     │ 'correcto' │
+│ 1       │ 'normal 1 niveles x 2'                                     │ 'correcto' │
+│ 2       │ 'normal 2 niveles x 1'                                     │ 'correcto' │
+│ 3       │ 'normal 2 niveles x 2'                                     │ 'correcto' │
+│ 4       │ 'normal 3 niveles x 1'                                     │ 'correcto' │
+│ 5       │ 'normal 3 niveles x 2'                                     │ 'correcto' │
+│ 6       │ 'atipico, exclusion, reemplazo e independencia de niveles' │ 'correcto' │
+│ 7       │ 'atipico conservado con investigacion'                     │ 'correcto' │
+│ 8       │ 'empate significativo e independencia de niveles'          │ 'correcto' │
+└─────────┴────────────────────────────────────────────────────────────┴────────────┘
+RESUMEN FINAL L6 {
+  totalPruebas: 9,
+  pruebasExitosas: 9,
+  pruebasFallidas: 0,
+  prefijo: 'L6-FICTICIO-1796222648217-0b9debe9'
+}

@@ -1,0 +1,72 @@
+◇ injected env (2) from .env
+Base de datos: westgard_integracion_test
+Identificador de prueba: 6b0f32ce93d8ac8b6184b2d1
+
+INICIO: Sin Atipicos
+19 corridas y 19 mediciones precargadas.
+Analisis automatico generado mediante la API.
+PRUEBA SUPERADA: Sin Atipicos
+
+INICIO: Con Atipico
+19 corridas y 19 mediciones precargadas.
+Analisis automatico generado mediante la API.
+PRUEBA SUPERADA: Con Atipico
+
+INICIO: Empate
+19 corridas y 19 mediciones precargadas.
+Analisis automatico generado mediante la API.
+PRUEBA SUPERADA: Empate
+
+RESULTADOS POR ESCENARIO
+[
+  {
+    "escenario": "Sin Atipicos",
+    "prueba": "Glucosa H9 Sin Atipicos 6b0f32ce93d8ac8b6184b2d1",
+    "analisisId": "6b0f32d1c01bff3fb62cd7b8",
+    "estado": "completo",
+    "totalMediciones": 20,
+    "totalMedicionesValidas": 20,
+    "valorSospechoso": null,
+    "medicionSospechosaId": null,
+    "pruebaExitosa": true
+  },
+  {
+    "escenario": "Con Atipico",
+    "prueba": "Glucosa H9 Con Atipico 6b0f32ce93d8ac8b6184b2d1",
+    "analisisId": "6b0f32d4c01bff3fb62cd7d3",
+    "estado": "pendiente_revision",
+    "totalMediciones": 20,
+    "totalMedicionesValidas": 19,
+    "valorSospechoso": 150,
+    "medicionSospechosaId": "6b0f32d3c01bff3fb62cd7cf",
+    "pruebaExitosa": true
+  },
+  {
+    "escenario": "Empate",
+    "prueba": "Glucosa H9 Empate 6b0f32ce93d8ac8b6184b2d1",
+    "analisisId": "6b0f32d6c01bff3fb62cd7ee",
+    "estado": "requiere_revision_empate",
+    "totalMediciones": 20,
+    "totalMedicionesValidas": 0,
+    "valorSospechoso": null,
+    "medicionSospechosaId": null,
+    "pruebaExitosa": true
+  }
+]
+
+RESUMEN FINAL H9.2.3
+{
+  baseDatos: 'westgard_integracion_test',
+  identificadorPrueba: '6b0f32ce93d8ac8b6184b2d1',
+  totalPruebas: 3,
+  pruebasExitosas: 3,
+  pruebasFallidas: 0,
+  pruebasNoEjecutadas: 0,
+  corridasPrecargadas: 57,
+  medicionesPrecargadas: 57,
+  corridasVerificadas: 60,
+  medicionesVerificadas: 60,
+  analisisVerificados: 3,
+  validacionesExitosas: true
+}
+Conexion con MongoDB cerrada.

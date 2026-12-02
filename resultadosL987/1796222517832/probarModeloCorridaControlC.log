@@ -1,0 +1,41 @@
+
+pruebas del modelo corridacontrol
+bloque c: alertas y estados de westgard
+
+[correcto] Aceptar evaluacion parcial sin alertas
+[correcto] Aceptar evaluacion con advertencia
+[correcto] Aceptar evaluacion con rechazo
+[correcto] Aceptar evaluacion completa sin alertas
+[correcto] Conservar prioridad del rechazo sobre advertencia
+[correcto] Rechazar contador incorrecto de alertas
+[correcto] Rechazar contador incorrecto de rechazos
+[correcto] Rechazar contador incorrecto de advertencias
+[correcto] Rechazar contador negativo de pendientes
+[correcto] Rechazar numeracion incorrecta de alerta
+[correcto] Rechazar regla 1-2s clasificada como rechazo
+[correcto] Rechazar regla 1-3s clasificada como advertencia
+[correcto] Rechazar alerta con origen invalido
+[correcto] Rechazar alerta sin evidencia
+[correcto] Rechazar regla configurada desconocida
+[correcto] Rechazar reglas configuradas duplicadas
+[correcto] Rechazar regla evaluada no configurada
+[correcto] Rechazar regla pendiente no configurada
+[correcto] Rechazar reglas detectadas sin alertas
+[correcto] Rechazar estado estadistico incoherente
+[correcto] Rechazar evaluacion completa con pendientes
+[correcto] Rechazar evaluacion sin version
+[correcto] Rechazar westgard en corrida inicial
+[correcto] Aceptar corrida mixta con evaluacion parcial
+[correcto] Rechazar aceptacion global de corrida mixta
+
+==============================
+resumen del bloque c
+==============================
+┌───────────────┬────────┐
+│ (index)       │ Values │
+├───────────────┼────────┤
+│ totalPruebas  │ 25     │
+│ exitosas      │ 25     │
+│ fallidas      │ 0      │
+│ pruebaExitosa │ true   │
+└───────────────┴────────┘

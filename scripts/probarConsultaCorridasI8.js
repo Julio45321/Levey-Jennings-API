@@ -1,4 +1,4 @@
-
+const { verificarServidor, solicitarSeguro } = require('./seguridadRegresionL987');
 require("dotenv").config();
 
 const mongoose = require("mongoose");
@@ -7,7 +7,7 @@ const assert = require("node:assert/strict");
 const CorridaControl = require("../models/corridaControl");
 const Medicion = require("../models/medicion");
 
-const URL_API = "http://localhost:3000";
+const URL_API = "http://127.0.0.1:3000";
 const BASE_PRUEBAS = "westgard_integracion_test";
 
 let pruebasExitosas = 0;
@@ -50,7 +50,7 @@ async function comprobar(nombre, funcion) {
 
 async function consultarCorrida(corridaId) {
 
-  const respuesta = await fetch(
+  const respuesta = await solicitarSeguro(
     `${URL_API}/api/control/corridas/${corridaId}`
   );
 
@@ -68,6 +68,7 @@ async function consultarCorrida(corridaId) {
 async function ejecutarPruebas() {
 
   try {
+    await verificarServidor();
 
     // comprobar que el entorno sea exclusivamente de pruebas
 
@@ -439,7 +440,7 @@ assert.deepEqual(
 
     if (
       pruebasFallidas > 0 ||
-      pruebasExitosas === 0
+      pruebasExitosas !== 30 || pruebasOmitidas > 0
     ) {
 
       process.exitCode = 1;
