@@ -1,5 +1,51 @@
-# Dependencias de Node.js
+# dependencias
 node_modules/
 
-# Variables de entorno y credenciales
+# variables de entorno
 .env
+.env.*
+!.env.example
+
+# resultados de pruebas
+resultadosL987/
+resultadosL987*/
+
+# registros de ejecucion
+*.log
+npm-debug.log*
+
+# respaldos locales
+scripts_respaldo*/
+*_respaldo.js
+*_respaldo.txt
+*.bak
+
+# archivos temporales
+tmp/
+temp/
+.cache/
+
+# archivos del sistema operativo
+.DS_Store
+Thumbs.db
+
+# configuraciones locales del editor
+.vscode/
+.idea/
+
+# cobertura de pruebas
+coverage/
+
+
+
+
+# respaldos de codigo
+**/*_respaldo*
+
+# archivos de intercambio de codigo
+/*.txt
+
+# graficas generadas durante las pruebas
+scripts/graficasJ6/
+scripts/graficasJ7/
+scripts/graficasL7/
