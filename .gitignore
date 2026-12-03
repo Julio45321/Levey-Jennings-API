@@ -49,3 +49,19 @@ coverage/
 scripts/graficasJ6/
 scripts/graficasJ7/
 scripts/graficasL7/
+
+
+# credenciales privadas de firebase y google
+*firebase-adminsdk*.json
+*service-account*.json
+*serviceAccount*.json
+*service_account*.json
+credentials.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# scripts temporales de pruebas de autenticacion
+scripts/pruebaAutenticacionDemo_M17454.js
+scripts/pruebaRevocacionFirebase.js

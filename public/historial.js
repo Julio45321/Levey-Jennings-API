@@ -1,3 +1,11 @@
+// seleccionar la autenticacion indicada por el servidor
+function fetchHistorialQC(ruta, opciones = {}) {
+  const modo = document.querySelector('meta[name="qc-auth-mode"]')?.content;
+  if (modo === "firebase") return window.ControlCalidadAuth.fetchAutenticado(ruta, opciones);
+  if (modo === "basic") return fetch(ruta, opciones);
+  return Promise.reject(new Error("Modalidad de acceso no disponible."));
+}
+
 // presentar las alertas guardadas sin recalcular las reglas
 function presentarWestgardK91(contenedor, e) {
   const crear = (tag, texto, padre) => { const n = document.createElement(tag); n.textContent = texto; padre.append(n); return n; };
@@ -62,7 +70,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function elemento(tag, valor, padre) { const e = document.createElement(tag); e.textContent = valor; padre.append(e); return e; }
   function fila(padre, valores) { const tr = elemento('tr','',padre); valores.forEach(v => elemento('td',String(v ?? '—'),tr)); return tr; }
   function boton(padre, nombre, accion) { const b = elemento('button',nombre,padre); b.type='button'; b.onclick=accion; return b; }
-  async function json(url) { const r=await fetch(url,{cache:'no-store'}); const d=await r.json(); if(!r.ok) throw Error(d.mensaje || `Error ${r.status}`); return d; }
+  async function json(url) { const r=await fetchHistorialQC(url,{cache:'no-store'}); const d=await r.json(); if(!r.ok) throw Error(d.mensaje || `Error ${r.status}`); return d; }
   function limpiar() {
     revision++; west.replaceChildren(); grub.replaceChildren(); $('detalleHistorialGrubbs').replaceChildren(); limpiarTrazabilidad();
     img.hidden=true; img.removeAttribute('src'); if(urlImagen) URL.revokeObjectURL(urlImagen); urlImagen=null;
@@ -72,7 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   async function grafica(url, token) {
     const solicitud = ++revGrafica;
-    const r=await fetch(url,{cache:'no-store'});
+    const r=await fetchHistorialQC(url,{cache:'no-store'});
     if(!r.ok) { const d=await r.json(); throw Error(d.mensaje || 'No se pudo recuperar la gráfica.'); }
     if(!(r.headers.get('content-type')||'').startsWith('image/png')) throw Error('Imagen no válida.');
     const blob=await r.blob(); if(token!==revision || solicitud!==revGrafica)return;

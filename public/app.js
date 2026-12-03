@@ -1,3 +1,18 @@
+// seleccionar la autenticacion indicada por el servidor
+function fetchRegistroQC(ruta, opciones = {}) {
+  const modo = document.querySelector('meta[name="qc-auth-mode"]')?.content;
+  if (modo === "firebase") return window.ControlCalidadAuth.fetchAutenticado(ruta, opciones);
+  if (modo === "basic") return fetch(ruta, opciones);
+  return Promise.reject(new Error("Modalidad de acceso no disponible."));
+}
+
+const graficasRegistroQC = new WeakMap();
+function limpiarGraficaRegistroQC(imagen) {
+  const anterior = graficasRegistroQC.get(imagen);
+  if (anterior?.url) URL.revokeObjectURL(anterior.url);
+  graficasRegistroQC.delete(imagen);
+}
+
 // presentar las alertas guardadas sin recalcular las reglas
 function presentarWestgardK91(contenedor, e) {
   const crear = (tag, texto, padre) => { const n = document.createElement(tag); n.textContent = texto; padre.append(n); return n; };
@@ -272,7 +287,7 @@ async function revisarMedicion(decision) {
 
   try {
     // guardar la decisión en mongodb
-    const respuesta = await fetch(
+    const respuesta = await fetchRegistroQC(
       `/api/control/revisar-medicion/${medicionSospechosaId}`,
       {
         method: "PATCH",
@@ -309,7 +324,7 @@ async function revisarMedicion(decision) {
       throw new Error("La revisión se guardó, pero falta el ID del análisis.");
     }
 
-    const respuestaActualizada = await fetch(
+    const respuestaActualizada = await fetchRegistroQC(
       `/api/control/analisis-guardado/${analisisActualId}`,
     );
 
@@ -458,7 +473,7 @@ btnGuardarReemplazo.addEventListener("click", async () => {
       sessionStorage.setItem(claveLocal, JSON.stringify(pendiente));
     }
 
-    const respuesta = await fetch(
+    const respuesta = await fetchRegistroQC(
       `/api/control/agregar-reemplazo/${idOperacion}`,
       {
         method: "POST",
@@ -532,7 +547,7 @@ btnGuardarReemplazo.addEventListener("click", async () => {
     formularioReemplazo.hidden = true;
 
     // recuperar el estado actualizado desde mongodb
-    const respuestaActualizada = await fetch(
+    const respuestaActualizada = await fetchRegistroQC(
       `/api/control/analisis-guardado/${analisisActualId}`,
     );
 
@@ -682,7 +697,7 @@ btnReevaluarGrubbs.addEventListener("click", async () => {
   resultadosReevaluacion.hidden = true;
 
   try {
-    const respuesta = await fetch(
+    const respuesta = await fetchRegistroQC(
       `/api/control/reevaluar-grubbs/${analisisActualId}`,
     );
 
@@ -774,7 +789,7 @@ async function recuperarAnalisis(id) {
   mensajeRecuperacion.style.color = "#123b5d";
 
   try {
-    const respuesta = await fetch(`/api/control/analisis-guardado/${id}`);
+    const respuesta = await fetchRegistroQC(`/api/control/analisis-guardado/${id}`);
 
     const resultado = await respuesta.json();
 
@@ -934,7 +949,7 @@ btnBuscarAnalisis.addEventListener("click", async () => {
   resultadosBusqueda.innerHTML = "";
 
   try {
-    const respuesta = await fetch(
+    const respuesta = await fetchRegistroQC(
       `/api/control/buscar-analisis?prueba=${encodeURIComponent(nombre)}`,
     );
 
@@ -1051,7 +1066,7 @@ btnBuscarAnalisis.addEventListener("click", async () => {
           btnContinuar.disabled = true;
 
           try {
-            const respuesta = await fetch(
+            const respuesta = await fetchRegistroQC(
               `/api/control/analisis-guardado/${analisis._id}`,
             );
 
@@ -1184,14 +1199,26 @@ function mostrarResumenAnalisis(analisis, resumen) {
   contenedor.hidden = false;
 }
 
-function cargarGraficaK7(contenedor, imagen, mensaje, url, titulo) {
+async function cargarGraficaK7(contenedor, imagen, mensaje, url, titulo) {
+  limpiarGraficaRegistroQC(imagen);
+  const carga = {};
+  graficasRegistroQC.set(imagen, carga);
   contenedor.hidden = false;
   imagen.hidden = true;
   mensaje.textContent = "Cargando " + titulo + "...";
   mensaje.style.color = "#174b70";
   imagen.onload = () => { imagen.hidden = false; mensaje.textContent = titulo; habilitarAmpliacionL954(imagen); };
   imagen.onerror = () => { imagen.hidden = true; mensaje.textContent = "No hay gráfica disponible o no se pudo cargar. Verifica los datos y vuelve a consultar."; mensaje.style.color = "#b45309"; };
-  imagen.src = url;
+  try {
+    const respuesta = await fetchRegistroQC(url, {cache: "no-store"});
+    if (!respuesta.ok || !respuesta.headers.get("content-type")?.startsWith("image/png")) throw new Error("Grafica no disponible.");
+    const blob = await respuesta.blob();
+    if (graficasRegistroQC.get(imagen) !== carga || !imagen.isConnected) return;
+    carga.url = URL.createObjectURL(blob);
+    imagen.src = carga.url;
+  } catch {
+    if (graficasRegistroQC.get(imagen) === carga) imagen.onerror();
+  }
 }
 
 function mostrarGraficaLevey(analisis) {
@@ -1199,6 +1226,7 @@ function mostrarGraficaLevey(analisis) {
   imagenGraficaLevey.hidden = true;
   imagenGraficaLevey.onload = null;
   imagenGraficaLevey.onerror = null;
+  limpiarGraficaRegistroQC(imagenGraficaLevey);
   imagenGraficaLevey.removeAttribute("src");
   mensajeGraficaLevey.style.color = "#174b70";
   if (!analisis?._id || analisis.estado !== "completo") {
@@ -1593,7 +1621,7 @@ btnGuardarMedicionesDiarias.addEventListener("click", async () => {
       let resultado;
 
       try {
-        respuesta = await fetch("/api/control/registrar-diario", {
+        respuesta = await fetchRegistroQC("/api/control/registrar-diario", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -1701,7 +1729,7 @@ btnGuardarMedicionesDiarias.addEventListener("click", async () => {
     btnConsultarMediciones.textContent = "Consultar mediciones";
 
     if (ultimoResultado?.resultadoGrubbs) {
-      const respuestaAnalisis = await fetch(
+      const respuestaAnalisis = await fetchRegistroQC(
         `/api/control/analisis-guardado/` + ultimoResultado.analisisId,
       );
 
@@ -1905,7 +1933,7 @@ btnConsultarMediciones.addEventListener("click", async () => {
   btnConsultarMediciones.textContent = "Consultando...";
 
   try {
-    const respuesta = await fetch(
+    const respuesta = await fetchRegistroQC(
       `/api/control/analisis-guardado/${analisisActualId}`,
     );
 
@@ -2138,7 +2166,7 @@ document.addEventListener("DOMContentLoaded", () => {
     controles.forEach(c=>c.disabled=true);
     mensaje.textContent="Guardando corrida..."; mensaje.style.color="#123b5d";
     try{
-      const r=await fetch("/api/control/registrar-corrida",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(datos)});
+      const r=await fetchRegistroQC("/api/control/registrar-corrida",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(datos)});
       const d=await r.json();
       if(!r.ok)throw new Error(d.mensaje||"No se pudo guardar la corrida.");
       guardado=true; mensaje.style.color="green"; mensaje.textContent=`Corrida guardada correctamente. ID: ${d.corridaId}`;
@@ -2248,7 +2276,7 @@ btnAnalizar.addEventListener("click", async () => {
   controles.forEach(e=>e.disabled=true);
   mensaje.textContent = "Guardando y analizando las mediciones...";
   try {
-    const r = await fetch("/api/control/registrar-completo", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prueba,lote,equipo,niveles})});
+    const r = await fetchRegistroQC("/api/control/registrar-completo", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prueba,lote,equipo,niveles})});
     if (r.status === 201) registroConfirmadoL9 = true;
     const datos = await r.json();
     if (!r.ok) {
@@ -2318,7 +2346,7 @@ async function consultarNivelL92() {
       estadoL92.textContent = "Análisis inicial no disponible para este nivel.";
       return;
     }
-    const respuesta = await fetch(`/api/control/analisis-guardado/${encodeURIComponent(id)}`, {cache: "no-store"});
+    const respuesta = await fetchRegistroQC(`/api/control/analisis-guardado/${encodeURIComponent(id)}`, {cache: "no-store"});
     const datos = await respuesta.json();
     if (turno !== consultaL92) return;
     if (!respuesta.ok) throw new Error(datos.mensaje || "No se pudo recuperar el análisis.");
@@ -2368,7 +2396,7 @@ async function consultarNivelL92() {
     const niveles = [...borradoresL3.keys()].map(clave=>{const [nombre,tipo]=clave.split("|");return {nombre,tipo};});
     const progresoGrubbsPorNivel = [];
     for (const nivel of niveles) {
-      const r = await fetch(`/api/control/mediciones-por-nivel?${new URLSearchParams({...identidad,nivelControl:nivel.nombre})}`);
+      const r = await fetchRegistroQC(`/api/control/mediciones-por-nivel?${new URLSearchParams({...identidad,nivelControl:nivel.nombre})}`);
       const d = await r.json();
       if (!r.ok) throw new Error(d.mensaje || "No se pudo consultar el nivel.");
       const analisis = d.analisisActivo || d.ultimoAnalisisCompleto;
@@ -2387,7 +2415,7 @@ function identidadActualL954() {
   return {prueba:campoPrueba.value.trim(),lote:document.getElementById("loteControl").value.trim(),equipo:document.getElementById("equipoControl").value.trim()};
 }
 async function leerL954(url) {
-  const r=await fetch(url,{cache:"no-store"});
+  const r=await fetchRegistroQC(url,{cache:"no-store"});
   const d=await r.json();
   if(!r.ok) throw new Error(d.mensaje || "No se pudo consultar el progreso.");
   return d;
@@ -2476,7 +2504,7 @@ async function abrirGestionL96(id, identidad) {
     try{
       const headers={"Content-Type":"application/json"};
       if(claveLocal){const payload=JSON.stringify(datos);let p=JSON.parse(sessionStorage.getItem(claveLocal)||"null");if(p&&p.payload!==payload)throw new Error("Existe un reemplazo sin confirmar. Usa los mismos datos.");if(!p){p={payload,clave:crypto.randomUUID()};sessionStorage.setItem(claveLocal,JSON.stringify(p));}headers["Idempotency-Key"]=p.clave;}
-      const r=await fetch(url,{method,headers,body:JSON.stringify(datos)});const d=await r.json();
+      const r=await fetchRegistroQC(url,{method,headers,body:JSON.stringify(datos)});const d=await r.json();
       if(!r.ok){if(claveLocal&&[400,422].includes(r.status))sessionStorage.removeItem(claveLocal);throw new Error(d.mensaje||"No se confirmó la operación.");}
       if(claveLocal)sessionStorage.removeItem(claveLocal);
       aviso.textContent=d.mensaje||"Operación guardada.";

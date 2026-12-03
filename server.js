@@ -2,8 +2,72 @@ require("dotenv").config({ quiet: true });
 
 const express = require("express");
 const app = express();
+const { validarConfiguracionDemo, autenticarDemo } = require("./middleware/autenticacionDemo");
+
+// proteger las solicitudes antes de procesar datos o servir archivos
+const { validarAccesoFirebaseDemo, autenticarFirebaseDemo } = require("./middleware/autenticacionFirebase");
+const path = require("node:path");
+
+// seleccionar una modalidad sin permitir acceso alternativo en demo firebase
+function validarModalidadAcceso() {
+  const habilitado = process.env.FIREBASE_DEMO_ENABLED;
+  if (![undefined, "false", "true"].includes(habilitado)) {
+    throw new Error("FIREBASE_DEMO_ENABLED invalido.");
+  }
+  if (habilitado === "true") {
+    validarAccesoFirebaseDemo();
+    return "firebase";
+  }
+  validarConfiguracionDemo();
+  return "basic";
+}
+
+// permitir exclusivamente archivos estaticos conocidos en demo firebase
+const recursosDemo = new Map([
+  ["/", "index.html"],
+  ["/index.html", "index.html"],
+  ["/historial.html", "historial.html"],
+  ["/estilos.css", "estilos.css"],
+  ["/app.js", "app.js"],
+  ["/historial.js", "historial.js"],
+  ["/autenticacion.js", "autenticacion.js"]
+]);
+
+app.use((req, res, next) => {
+  let modalidad;
+  try {
+    modalidad = validarModalidadAcceso();
+  } catch {
+    return res.status(503).set("Cache-Control", "no-store").json({ mensaje: "Demostracion no disponible." });
+  }
+  if (modalidad !== "firebase") return autenticarDemo(req, res, next);
+  res.set("Cache-Control", "no-store");
+  res.set("X-Content-Type-Options", "nosniff");
+  res.set("Referrer-Policy", "no-referrer");
+  res.set("Content-Security-Policy", "frame-ancestors 'self' http://localhost:8101");
+  const archivo = recursosDemo.get(req.path);
+  if (archivo && ["GET", "HEAD"].includes(req.method)) {
+    // indicar la modalidad firebase en el documento servido
+    if (archivo === "index.html" || archivo === "historial.html") {
+      return require("node:fs").readFile(path.join(__dirname, "public", archivo), "utf8", (error, html) => {
+        const marca = '<meta name="qc-auth-mode" content="basic" />';
+        if (error || !html.includes(marca)) return res.status(503).end();
+        return res.type("html").send(html.replace(marca, '<meta name="qc-auth-mode" content="firebase" />'));
+      });
+    }
+    return res.sendFile(archivo, { root: path.join(__dirname, "public"), cacheControl: false, dotfiles: "deny" }, error => {
+      if (error && !res.headersSent) res.status(404).end();
+      else if (error) next(error);
+    });
+  }
+  return autenticarFirebaseDemo(req, res, next);
+});
 app.use(express.json());
-app.use(express.static("public"));
+const archivosLocales = express.static("public");
+app.use((req, res, next) => {
+  if (process.env.FIREBASE_DEMO_ENABLED === "true") return next();
+  return archivosLocales(req, res, next);
+});
 
 const { generarGraficaLeveyJennings } = require("./utils/grafica");
 const { pruebaGrubbs } = require("./utils/grubbs");
@@ -38,7 +102,9 @@ const {
 const conectarDB = require("./config/database");
 
 const PORT = Number(process.env.PORT || 3000);
-const HOST = "127.0.0.1";
+// seleccionar la interfaz de red segun el entorno
+const ENTORNO_DEMO = process.env.ENTORNO_DEMO === "true";
+const HOST = process.env.HOST || "127.0.0.1"; // permitir configurar el acceso segun el entorno
 
 // consultar el estado real de la conexion sin modificar datos
 app.get("/api/sistema/estado", (req, res) => {
@@ -7182,6 +7248,24 @@ app.post("/api/control/registrar-diario", async (req, res) => {
 
 // iniciar el servidor solamente despues de verificar la conexion
 const iniciarServidor = async () => {
+  // rechazar configuraciones ambiguas del entorno
+  if (![undefined, "false", "true"].includes(process.env.ENTORNO_DEMO)) {
+    throw new Error("ENTORNO_DEMO debe ser true o false.");
+  }
+  if (process.env.RENDER === "true" && !ENTORNO_DEMO) {
+    throw new Error("Render requiere ENTORNO_DEMO=true.");
+  }
+  if (ENTORNO_DEMO && process.env.MODO_PRUEBAS !== "true") {
+    throw new Error("La demostracion requiere MODO_PRUEBAS=true.");
+  }
+  // validar las credenciales antes de conectar mongodb
+  validarModalidadAcceso();
+
+  // mantener las pruebas de autenticacion limitadas a la interfaz local
+  if (ENTORNO_DEMO) {
+    console.log("Proteccion de acceso demo configurada.");
+  }
+
   if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
     throw new Error("Puerto invalido.");
   }
