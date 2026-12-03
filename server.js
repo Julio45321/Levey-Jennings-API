@@ -44,7 +44,7 @@ app.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   res.set("X-Content-Type-Options", "nosniff");
   res.set("Referrer-Policy", "no-referrer");
-  res.set("Content-Security-Policy", "frame-ancestors 'self' http://localhost:8101");
+ res.set("Content-Security-Policy", "frame-ancestors 'self' http://localhost:8101 https://localhost");
   const archivo = recursosDemo.get(req.path);
   if (archivo && ["GET", "HEAD"].includes(req.method)) {
     // indicar la modalidad firebase en el documento servido
