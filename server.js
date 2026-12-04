@@ -30,7 +30,8 @@ const recursosDemo = new Map([
   ["/estilos.css", "estilos.css"],
   ["/app.js", "app.js"],
   ["/historial.js", "historial.js"],
-  ["/autenticacion.js", "autenticacion.js"]
+  ["/autenticacion.js", "autenticacion.js"],
+  ["/firebase-web.bundle.js", "firebase-web.bundle.js"]
 ]);
 
 app.use((req, res, next) => {
@@ -196,8 +197,55 @@ function errorRegistroL4(status, mensaje, codigo = null) {
   return Object.assign(new Error(mensaje), { status, codigo });
 }
 
+// preparar el inicio de seguimiento sin modificar el historial
+async function prepararInicioSeguimientoL4({ identificacion, clasificacion, session, responsable, confirmacion }) {
+  const autorizado = process.env.FIREBASE_DEMO_ENABLED === "true" && process.env.ENTORNO_DEMO === "true" && process.env.MODO_PRUEBAS === "true" && mongoose.connection.name === "westgard_integracion_test" && typeof responsable === "string" && !!responsable.trim();
+  if (!autorizado) {
+    if (confirmacion === undefined) return [];
+    throw errorRegistroL4(403, "Inicio automatico no autorizado.", "SEGUIMIENTO_NO_AUTORIZADO");
+  }
+  const candidatos = [];
+  for (const nivel of clasificacion.nivelesIniciales) {
+    const identidad = { ...identificacion, nivelControl: nivel.nombre };
+    const pendiente = await Analisis.exists({ ...identidad, estado: { $in: ["en_recopilacion", "pendiente_revision", "requiere_reemplazo", "requiere_revision_empate"] } }).session(session);
+    if (pendiente) continue;
+    const completos = await Analisis.find({ ...identidad, estado: "completo" }).limit(2).session(session).lean();
+    if (!completos.length) continue;
+    if (completos.length !== 1) throw errorRegistroL4(409, "Existen varios analisis completos para el mismo nivel.", "SEGUIMIENTO_AMBIGUO");
+    const a = completos[0];
+    if (a.parametrosUtilizados != null || a.medicionesRequeridas !== 20 || a.totalMedicionesValidas !== 20 || !Number.isFinite(a.media) || !Number.isFinite(a.desviacionEstandar) || a.desviacionEstandar <= 0) {
+      throw errorRegistroL4(409, "El analisis no permite iniciar el seguimiento automaticamente.", "SEGUIMIENTO_NO_DISPONIBLE");
+    }
+    // impedir la sustitucion automatica de versiones anteriores o ajenas
+    const versiones = await ParametroControl.find(identidad).limit(2).session(session).lean();
+    if (versiones.length > 1 || versiones.some(p => String(p.analisisOrigenId) !== String(a._id) || p.activo !== false || p.version !== 1 || p.fechaActivacion != null || p.fechaDesactivacion != null || p.activadoPor != null || p.desactivadoPor != null || p.media !== a.media || p.desviacionEstandar !== a.desviacionEstandar || !["pendiente_validacion", "validado"].includes(p.estado))) {
+      throw errorRegistroL4(409, "Existen versiones que requieren revision manual.", "PARAMETROS_PENDIENTES");
+    }
+    candidatos.push({ analisisId: String(a._id), nivelControl: nivel.nombre, media: a.media, desviacionEstandar: a.desviacionEstandar, totalMedicionesValidas: 20 });
+  }
+  if (!candidatos.length && confirmacion === undefined) return [];
+  if (confirmacion === undefined) {
+    const error = errorRegistroL4(409, `¿Quieres darle seguimiento a ${identificacion.prueba}?`, "CONFIRMAR_INICIO_SEGUIMIENTO");
+    error.candidatos = candidatos;
+    throw error;
+  }
+  // comprobar que la confirmacion corresponda a los analisis y estadisticos mostrados
+  if (!Array.isArray(confirmacion) || !candidatos.length || confirmacion.length !== candidatos.length || !candidatos.every(c => confirmacion.filter(v => v && v.analisisId === c.analisisId && v.nivelControl === c.nivelControl && v.media === c.media && v.desviacionEstandar === c.desviacionEstandar).length === 1)) {
+    throw errorRegistroL4(409, "La confirmacion ya no coincide con los analisis disponibles. Consulta nuevamente.", "CONFIRMACION_SEGUIMIENTO_INVALIDA");
+  }
+  const resultados = [];
+  for (const candidato of candidatos) {
+    const registro = await registrarParametrosDesdeGrubbs({ analisisId: candidato.analisisId, session });
+    if (registro.estado === "pendiente_validacion") await validarParametrosControl({ parametroId: registro.parametroId, responsable, session });
+    else if (registro.estado !== "validado") throw errorRegistroL4(409, "Estado de parametros incompatible.");
+    const activacion = await activarParametrosControl({ parametroId: registro.parametroId, responsable, session });
+    resultados.push({ ...candidato, parametroId: registro.parametroId, version: activacion.versionActivada });
+  }
+  return resultados;
+}
+
 // procesar una corrida dentro de la transaccion del solicitante
-async function procesarCorridaL4(datos, session, historico = false) {
+async function procesarCorridaL4(datos, session, historico = false, responsable = null) {
     // obtener los datos enviados desde la web
 
     const {
@@ -309,12 +357,21 @@ async function procesarCorridaL4(datos, session, historico = false) {
 
     // clasificar automaticamente los niveles
 
-    const clasificacion = await clasificarNivelesControl({
+    let clasificacion = await clasificarNivelesControl({
       ...identificacion,
       fechaCorrida,
       niveles,
       session,
     });
+
+    // iniciar el seguimiento exclusivamente en el registro diario
+    const seguimientoIniciado = historico ? [] : await prepararInicioSeguimientoL4({
+      identificacion, clasificacion, session, responsable,
+      confirmacion: datos.confirmacionSeguimiento,
+    });
+    if (seguimientoIniciado.length) {
+      clasificacion = await clasificarNivelesControl({ ...identificacion, fechaCorrida, niveles, session });
+    }
 
     // comprobar si existen parametros pendientes o inactivos
 
@@ -632,6 +689,7 @@ async function procesarCorridaL4(datos, session, historico = false) {
       aplicaWestgard: clasificacion.aplicaWestgard,
 
       progresoGrubbsPorNivel,
+      seguimientoIniciado,
 
       evaluacionWestgard: resultadoWestgard.evaluacion,
 
@@ -647,7 +705,7 @@ app.post("/api/control/registrar-corrida", async (req, res) => {
   try {
     session = await mongoose.startSession();
     session.startTransaction();
-    const resultado = await procesarCorridaL4(req.body, session);
+    const resultado = await procesarCorridaL4(req.body, session, false, req.usuarioFirebase?.uid);
     await confirmarTransaccion(session);
     return res.status(201).json(resultado);
   } catch (error) {
@@ -699,11 +757,12 @@ app.post("/api/control/registrar-corrida", async (req, res) => {
 
     // devolver los errores de validacion controlados
 
-    if ([400, 404, 409, 422].includes(error.status)) {
+    if ([400, 403, 404, 409, 422].includes(error.status)) {
       return res.status(error.status).json({
         mensaje: error.message,
 
         codigo: error.codigo || null,
+        ...(error.candidatos ? { candidatos: error.candidatos } : {}),
       });
     }
 
@@ -5109,92 +5168,120 @@ app.post(
   },
 );
 
-// endpoint para validar una version de los parametros objetivo
+// validar una version de parametros de control
 
-app.patch("/api/control/parametros/:id/validar", async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { validadoPor } = req.body || {};
+async function validarParametrosControl({
+  parametroId,
+  responsable,
+  session = null,
+}) {
+  // validar el identificador del parametro
 
-    // validar identificador de mongodb
+  if (!mongoose.isValidObjectId(parametroId)) {
+    throw errorRegistroL4(
+      400,
+      "El ID del parametro no es valido.",
+    );
+  }
 
-    if (!mongoose.isValidObjectId(id)) {
-      return res.status(400).json({
-        mensaje: "El ID del parametro no es valido.",
-      });
-    }
+  // validar el responsable de la validacion
 
-    // validar el responsable de la validacion
+  if (
+    typeof responsable !== "string" ||
+    responsable.trim() === ""
+  ) {
+    throw errorRegistroL4(
+      400,
+      "El responsable de la validacion es obligatorio.",
+    );
+  }
 
-    if (typeof validadoPor !== "string" || validadoPor.trim() === "") {
-      return res.status(400).json({
-        mensaje: "El responsable de la validacion es obligatorio.",
-      });
-    }
+  // recuperar los parametros registrados
 
-    // buscar la version de los parametros registrados
+  const consulta = ParametroControl.findById(parametroId);
 
-    const parametro = await ParametroControl.findById(id);
+  if (session) {
+    consulta.session(session);
+  }
 
-    if (!parametro) {
-      return res.status(404).json({
-        mensaje: "No se encontraron los parametros de control.",
-      });
-    }
+  const parametro = await consulta;
 
-    // evitar validar nuevamente los parametros
+  if (!parametro) {
+    throw errorRegistroL4(
+      404,
+      "No se encontraron los parametros de control.",
+    );
+  }
 
-    if (parametro.estado === "validado") {
-      return res.status(409).json({
-        mensaje: "Estos parametros ya estan validados.",
-      });
-    }
+  // impedir una segunda validacion
 
-    // comprobar que los parametros esten pendientes de validacion
+  if (parametro.estado === "validado") {
+    throw errorRegistroL4(
+      409,
+      "Estos parametros ya estan validados.",
+    );
+  }
 
-    if (parametro.estado !== "pendiente_validacion") {
-      return res.status(409).json({
-        mensaje: "Los parametros no estan pendientes de validacion.",
-      });
-    }
+  // comprobar el estado de los parametros
 
-    // comprobar que la version no se encuentre activa
+  if (parametro.estado !== "pendiente_validacion") {
+    throw errorRegistroL4(
+      409,
+      "Los parametros no estan pendientes de validacion.",
+    );
+  }
 
-    if (parametro.activo !== false) {
-      return res.status(409).json({
-        mensaje: "No se puede validar una version que se encuentra activa.",
-      });
-    }
+  // comprobar que la version no este activa
 
-    // comprobar que los valores estadisticos sean validos
+  if (parametro.activo !== false) {
+    throw errorRegistroL4(
+      409,
+      "No se puede validar una version que se encuentra activa.",
+    );
+  }
 
-    if (
-      !Number.isFinite(parametro.media) ||
-      !Number.isFinite(parametro.desviacionEstandar) ||
-      parametro.desviacionEstandar <= 0
-    ) {
-      return res.status(400).json({
-        mensaje: "La media o desviacion estandar no son validas.",
-      });
-    }
+  // comprobar los estadisticos
 
-    // comprobar que el numero de version sea valido
+  if (
+    !Number.isFinite(parametro.media) ||
+    !Number.isFinite(parametro.desviacionEstandar) ||
+    parametro.desviacionEstandar <= 0
+  ) {
+    throw errorRegistroL4(
+      400,
+      "La media o desviacion estandar no son validas.",
+    );
+  }
 
-    if (!Number.isSafeInteger(parametro.version) || parametro.version < 1) {
-      return res.status(409).json({
-        mensaje: "La version de los parametros no es valida.",
-      });
-    }
+  // comprobar el numero de version
 
-    // registrar la fecha de validacion
+  if (
+    !Number.isSafeInteger(parametro.version) ||
+    parametro.version < 1
+  ) {
+    throw errorRegistroL4(
+      409,
+      "La version de los parametros no es valida.",
+    );
+  }
 
-    const fechaValidacion = new Date();
+  // establecer las opciones de actualizacion
 
-    // actualizar los parametros de forma condicional
+  const opciones = {
+    new: true,
+    runValidators: true,
+  };
 
-    const parametroValidado = await ParametroControl.findOneAndUpdate(
+  if (session) {
+    opciones.session = session;
+  }
+
+  // actualizar los parametros de forma condicional
+
+  const parametroValidado =
+    await ParametroControl.findOneAndUpdate(
       {
-        _id: id,
+        _id: parametroId,
         estado: "pendiente_validacion",
         activo: false,
         version: parametro.version,
@@ -5203,47 +5290,552 @@ app.patch("/api/control/parametros/:id/validar", async (req, res) => {
         lote: parametro.lote,
         equipo: parametro.equipo,
         media: parametro.media,
-        desviacionEstandar: parametro.desviacionEstandar,
+        desviacionEstandar:
+          parametro.desviacionEstandar,
       },
       {
         $set: {
           estado: "validado",
-          fechaValidacion: fechaValidacion,
-          validadoPor: validadoPor.trim(),
+          fechaValidacion: new Date(),
+          validadoPor: responsable.trim(),
+        },
+      },
+      opciones,
+    );
+
+  // comprobar que la actualizacion se realizo
+
+  if (!parametroValidado) {
+    throw errorRegistroL4(
+      409,
+      "Los parametros cambiaron durante la validacion.",
+    );
+  }
+
+  // devolver los parametros validados
+
+  return parametroValidado;
+}
+
+// endpoint para validar una version de los parametros objetivo
+
+app.patch("/api/control/parametros/:id/validar", async (req, res) => {
+  try {
+    // recuperar el identificador del parametro
+
+    const { id } = req.params;
+
+    // recuperar el responsable de la validacion
+
+    const { validadoPor } = req.body || {};
+
+    // utilizar la identidad autenticada cuando exista
+
+    const responsable =
+      req.usuarioFirebase?.uid ?? validadoPor;
+
+    // ejecutar la funcion reutilizable de validacion
+
+    const parametroValidado = await validarParametrosControl({
+      parametroId: id,
+      responsable,
+    });
+
+    // devolver el resultado de la validacion
+
+    return res.status(200).json({
+      mensaje: "Parametros de control validados correctamente.",
+      version: parametroValidado.version,
+      requiereActivacion: true,
+      parametro: parametroValidado,
+    });
+
+  } catch (error) {
+
+    // devolver los errores de validacion controlados
+
+    if ([400, 404, 409, 422].includes(error.status)) {
+      return res.status(error.status).json({
+        mensaje: error.message,
+      });
+    }
+
+    // controlar los errores internos
+
+    console.error("Error al validar parametros:", error);
+
+    return res.status(500).json({
+      mensaje: "No fue posible validar los parametros de control.",
+    });
+  }
+});
+
+// activar una version de parametros dentro de una transaccion
+async function activarParametrosControl({ parametroId, responsable, session }) {
+  if (!session || !session.inTransaction()) {
+    throw new Error("La activacion debe realizarse dentro de una transaccion.");
+  }
+  if (!mongoose.isValidObjectId(parametroId)) {
+    throw errorRegistroL4(400, "El ID del parametro no es valido.");
+  }
+  if (typeof responsable !== "string" || responsable.trim() === "") {
+    throw errorRegistroL4(400, "El responsable de la activacion es obligatorio.");
+  }
+  const id = parametroId;
+  const responsableActivacion = responsable.trim();
+
+  // buscar la version que se desea activar
+
+  const parametro = await ParametroControl.findById(id).session(session);
+
+  if (!parametro) {
+    const error = new Error("No se encontraron los parametros de control.");
+
+    error.status = 404;
+
+    throw error;
+  }
+
+  // comprobar que los parametros esten validados
+
+  if (parametro.estado !== "validado") {
+    const error = new Error(
+      "Los parametros deben estar validados antes de activarse.",
+    );
+
+    error.status = 409;
+
+    throw error;
+  }
+
+  // comprobar la trazabilidad de la validacion
+
+  if (
+    typeof parametro.validadoPor !== "string" ||
+    parametro.validadoPor.trim() === "" ||
+    !(parametro.fechaValidacion instanceof Date) ||
+    !Number.isFinite(parametro.fechaValidacion.getTime())
+  ) {
+    const error = new Error(
+      "Los parametros no cuentan con una validacion documentada.",
+    );
+
+    error.status = 409;
+
+    throw error;
+  }
+
+  // comprobar que los parametros estadisticos sean validos
+
+  if (
+    !Number.isFinite(parametro.media) ||
+    !Number.isFinite(parametro.desviacionEstandar) ||
+    parametro.desviacionEstandar <= 0
+  ) {
+    const error = new Error("Los parametros estadisticos no son validos.");
+
+    error.status = 400;
+
+    throw error;
+  }
+
+  // comprobar el numero de version
+
+  if (!Number.isSafeInteger(parametro.version) || parametro.version < 1) {
+    const error = new Error("El numero de version no es valido.");
+
+    error.status = 409;
+
+    throw error;
+  }
+
+  // evitar activar nuevamente la misma version
+
+  if (parametro.activo === true) {
+    const error = new Error("Esta version ya se encuentra activa.");
+
+    error.status = 409;
+
+    throw error;
+  }
+
+  // identificar el conjunto de control
+
+  const conjuntoControl = {
+    prueba: parametro.prueba,
+    nivelControl: parametro.nivelControl,
+    lote: parametro.lote,
+    equipo: parametro.equipo,
+  };
+
+  // buscar la version actualmente activa
+
+  const versionActiva = await ParametroControl.findOne({
+    ...conjuntoControl,
+    activo: true,
+  }).session(session);
+
+  // evitar regresar a una version anterior a la vigente
+
+  if (versionActiva && versionActiva.version >= parametro.version) {
+    const error = new Error(
+      "No se puede activar una version anterior a la vigente.",
+    );
+
+    error.status = 409;
+
+    throw error;
+  }
+
+  // establecer la fecha del cambio de version
+
+  const fechaCambioVersion = new Date();
+
+  // verificar la coherencia de la fecha de validacion
+
+  if (parametro.fechaValidacion.getTime() > fechaCambioVersion.getTime()) {
+    const error = new Error(
+      "La fecha de validación no puede ser posterior a la fecha de activación.",
+    );
+
+    error.status = 409;
+
+    throw error;
+  }
+
+  // impedir la reactivacion de versiones previamente utilizadas
+
+  if (
+    parametro.fechaActivacion != null ||
+    parametro.activadoPor != null ||
+    parametro.fechaDesactivacion != null ||
+    parametro.desactivadoPor != null
+  ) {
+    const error = new Error(
+      "Esta versión cuenta con un historial de activación previo.",
+    );
+
+    error.status = 409;
+
+    throw error;
+  }
+
+  // desactivar la version anterior
+
+  if (versionActiva) {
+    const resultadoDesactivacion = await ParametroControl.updateOne(
+      {
+        _id: versionActiva._id,
+        activo: true,
+      },
+      {
+        $set: {
+          activo: false,
+          fechaDesactivacion: fechaCambioVersion,
+          desactivadoPor: responsableActivacion,
+        },
+      },
+      {
+        session,
+        runValidators: true,
+      },
+    );
+
+    if (resultadoDesactivacion.modifiedCount !== 1) {
+      const error = new Error(
+        "No fue posible desactivar la version anterior.",
+      );
+
+      error.status = 409;
+
+      throw error;
+    }
+  }
+
+  // activar la nueva version
+
+  const parametroActivado = await ParametroControl.findOneAndUpdate(
+    {
+      _id: parametro._id,
+      estado: "validado",
+      activo: false,
+    },
+    {
+      $set: {
+        activo: true,
+        fechaActivacion: fechaCambioVersion,
+        activadoPor: responsableActivacion,
+        fechaDesactivacion: null,
+        desactivadoPor: null,
+      },
+    },
+    {
+      new: true,
+      runValidators: true,
+      session,
+    },
+  );
+
+  if (!parametroActivado) {
+    const error = new Error("No fue posible activar la nueva version.");
+
+    error.status = 409;
+
+    throw error;
+  }
+
+  // preparar el resultado de la vinculacion
+
+  let analisisVinculado = null;
+
+  // comprobar si los parametros provienen de grubbs
+
+  if (parametroActivado.analisisOrigenId != null) {
+    // validar el identificador del analisis de origen
+
+    if (!mongoose.isValidObjectId(parametroActivado.analisisOrigenId)) {
+      const error = new Error(
+        "El identificador del análisis de origen no es válido.",
+      );
+
+      error.status = 409;
+
+      throw error;
+    }
+
+    // recuperar el analisis de origen
+
+    const analisisOrigen = await Analisis.findById(
+      parametroActivado.analisisOrigenId,
+    ).session(session);
+
+    // comprobar que exista el analisis
+
+    if (!analisisOrigen) {
+      const error = new Error(
+        "No se encontró el análisis de origen de los parámetros.",
+      );
+
+      error.status = 409;
+
+      throw error;
+    }
+
+    // comprobar que el analisis este completo
+
+    if (
+      analisisOrigen.estado !== "completo" ||
+      analisisOrigen.medicionesRequeridas !== 20 ||
+      analisisOrigen.totalMedicionesValidas !== 20
+    ) {
+      const error = new Error(
+        "El análisis de origen no cuenta con 20 mediciones válidas.",
+      );
+
+      error.status = 409;
+
+      throw error;
+    }
+
+    // verificar la identidad del conjunto de control
+
+    const identidadCompatible = Object.entries(conjuntoControl).every(
+      ([campo, valor]) =>
+        typeof valor === "string" &&
+        valor.trim() !== "" &&
+        analisisOrigen[campo] === valor,
+    );
+
+    if (!identidadCompatible) {
+      const error = new Error(
+        "El análisis de origen pertenece a otro conjunto de control.",
+      );
+
+      error.status = 409;
+
+      throw error;
+    }
+
+    // verificar la coincidencia de los estadisticos
+
+    if (
+      analisisOrigen.media !== parametroActivado.media ||
+      analisisOrigen.desviacionEstandar !==
+        parametroActivado.desviacionEstandar
+    ) {
+      const error = new Error(
+        "Los parámetros no coinciden con los estadísticos del análisis de origen.",
+      );
+
+      error.status = 409;
+
+      throw error;
+    }
+
+    // comprobar las mediciones validas almacenadas
+
+    const medicionesOrigen = await Medicion.find({
+      analisisId: analisisOrigen._id,
+      tipoMedicion: "inicial",
+      estado: "valida",
+    }).session(session);
+
+    if (medicionesOrigen.length !== 20) {
+      const error = new Error(
+        "No se encontraron las 20 mediciones válidas del análisis de origen.",
+      );
+
+      error.status = 409;
+
+      throw error;
+    }
+
+    // verificar la identidad y los valores de las mediciones
+
+    const medicionesIncompatibles = medicionesOrigen.some(
+      (medicion) =>
+        !Number.isFinite(medicion.valor) ||
+        !(medicion.fecha instanceof Date) ||
+        !Number.isFinite(medicion.fecha.getTime()) ||
+        Object.entries(conjuntoControl).some(
+          ([campo, valor]) => medicion[campo] !== valor,
+        ),
+    );
+
+    if (medicionesIncompatibles) {
+      const error = new Error(
+        "El análisis de origen contiene mediciones incompatibles.",
+      );
+
+      error.status = 409;
+
+      throw error;
+    }
+
+    // impedir sobrescribir parametros previamente vinculados
+
+    if (analisisOrigen.parametrosUtilizados != null) {
+      const error = new Error(
+        "El análisis de origen ya cuenta con parámetros vinculados.",
+      );
+
+      error.status = 409;
+
+      throw error;
+    }
+
+    // preparar la copia de los parametros utilizados
+
+    const parametrosUtilizados = {
+      parametroId: parametroActivado._id,
+
+      version: parametroActivado.version,
+
+      media: parametroActivado.media,
+
+      desviacionEstandar: parametroActivado.desviacionEstandar,
+
+      fechaValidacion: parametroActivado.fechaValidacion,
+
+      validadoPor: parametroActivado.validadoPor,
+
+      fechaActivacion: parametroActivado.fechaActivacion,
+
+      activadoPor: parametroActivado.activadoPor,
+
+      fechaVinculacion: fechaCambioVersion,
+    };
+
+    // vincular los parametros al analisis de origen
+
+    analisisVinculado = await Analisis.findOneAndUpdate(
+      {
+        _id: analisisOrigen._id,
+        ...conjuntoControl,
+        estado: "completo",
+        medicionesRequeridas: 20,
+        totalMedicionesValidas: 20,
+        media: parametroActivado.media,
+        desviacionEstandar: parametroActivado.desviacionEstandar,
+        parametrosUtilizados: null,
+      },
+      {
+        $set: {
+          parametrosUtilizados,
         },
       },
       {
         new: true,
         runValidators: true,
+        session,
       },
     );
 
-    // comprobar que los parametros no hayan cambiado
+    // comprobar que la vinculacion se realizo correctamente
 
-    if (!parametroValidado) {
-      return res.status(409).json({
-        mensaje: "Los parametros cambiaron durante la validacion.",
-      });
+    if (!analisisVinculado) {
+      const error = new Error(
+        "No fue posible vincular los parámetros al análisis de origen.",
+      );
+
+      error.status = 409;
+
+      throw error;
     }
-
-    // devolver el resultado de la validacion
-
-    return res.status(200).json({
-      mensaje: "Parámetros de control validados correctamente.",
-      version: parametroValidado.version,
-      requiereActivacion: true,
-      parametro: parametroValidado,
-    });
-  } catch (error) {
-    console.error("Error al validar parametros:", error);
-
-    return res.status(500).json({
-      mensaje: "Error al validar los parametros de control.",
-    });
   }
-});
 
-// endpoint para activar una version de los parametros objetivo
+  // verificar que exista una sola version activa
+
+  const totalVersionesActivas = await ParametroControl.countDocuments({
+    ...conjuntoControl,
+    activo: true,
+  }).session(session);
+
+  if (totalVersionesActivas !== 1) {
+    const error = new Error(
+      "No se pudo garantizar una unica version activa.",
+    );
+
+    error.status = 409;
+
+    throw error;
+  }
+
+  // preparar el resultado de la activacion
+
+  // preparar el resultado de la activacion
+
+  return {
+    mensaje: "Version de parametros activada correctamente.",
+
+    versionActivada: parametroActivado.version,
+
+    versionDesactivada: versionActiva ? versionActiva.version : null,
+
+    versionDesactivadaId: versionActiva ? versionActiva._id : null,
+
+    fechaActivacion: fechaCambioVersion,
+
+    activadoPor: responsableActivacion,
+
+    fechaDesactivacionAnterior: versionActiva ? fechaCambioVersion : null,
+
+    desactivadoPorAnterior: versionActiva ? responsableActivacion : null,
+    totalVersionesActivas,
+
+    vinculacionRealizada: analisisVinculado !== null,
+
+    analisisOrigenId: parametroActivado.analisisOrigenId ?? null,
+
+    analisisVinculadoId: analisisVinculado ? analisisVinculado._id : null,
+
+    parametrosVinculados: analisisVinculado
+      ? analisisVinculado.parametrosUtilizados
+      : null,
+
+    parametro: parametroActivado,
+  };
+}
 
 app.patch("/api/control/parametros/:id/activar", async (req, res) => {
   let session;
@@ -5252,6 +5844,7 @@ app.patch("/api/control/parametros/:id/activar", async (req, res) => {
     const { id } = req.params;
 
     const { activadoPor } = req.body || {};
+    const responsable = req.usuarioFirebase?.uid ?? activadoPor;
 
     // validar identificador de mongodb
 
@@ -5263,7 +5856,7 @@ app.patch("/api/control/parametros/:id/activar", async (req, res) => {
 
     // validar el responsable de la activacion
 
-    if (typeof activadoPor !== "string" || activadoPor.trim() === "") {
+    if (typeof responsable !== "string" || responsable.trim() === "") {
       return res.status(400).json({
         mensaje: "El responsable de la activacion es obligatorio.",
       });
@@ -5271,7 +5864,7 @@ app.patch("/api/control/parametros/:id/activar", async (req, res) => {
 
     // normalizar el nombre del responsable
 
-    const responsableActivacion = activadoPor.trim();
+    const responsableActivacion = responsable.trim();
 
     // iniciar la sesion de mongodb
 
@@ -5282,457 +5875,11 @@ app.patch("/api/control/parametros/:id/activar", async (req, res) => {
     // ejecutar la activacion mediante una transaccion
 
     await session.withTransaction(async () => {
-      // buscar la version que se desea activar
-
-      const parametro = await ParametroControl.findById(id).session(session);
-
-      if (!parametro) {
-        const error = new Error("No se encontraron los parametros de control.");
-
-        error.status = 404;
-
-        throw error;
-      }
-
-      // comprobar que los parametros esten validados
-
-      if (parametro.estado !== "validado") {
-        const error = new Error(
-          "Los parametros deben estar validados antes de activarse.",
-        );
-
-        error.status = 409;
-
-        throw error;
-      }
-
-      // comprobar la trazabilidad de la validacion
-
-      if (
-        typeof parametro.validadoPor !== "string" ||
-        parametro.validadoPor.trim() === "" ||
-        !(parametro.fechaValidacion instanceof Date) ||
-        !Number.isFinite(parametro.fechaValidacion.getTime())
-      ) {
-        const error = new Error(
-          "Los parametros no cuentan con una validacion documentada.",
-        );
-
-        error.status = 409;
-
-        throw error;
-      }
-
-      // comprobar que los parametros estadisticos sean validos
-
-      if (
-        !Number.isFinite(parametro.media) ||
-        !Number.isFinite(parametro.desviacionEstandar) ||
-        parametro.desviacionEstandar <= 0
-      ) {
-        const error = new Error("Los parametros estadisticos no son validos.");
-
-        error.status = 400;
-
-        throw error;
-      }
-
-      // comprobar el numero de version
-
-      if (!Number.isSafeInteger(parametro.version) || parametro.version < 1) {
-        const error = new Error("El numero de version no es valido.");
-
-        error.status = 409;
-
-        throw error;
-      }
-
-      // evitar activar nuevamente la misma version
-
-      if (parametro.activo === true) {
-        const error = new Error("Esta version ya se encuentra activa.");
-
-        error.status = 409;
-
-        throw error;
-      }
-
-      // identificar el conjunto de control
-
-      const conjuntoControl = {
-        prueba: parametro.prueba,
-        nivelControl: parametro.nivelControl,
-        lote: parametro.lote,
-        equipo: parametro.equipo,
-      };
-
-      // buscar la version actualmente activa
-
-      const versionActiva = await ParametroControl.findOne({
-        ...conjuntoControl,
-        activo: true,
-      }).session(session);
-
-      // evitar regresar a una version anterior a la vigente
-
-      if (versionActiva && versionActiva.version >= parametro.version) {
-        const error = new Error(
-          "No se puede activar una version anterior a la vigente.",
-        );
-
-        error.status = 409;
-
-        throw error;
-      }
-
-      // establecer la fecha del cambio de version
-
-      const fechaCambioVersion = new Date();
-
-      // verificar la coherencia de la fecha de validacion
-
-      if (parametro.fechaValidacion.getTime() > fechaCambioVersion.getTime()) {
-        const error = new Error(
-          "La fecha de validación no puede ser posterior a la fecha de activación.",
-        );
-
-        error.status = 409;
-
-        throw error;
-      }
-
-      // impedir la reactivacion de versiones previamente utilizadas
-
-      if (
-        parametro.fechaActivacion != null ||
-        parametro.activadoPor != null ||
-        parametro.fechaDesactivacion != null ||
-        parametro.desactivadoPor != null
-      ) {
-        const error = new Error(
-          "Esta versión cuenta con un historial de activación previo.",
-        );
-
-        error.status = 409;
-
-        throw error;
-      }
-
-      // desactivar la version anterior
-
-      if (versionActiva) {
-        const resultadoDesactivacion = await ParametroControl.updateOne(
-          {
-            _id: versionActiva._id,
-            activo: true,
-          },
-          {
-            $set: {
-              activo: false,
-              fechaDesactivacion: fechaCambioVersion,
-              desactivadoPor: responsableActivacion,
-            },
-          },
-          {
-            session,
-            runValidators: true,
-          },
-        );
-
-        if (resultadoDesactivacion.modifiedCount !== 1) {
-          const error = new Error(
-            "No fue posible desactivar la version anterior.",
-          );
-
-          error.status = 409;
-
-          throw error;
-        }
-      }
-
-      // activar la nueva version
-
-      const parametroActivado = await ParametroControl.findOneAndUpdate(
-        {
-          _id: parametro._id,
-          estado: "validado",
-          activo: false,
-        },
-        {
-          $set: {
-            activo: true,
-            fechaActivacion: fechaCambioVersion,
-            activadoPor: responsableActivacion,
-            fechaDesactivacion: null,
-            desactivadoPor: null,
-          },
-        },
-        {
-          new: true,
-          runValidators: true,
-          session,
-        },
-      );
-
-      if (!parametroActivado) {
-        const error = new Error("No fue posible activar la nueva version.");
-
-        error.status = 409;
-
-        throw error;
-      }
-
-      // preparar el resultado de la vinculacion
-
-      let analisisVinculado = null;
-
-      // comprobar si los parametros provienen de grubbs
-
-      if (parametroActivado.analisisOrigenId != null) {
-        // validar el identificador del analisis de origen
-
-        if (!mongoose.isValidObjectId(parametroActivado.analisisOrigenId)) {
-          const error = new Error(
-            "El identificador del análisis de origen no es válido.",
-          );
-
-          error.status = 409;
-
-          throw error;
-        }
-
-        // recuperar el analisis de origen
-
-        const analisisOrigen = await Analisis.findById(
-          parametroActivado.analisisOrigenId,
-        ).session(session);
-
-        // comprobar que exista el analisis
-
-        if (!analisisOrigen) {
-          const error = new Error(
-            "No se encontró el análisis de origen de los parámetros.",
-          );
-
-          error.status = 409;
-
-          throw error;
-        }
-
-        // comprobar que el analisis este completo
-
-        if (
-          analisisOrigen.estado !== "completo" ||
-          analisisOrigen.medicionesRequeridas !== 20 ||
-          analisisOrigen.totalMedicionesValidas !== 20
-        ) {
-          const error = new Error(
-            "El análisis de origen no cuenta con 20 mediciones válidas.",
-          );
-
-          error.status = 409;
-
-          throw error;
-        }
-
-        // verificar la identidad del conjunto de control
-
-        const identidadCompatible = Object.entries(conjuntoControl).every(
-          ([campo, valor]) =>
-            typeof valor === "string" &&
-            valor.trim() !== "" &&
-            analisisOrigen[campo] === valor,
-        );
-
-        if (!identidadCompatible) {
-          const error = new Error(
-            "El análisis de origen pertenece a otro conjunto de control.",
-          );
-
-          error.status = 409;
-
-          throw error;
-        }
-
-        // verificar la coincidencia de los estadisticos
-
-        if (
-          analisisOrigen.media !== parametroActivado.media ||
-          analisisOrigen.desviacionEstandar !==
-            parametroActivado.desviacionEstandar
-        ) {
-          const error = new Error(
-            "Los parámetros no coinciden con los estadísticos del análisis de origen.",
-          );
-
-          error.status = 409;
-
-          throw error;
-        }
-
-        // comprobar las mediciones validas almacenadas
-
-        const medicionesOrigen = await Medicion.find({
-          analisisId: analisisOrigen._id,
-          tipoMedicion: "inicial",
-          estado: "valida",
-        }).session(session);
-
-        if (medicionesOrigen.length !== 20) {
-          const error = new Error(
-            "No se encontraron las 20 mediciones válidas del análisis de origen.",
-          );
-
-          error.status = 409;
-
-          throw error;
-        }
-
-        // verificar la identidad y los valores de las mediciones
-
-        const medicionesIncompatibles = medicionesOrigen.some(
-          (medicion) =>
-            !Number.isFinite(medicion.valor) ||
-            !(medicion.fecha instanceof Date) ||
-            !Number.isFinite(medicion.fecha.getTime()) ||
-            Object.entries(conjuntoControl).some(
-              ([campo, valor]) => medicion[campo] !== valor,
-            ),
-        );
-
-        if (medicionesIncompatibles) {
-          const error = new Error(
-            "El análisis de origen contiene mediciones incompatibles.",
-          );
-
-          error.status = 409;
-
-          throw error;
-        }
-
-        // impedir sobrescribir parametros previamente vinculados
-
-        if (analisisOrigen.parametrosUtilizados != null) {
-          const error = new Error(
-            "El análisis de origen ya cuenta con parámetros vinculados.",
-          );
-
-          error.status = 409;
-
-          throw error;
-        }
-
-        // preparar la copia de los parametros utilizados
-
-        const parametrosUtilizados = {
-          parametroId: parametroActivado._id,
-
-          version: parametroActivado.version,
-
-          media: parametroActivado.media,
-
-          desviacionEstandar: parametroActivado.desviacionEstandar,
-
-          fechaValidacion: parametroActivado.fechaValidacion,
-
-          validadoPor: parametroActivado.validadoPor,
-
-          fechaActivacion: parametroActivado.fechaActivacion,
-
-          activadoPor: parametroActivado.activadoPor,
-
-          fechaVinculacion: fechaCambioVersion,
-        };
-
-        // vincular los parametros al analisis de origen
-
-        analisisVinculado = await Analisis.findOneAndUpdate(
-          {
-            _id: analisisOrigen._id,
-            ...conjuntoControl,
-            estado: "completo",
-            medicionesRequeridas: 20,
-            totalMedicionesValidas: 20,
-            media: parametroActivado.media,
-            desviacionEstandar: parametroActivado.desviacionEstandar,
-            parametrosUtilizados: null,
-          },
-          {
-            $set: {
-              parametrosUtilizados,
-            },
-          },
-          {
-            new: true,
-            runValidators: true,
-            session,
-          },
-        );
-
-        // comprobar que la vinculacion se realizo correctamente
-
-        if (!analisisVinculado) {
-          const error = new Error(
-            "No fue posible vincular los parámetros al análisis de origen.",
-          );
-
-          error.status = 409;
-
-          throw error;
-        }
-      }
-
-      // verificar que exista una sola version activa
-
-      const totalVersionesActivas = await ParametroControl.countDocuments({
-        ...conjuntoControl,
-        activo: true,
-      }).session(session);
-
-      if (totalVersionesActivas !== 1) {
-        const error = new Error(
-          "No se pudo garantizar una unica version activa.",
-        );
-
-        error.status = 409;
-
-        throw error;
-      }
-
-      // preparar el resultado de la activacion
-
-      // preparar el resultado de la activacion
-
-      resultadoActivacion = {
-        mensaje: "Version de parametros activada correctamente.",
-
-        versionActivada: parametroActivado.version,
-
-        versionDesactivada: versionActiva ? versionActiva.version : null,
-
-        versionDesactivadaId: versionActiva ? versionActiva._id : null,
-
-        fechaActivacion: fechaCambioVersion,
-
-        activadoPor: responsableActivacion,
-
-        fechaDesactivacionAnterior: versionActiva ? fechaCambioVersion : null,
-
-        desactivadoPorAnterior: versionActiva ? responsableActivacion : null,
-        totalVersionesActivas,
-
-        vinculacionRealizada: analisisVinculado !== null,
-
-        analisisOrigenId: parametroActivado.analisisOrigenId ?? null,
-
-        analisisVinculadoId: analisisVinculado ? analisisVinculado._id : null,
-
-        parametrosVinculados: analisisVinculado
-          ? analisisVinculado.parametrosUtilizados
-          : null,
-
-        parametro: parametroActivado,
-      };
+      resultadoActivacion = await activarParametrosControl({
+        parametroId: id,
+        responsable: responsableActivacion,
+        session,
+      });
     });
 
     // devolver el resultado despues de confirmar la transaccion

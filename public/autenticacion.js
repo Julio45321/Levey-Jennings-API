@@ -1,4 +1,3 @@
-
 (() => {
   "use strict";
 
@@ -24,6 +23,89 @@
   let pendiente = null;
   let cerrada = false;
   const solicitudes = new AbortController();
+
+  // autenticar el acceso directo sin alterar la comunicacion ionic
+  const directo = window.parent === window && document.querySelector('meta[name="qc-auth-mode"]')?.content === "firebase";
+  let authWeb = null;
+  let usuarioWeb = null;
+  let autorizadoWeb = false;
+  let resolverInicio;
+  const inicioWeb = new Promise(resolve => { resolverInicio = resolve; });
+  const sdk = window.ControlCalidadFirebase;
+  const panel = document.getElementById("qc-login");
+  const contenido = document.getElementById("qc-contenido");
+  const mensaje = document.getElementById("qc-login-mensaje");
+  const formulario = document.getElementById("qc-login-form");
+  const boton = document.getElementById("qc-login-boton");
+  const salir = document.getElementById("qc-salir");
+  function bloquearWeb(texto) {
+    autorizadoWeb = false;
+    contenido.hidden = true;
+    panel.hidden = false;
+    mensaje.textContent = texto;
+  }
+  async function cerrarWeb() {
+    cerrada = true;
+    solicitudes.abort();
+    bloquearWeb("Cerrando sesion...");
+    try { await sdk.signOut(authWeb); window.location.reload(); }
+    catch { mensaje.textContent = "No se pudo cerrar la sesion. Intenta nuevamente."; }
+  }
+  async function iniciarWeb() {
+    bloquearWeb("Comprobando sesion...");
+    boton.disabled = true;
+    try {
+      authWeb = sdk.getAuth(sdk.initializeApp({
+  apiKey: 'AIzaSyBZVxi3zTpn2S05i7_swyyAvmtWf117MrI',
+  authDomain: 'abarcausuarios.firebaseapp.com',
+  projectId: 'abarcausuarios',
+  storageBucket: 'abarcausuarios.firebasestorage.app',
+  messagingSenderId: '677991306137',
+  appId: '1:677991306137:web:f8a91dfa07472724caf908'
+}));
+      await sdk.setPersistence(authWeb, sdk.browserSessionPersistence);
+      formulario.addEventListener("submit", async evento => {
+        evento.preventDefault();
+        boton.disabled = true;
+        mensaje.textContent = "Verificando credenciales...";
+        try {
+          await sdk.signInWithEmailAndPassword(authWeb, document.getElementById("qc-correo").value.trim(), document.getElementById("qc-clave").value);
+        } catch { mensaje.textContent = "No se pudo iniciar sesion. Verifica tus credenciales."; boton.disabled = false; }
+        finally { document.getElementById("qc-clave").value = ""; }
+      });
+      salir.addEventListener("click", cerrarWeb);
+      sdk.onAuthStateChanged(authWeb, async usuario => {
+        usuarioWeb = usuario;
+        if (cerrada) return;
+        if (!usuario) {
+          bloquearWeb("Ingresa con tu cuenta autorizada.");
+          boton.disabled = false;
+          resolverInicio();
+          return;
+        }
+        bloquearWeb("Verificando autorizacion...");
+        try {
+          const token = await usuario.getIdToken();
+          const respuesta = await fetch("/api/sistema/estado", {headers:{Authorization:`Bearer ${token}`}, credentials:"omit", redirect:"error", cache:"no-store", signal:solicitudes.signal});
+          if (!respuesta.ok) throw new Error("Acceso no autorizado.");
+          if (cerrada || authWeb.currentUser !== usuario) return;
+          autorizadoWeb = true;
+          panel.hidden = true;
+          contenido.hidden = false;
+          salir.hidden = false;
+        } catch {
+          if (cerrada) return;
+          bloquearWeb("Acceso no autorizado o servicio no disponible.");
+          try { await sdk.signOut(authWeb); } catch {}
+          mensaje.textContent = "Acceso no autorizado o servicio no disponible.";
+          boton.disabled = false;
+        } finally { resolverInicio(); }
+      });
+    } catch {
+      bloquearWeb("No se pudo inicializar la autenticacion.");
+      resolverInicio();
+    }
+  }
 
   // finalizar una solicitud de token sin conservar credenciales
   function finalizar(error, token) {
@@ -80,6 +162,12 @@
 
   // solicitar un token vigente al sdk de ionic
   function obtenerToken() {
+    if (directo) {
+      return inicioWeb.then(() => {
+        if (cerrada || !autorizadoWeb || !usuarioWeb || authWeb.currentUser !== usuarioWeb) throw new Error("Sesion no autorizada.");
+        return usuarioWeb.getIdToken();
+      });
+    }
     if (cerrada || window.parent === window) {
       return Promise.reject(
         new Error("Acceso disponible desde ionic.")
@@ -163,7 +251,7 @@
         ])
       : solicitudes.signal;
 
-    return fetch(url.href, {
+    const respuesta = await fetch(url.href, {
       ...opciones,
       headers,
       signal,
@@ -171,9 +259,15 @@
       redirect: "error",
       cache: "no-store"
     });
+    if (directo && [401, 403].includes(respuesta.status)) {
+      void cerrarWeb();
+    }
+    return respuesta;
   }
 
   window.ControlCalidadAuth = Object.freeze({
     fetchAutenticado
   });
+  if (directo) void iniciarWeb();
+  else contenido.hidden = false;
 })();

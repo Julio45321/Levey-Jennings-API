@@ -92,6 +92,377 @@ document.addEventListener('DOMContentLoaded', () => {
     tabla.replaceChildren();
     for(const m of ms) fila(tabla,[fecha(m.fecha),m.prueba,m.nivelControl,m.lote,m.equipo,m.valor,m.tipoMedicion,m.tipoMedicion==='seguimiento' ? (corrida ? estado(corrida.estado) : 'Consultar corrida') : 'No aplica',estado(m.estado)]);
   }
+
+  // grafica por corrida
+
+
+  // generar las graficas individuales de la corrida seleccionada
+  function mostrarMinigraficasCorrida(corrida, padre) {
+
+    const seccion = elemento('section', '', padre);
+    seccion.className = 'qc-minigraficas-seccion';
+
+    elemento(
+      'h3',
+      'Gráficas individuales de Levey-Jennings',
+      seccion
+    );
+
+    elemento(
+      'p',
+      `Corrida del ${fecha(corrida.fechaCorrida)}`,
+      seccion
+    );
+
+    const contenedor = elemento('div', '', seccion);
+    contenedor.className = 'qc-minigraficas-contenedor';
+
+    const grupos = new Map();
+
+    // agrupar exclusivamente las mediciones de la corrida seleccionada
+    for (const m of corrida.mediciones || []) {
+
+      if (!grupos.has(m.nivelControl)) {
+        grupos.set(m.nivelControl, []);
+      }
+
+      grupos.get(m.nivelControl).push(m);
+    }
+
+    if (!grupos.size) {
+      elemento(
+        'p',
+        'No hay mediciones disponibles para esta corrida.',
+        contenedor
+      );
+      return;
+    }
+
+    // formatear los valores sin modificar los datos originales
+    const formato = valor =>
+      Number.isFinite(valor)
+        ? valor.toLocaleString('es-MX', {
+            maximumFractionDigits: 4
+          })
+        : '—';
+
+    // crear elementos svg de forma segura
+    function svgElemento(tag, atributos, padre, contenido) {
+
+      const nodo = document.createElementNS(
+        'http://www.w3.org/2000/svg',
+        tag
+      );
+
+      for (const [clave, valor] of Object.entries(atributos)) {
+        nodo.setAttribute(clave, String(valor));
+      }
+
+      if (contenido !== undefined) {
+        nodo.textContent = contenido;
+      }
+
+      padre.append(nodo);
+
+      return nodo;
+    }
+
+    // generar una tarjeta por nivel de control
+    for (const [nivel, mediciones] of grupos) {
+
+      const tarjeta = elemento('article', '', contenedor);
+      tarjeta.className = 'qc-minigrafica-tarjeta';
+
+      elemento('h4', nivel || 'Nivel no disponible', tarjeta);
+
+      const seguimiento = mediciones.filter(
+        m => m.tipoMedicion === 'seguimiento'
+      );
+
+      if (!seguimiento.length) {
+
+        elemento(
+          'p',
+          'Etapa inicial: sin evaluación de seguimiento.',
+          tarjeta
+        );
+
+        continue;
+      }
+
+      const parametros = seguimiento[0].parametrosUtilizados;
+
+      // validar los parametros historicos
+      if (
+        !parametros ||
+        !Number.isFinite(parametros.media) ||
+        !Number.isFinite(parametros.desviacionEstandar) ||
+        parametros.desviacionEstandar <= 0 ||
+        !Number.isSafeInteger(parametros.version) ||
+        parametros.version < 1 ||
+        !parametros.parametroId
+      ) {
+
+        elemento(
+          'p',
+          'Parámetros históricos no disponibles.',
+          tarjeta
+        );
+
+        continue;
+      }
+
+      const media = parametros.media;
+      const de = parametros.desviacionEstandar;
+
+      // verificar que los puntos compartan los mismos parametros
+      const compatibles = seguimiento.every(m => {
+
+        const p = m.parametrosUtilizados;
+
+        return (
+          p &&
+          String(p.parametroId) ===
+            String(parametros.parametroId) &&
+          p.version === parametros.version &&
+          p.media === media &&
+          p.desviacionEstandar === de &&
+          Number.isFinite(m.valor) &&
+          Number.isFinite(m.zScore) &&
+          m.estado === 'valida'
+        );
+      });
+
+      if (!compatibles) {
+
+        elemento(
+          'p',
+          'No se puede representar el nivel: existen mediciones o parámetros incompatibles.',
+          tarjeta
+        );
+
+        continue;
+      }
+
+      elemento(
+        'p',
+        `Versión de parámetros: ${parametros.version}`,
+        tarjeta
+      ).className = 'qc-minigrafica-version';
+
+      // mostrar los resultados individuales
+      for (const m of seguimiento) {
+
+        const resumen = elemento('div', '', tarjeta);
+        resumen.className = 'qc-minigrafica-resumen';
+
+        const datos = [
+          ['Medición', formato(m.valor)],
+          ['Media', formato(media)],
+          ['Z-score', m.zScore.toFixed(4)]
+        ];
+
+        for (const [etiqueta, valor] of datos) {
+
+          const bloque = elemento('div', '', resumen);
+
+          elemento('small', etiqueta, bloque);
+          elemento('strong', valor, bloque);
+        }
+
+        const absoluto = Math.abs(m.zScore);
+
+        const descripcion =
+          absoluto > 3
+            ? 'Fuera de ±3 DE'
+            : absoluto > 2
+              ? 'Entre ±2 y ±3 DE'
+              : 'Dentro de ±2 DE';
+
+        const indicador = elemento(
+          'p',
+          descripcion,
+          tarjeta
+        );
+
+        indicador.className =
+          'qc-minigrafica-indicador';
+
+        indicador.style.color =
+          absoluto > 3
+            ? '#b42318'
+            : absoluto > 2
+              ? '#b45309'
+              : '#237a3b';
+      }
+
+      // ampliar la escala cuando existan puntos fuera de tres de
+      const amplitud = Math.max(
+        3.4,
+        ...seguimiento.map(m => Math.abs(m.zScore) + 0.5)
+      );
+
+      const izquierda = 62;
+      const derecha = 320;
+      const superior = 20;
+      const inferior = 200;
+      const centro = (superior + inferior) / 2;
+
+      const posicionY = z =>
+        centro - z * ((inferior - superior) / 2) / amplitud;
+
+      const svg = svgElemento(
+        'svg',
+        {
+          viewBox: '0 0 420 240',
+          width: '100%',
+          role: 'img',
+          'aria-label':
+            `Gráfica individual de Levey-Jennings de ${nivel}`
+        },
+        tarjeta
+      );
+
+      // dibujar la media y los limites de control
+      for (let z = 3; z >= -3; z--) {
+
+        const y = posicionY(z);
+
+        const color =
+          z === 0
+            ? '#334155'
+            : Math.abs(z) === 3
+              ? '#dc2626'
+              : Math.abs(z) === 2
+                ? '#ea580c'
+                : '#16a34a';
+
+        svgElemento(
+          'line',
+          {
+            x1: izquierda,
+            x2: derecha,
+            y1: y,
+            y2: y,
+            stroke: color,
+            'stroke-width': z === 0 ? 2 : 1.3,
+            'stroke-dasharray': z === 0 ? 'none' : '5 4'
+          },
+          svg
+        );
+
+        svgElemento(
+          'text',
+          {
+            x: izquierda - 8,
+            y: y + 4,
+            'text-anchor': 'end',
+            'font-size': 12,
+            fill: '#334155'
+          },
+          svg,
+          z === 0
+            ? 'Media'
+            : `${z > 0 ? '+' : ''}${z} DE`
+        );
+
+        svgElemento(
+          'text',
+          {
+            x: derecha + 10,
+            y: y + 4,
+            'font-size': 12,
+            fill: '#334155'
+          },
+          svg,
+          formato(media + z * de)
+        );
+      }
+
+      // dibujar el eje vertical
+      svgElemento(
+        'line',
+        {
+          x1: izquierda,
+          x2: izquierda,
+          y1: superior,
+          y2: inferior,
+          stroke: '#94a3b8',
+          'stroke-width': 1
+        },
+        svg
+      );
+
+      // representar solamente los puntos de la corrida consultada
+      seguimiento.forEach((m, indice) => {
+
+        const x =
+          izquierda +
+          ((indice + 1) / (seguimiento.length + 1)) *
+          (derecha - izquierda);
+
+        const y = posicionY(m.zScore);
+
+        const punto = svgElemento(
+          'circle',
+          {
+            cx: x,
+            cy: y,
+            r: 6,
+            fill: '#2563eb',
+            stroke: '#ffffff',
+            'stroke-width': 2
+          },
+          svg
+        );
+
+        svgElemento(
+          'title',
+          {},
+          punto,
+          `Medición ${m.numeroMedicion ?? indice + 1}: ${formato(m.valor)} | Z: ${m.zScore.toFixed(4)}`
+        );
+
+        svgElemento(
+          'text',
+          {
+            x: x + 10,
+            y: y - 9,
+            'font-size': 13,
+            'font-weight': 'bold',
+            fill: '#2563eb'
+          },
+          svg,
+          formato(m.valor)
+        );
+
+        svgElemento(
+          'text',
+          {
+            x,
+            y: 218,
+            'text-anchor': 'middle',
+            'font-size': 11,
+            fill: '#334155'
+          },
+          svg,
+          seguimiento.length === 1
+            ? 'Medición de la corrida'
+            : `Medición ${m.numeroMedicion ?? indice + 1}`
+        );
+      });
+
+      elemento(
+        'p',
+        'La posición del punto no implica por sí sola la aceptación de la corrida. Consulta Westgard.',
+        tarjeta
+      ).className = 'qc-minigrafica-nota';
+    }
+  }
+
+
+
+
   function mostrarWest(c) {
     const e=c.evaluacionWestgard; texto('estadoHistorialWestgard','Westgard: '+(e?estado(c.estado):'No aplica'));
     texto('mensajeHistorialWestgard',e ? 'Evaluación almacenada de la corrida completa; no recalculada.' : 'Esta corrida no tiene evaluación Westgard.');
@@ -102,11 +473,89 @@ document.addEventListener('DOMContentLoaded', () => {
     presentarWestgardK91(west,e);
   }
   async function consultarCorrida(id) {
-    const token=revision, solicitud=++revCorrida;
+    const token = revision;
+    const solicitud = ++revCorrida;
+    // limpiar los resultados de la corrida anterior
     west.replaceChildren();
-    try { const c=await json('/api/control/corridas/'+encodeURIComponent(id)); if(token!==revision || solicitud!==revCorrida)return; mostrarWest(c); elemento('p',`${fecha(c.fechaCorrida)} | ${c.tipoCorrida} | N = ${c.N}`,west); const t=elemento('table','',west); fila(t,['Nivel','Valor','Etapa','Estado Grubbs','Z']); for(const m of c.mediciones||[]) fila(t,[m.nivelControl,m.valor,m.tipoMedicion,estado(m.estado),numero(m.zScore)]); }
-    catch(e){if(token===revision && solicitud===revCorrida)texto('mensajeHistorialWestgard',e.message);}
+    try {
+
+      // recuperar la corrida seleccionada
+      const c = await json(
+        '/api/control/corridas/' + encodeURIComponent(id)
+      );
+
+      // evitar mostrar resultados de una consulta anterior
+      if (
+        token !== revision ||
+        solicitud !== revCorrida
+      ) return;
+
+      // conservar la evaluacion original de westgard
+      mostrarWest(c);
+
+      // conservar la informacion general de la corrida
+      elemento(
+        'p',
+        `${fecha(c.fechaCorrida)} | ${c.tipoCorrida} | N = ${c.N}`,
+        west
+      );
+
+      // conservar la tabla original de mediciones
+      const t = elemento('table', '', west);
+
+      fila(t, [
+        'Nivel',
+        'Valor',
+        'Etapa',
+        'Estado Grubbs',
+        'Z'
+      ]);
+
+      for (const m of c.mediciones || []) {
+
+        fila(t, [
+          m.nivelControl,
+          m.valor,
+          m.tipoMedicion,
+          estado(m.estado),
+          numero(m.zScore)
+        ]);
+      }
+
+      // agregar las graficas individuales como complemento
+      try {
+
+        mostrarMinigraficasCorrida(c, west);
+
+      } catch (errorGrafica) {
+
+        console.error(
+          'Error al mostrar las minigraficas:',
+          errorGrafica
+        );
+
+        elemento(
+          'p',
+          'No se pudieron mostrar las gráficas individuales.',
+          west
+        );
+      }
+
+    } catch (e) {
+
+      if (
+        token === revision &&
+        solicitud === revCorrida
+      ) {
+
+        texto(
+          'mensajeHistorialWestgard',
+          e.message
+        );
+      }
+    }
   }
+
   // presentar antecedentes del análisis sin modificar los registros
   function limpiarTrazabilidad() {
     const panel = $('trazabilidadHistorialGrubbs');
@@ -224,7 +673,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if(ultimoAnalisis) consultarGrubbs(String(ultimoAnalisis.analisisId),!versionesOrdenadas.length);
     else texto('mensajeHistorialGrubbs','No hay análisis de Grubbs asociado al conjunto.');
     if(!versionesOrdenadas.length && !ultimoAnalisis) texto('mensajeHistorialLevey','No hay gráfica disponible para este conjunto.');
-
   }
   $('btnConsultarHistorial').onclick=async()=>{
     const prueba=$('historialPrueba').value.trim(); if(!prueba){texto('mensajeHistorial','Introduce el nombre del analito.');return;}

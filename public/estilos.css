@@ -1123,3 +1123,104 @@ td input {
 .qc-gestion label{display:block;margin:12px 0;}
 .qc-gestion input,.qc-gestion textarea,.qc-gestion select{display:block;width:100%;box-sizing:border-box;margin-top:5px;}
 .qc-gestion button{margin:6px 8px 6px 0;}
+
+
+
+.qc-minigraficas-seccion {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid #dbe3eb;
+}
+
+.qc-minigraficas-seccion h3 {
+  color: #123b5d;
+  margin-bottom: 8px;
+}
+
+.qc-minigraficas-contenedor {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 300px), 1fr)
+  );
+  gap: 16px;
+  margin-top: 16px;
+  align-items: start;
+}
+
+.qc-minigrafica-tarjeta {
+  min-width: 0;
+  max-width: 520px;
+  padding: 16px;
+  border: 1px solid #dbe3eb;
+  border-radius: 12px;
+  background-color: #ffffff;
+  color: #334155;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+  box-sizing: border-box;
+}
+
+.qc-minigrafica-tarjeta h4 {
+  margin: 0 0 10px;
+  color: #123b5d;
+  font-size: 1.05rem;
+}
+
+.qc-minigrafica-version {
+  font-size: 0.78rem;
+  color: #64748b;
+  margin-bottom: 12px;
+}
+
+.qc-minigrafica-resumen {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.qc-minigrafica-resumen small {
+  display: block;
+  font-size: 0.75rem;
+  color: #64748b;
+  margin-bottom: 5px;
+}
+
+.qc-minigrafica-resumen strong {
+  display: block;
+  font-size: 1rem;
+  color: #123b5d;
+  overflow-wrap: anywhere;
+}
+
+.qc-minigrafica-indicador {
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin: 8px 0;
+}
+
+.qc-minigrafica-tarjeta svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 12px auto;
+}
+
+.qc-minigrafica-nota {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: #64748b;
+  border-top: 1px solid #e2e8f0;
+  padding-top: 10px;
+  margin-bottom: 0;
+}
+
+@media (max-width: 600px) {
+  .qc-minigraficas-contenedor {
+    grid-template-columns: 1fr;
+  }
+
+  .qc-minigrafica-tarjeta {
+    padding: 12px;
+  }
+}

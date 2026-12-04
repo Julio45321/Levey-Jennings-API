@@ -2166,8 +2166,26 @@ document.addEventListener("DOMContentLoaded", () => {
     controles.forEach(c=>c.disabled=true);
     mensaje.textContent="Guardando corrida..."; mensaje.style.color="#123b5d";
     try{
-      const r=await fetchRegistroQC("/api/control/registrar-corrida",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(datos)});
-      const d=await r.json();
+      const enviar = cuerpo => fetchRegistroQC("/api/control/registrar-corrida", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(cuerpo)});
+      let r = await enviar(datos);
+      let d = await r.json();
+      // solicitar confirmacion solo cuando el servidor identifica un inicio de seguimiento
+      if (r.status === 409 && d.codigo === "CONFIRMAR_INICIO_SEGUIMIENTO") {
+        const candidatos = d.candidatos;
+        if (!Array.isArray(candidatos) || !candidatos.length || !candidatos.every(c => c && typeof c.analisisId === "string" && niveles.some(n => n.nombre === c.nivelControl) && c.totalMedicionesValidas === 20 && Number.isFinite(c.media) && Number.isFinite(c.desviacionEstandar) && c.desviacionEstandar > 0)) {
+          throw new Error("No se recibieron parametros validos para confirmar el seguimiento.");
+        }
+        const detalle = candidatos.map(c => `${c.nivelControl}: 20/20 mediciones validas | Media: ${c.media} | DE: ${c.desviacionEstandar}`).join("\n");
+        const confirmado = window.confirm(`¿Quieres darle seguimiento a ${prueba}?\nLote: ${lote} | Equipo: ${equipo}\n\n${detalle}\n\nAl aceptar autorizas la validación y activación de estos parámetros y el registro de la corrida actual.`);
+        if (!confirmado) {
+          mensaje.style.color = "#123b5d";
+          mensaje.textContent = "Seguimiento cancelado. Los datos capturados se conservan sin guardar.";
+          return;
+        }
+        // reenviar una sola vez los mismos datos con los candidatos confirmados
+        r = await enviar({...datos, confirmacionSeguimiento: candidatos});
+        d = await r.json();
+      }
       if(!r.ok)throw new Error(d.mensaje||"No se pudo guardar la corrida.");
       guardado=true; mensaje.style.color="green"; mensaje.textContent=`Corrida guardada correctamente. ID: ${d.corridaId}`;
       const estado = elementoK8("span", `Evaluación: ${d.estado}.`, mensaje);

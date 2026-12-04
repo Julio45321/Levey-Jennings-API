@@ -9,9 +9,26 @@
     <title>Sistema de Control de Calidad</title>
 
     <link rel="stylesheet" href="estilos.css" />
-  </head>
+  <style>
+#qc-login[hidden], #qc-contenido[hidden], #qc-salir[hidden] { display:none!important; }
+#qc-login { max-width:420px; margin:8vh auto; padding:28px; background:white; color:#123b5d; border:1px solid #d5e1ed; border-radius:14px; box-sizing:border-box; }
+#qc-login input { width:100%; box-sizing:border-box; margin:8px 0 16px; }
+#qc-login button { width:100%; }
+#qc-salir { margin:12px; }
+</style>
+</head>
 
   <body>
+<section id="qc-login" hidden>
+<h1>Laboratorios Abarca</h1><p>Control de Calidad Interno</p>
+<form id="qc-login-form">
+<label for="qc-correo">Correo electrónico</label><input id="qc-correo" type="email" autocomplete="username" required>
+<label for="qc-clave">Contraseña</label><input id="qc-clave" type="password" autocomplete="current-password" required>
+<button id="qc-login-boton" type="submit">Iniciar sesión</button>
+</form><p id="qc-login-mensaje" role="status"></p>
+</section>
+<div id="qc-contenido" hidden><button id="qc-salir" type="button" hidden>Cerrar sesión</button>
+
     <!-- ENCABEZADO PRINCIPAL -->
     <header class="encabezado">
       <h1>Control de Calidad Interno</h1>
@@ -748,6 +765,8 @@
 
     <!-- JAVASCRIPT -->
     <dialog id="graficaL954" aria-labelledby="tituloGraficaL954"><h3 id="tituloGraficaL954">Gráfica de Levey-Jennings</h3><button type="button" id="cerrarGraficaL954">Cerrar gráfica</button><img alt="Gráfica ampliada" /></dialog>
+</div>
+<script src="firebase-web.bundle.js"></script>
 <script src="autenticacion.js"></script>
 <script src="app.js"></script>
   </body>
