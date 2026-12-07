@@ -1,4 +1,5 @@
 const { verificarTokenFirebase } = require("../config/firebaseAdmin");
+const { validarEntornoCCI_V2 } = require("../config/entornoCCI_V2");
 
 // validar la configuracion de acceso demo
 function obtenerUsuariosAutorizados() {
@@ -14,8 +15,8 @@ function obtenerUsuariosAutorizados() {
 
 // comprobar que el acceso solo este habilitado para pruebas
 function validarAccesoFirebaseDemo() {
+    validarEntornoCCI_V2();
     if (process.env.FIREBASE_DEMO_ENABLED !== "true" ||
-        process.env.ENTORNO_DEMO !== "true" ||
         process.env.MODO_PRUEBAS !== "true" ||
         process.env.FIREBASE_PROJECT_ID !== "abarcausuarios" ||
         process.env.FIREBASE_AUTH_EMULATOR_HOST !== undefined) {

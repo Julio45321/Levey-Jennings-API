@@ -2,24 +2,17 @@ require("dotenv").config({ quiet: true });
 
 const express = require("express");
 const app = express();
-const { validarConfiguracionDemo, autenticarDemo } = require("./middleware/autenticacionDemo");
 
 // proteger las solicitudes antes de procesar datos o servir archivos
 const { validarAccesoFirebaseDemo, autenticarFirebaseDemo } = require("./middleware/autenticacionFirebase");
 const path = require("node:path");
+const { BASE_CCI_V2, validarEntornoCCI_V2 } = require("./config/entornoCCI_V2");
 
 // seleccionar una modalidad sin permitir acceso alternativo en demo firebase
 function validarModalidadAcceso() {
-  const habilitado = process.env.FIREBASE_DEMO_ENABLED;
-  if (![undefined, "false", "true"].includes(habilitado)) {
-    throw new Error("FIREBASE_DEMO_ENABLED invalido.");
-  }
-  if (habilitado === "true") {
-    validarAccesoFirebaseDemo();
-    return "firebase";
-  }
-  validarConfiguracionDemo();
-  return "basic";
+  validarEntornoCCI_V2();
+  validarAccesoFirebaseDemo();
+  return "firebase";
 }
 
 // permitir exclusivamente archivos estaticos conocidos en demo firebase
@@ -41,7 +34,7 @@ app.use((req, res, next) => {
   } catch {
     return res.status(503).set("Cache-Control", "no-store").json({ mensaje: "Demostracion no disponible." });
   }
-  if (modalidad !== "firebase") return autenticarDemo(req, res, next);
+  if (modalidad !== "firebase") return res.status(503).end();
   res.set("Cache-Control", "no-store");
   res.set("X-Content-Type-Options", "nosniff");
   res.set("Referrer-Policy", "no-referrer");
@@ -64,11 +57,7 @@ app.use((req, res, next) => {
   return autenticarFirebaseDemo(req, res, next);
 });
 app.use(express.json());
-const archivosLocales = express.static("public");
-app.use((req, res, next) => {
-  if (process.env.FIREBASE_DEMO_ENABLED === "true") return next();
-  return archivosLocales(req, res, next);
-});
+// los recursos estaticos se sirven exclusivamente desde la lista autorizada
 
 const { generarGraficaLeveyJennings } = require("./utils/grafica");
 const { pruebaGrubbs } = require("./utils/grubbs");
@@ -113,7 +102,7 @@ app.get("/api/sistema/estado", (req, res) => {
   const mongoDBConectado = mongoose.connection.readyState === 1;
   const baseDatos = mongoose.connection.name || null;
   const operativo = mongoDBConectado &&
-    (modoPruebas === (baseDatos === "westgard_integracion_test"));
+    modoPruebas && baseDatos === BASE_CCI_V2;
 
   res.set("Cache-Control", "no-store");
   return res.status(operativo ? 200 : 503).json({
@@ -199,7 +188,8 @@ function errorRegistroL4(status, mensaje, codigo = null) {
 
 // preparar el inicio de seguimiento sin modificar el historial
 async function prepararInicioSeguimientoL4({ identificacion, clasificacion, session, responsable, confirmacion }) {
-  const autorizado = process.env.FIREBASE_DEMO_ENABLED === "true" && process.env.ENTORNO_DEMO === "true" && process.env.MODO_PRUEBAS === "true" && mongoose.connection.name === "westgard_integracion_test" && typeof responsable === "string" && !!responsable.trim();
+  validarEntornoCCI_V2();
+  const autorizado = mongoose.connection.readyState === 1 && mongoose.connection.name === BASE_CCI_V2 && typeof responsable === "string" && !!responsable.trim();
   if (!autorizado) {
     if (confirmacion === undefined) return [];
     throw errorRegistroL4(403, "Inicio automatico no autorizado.", "SEGUIMIENTO_NO_AUTORIZADO");
@@ -7395,6 +7385,7 @@ app.post("/api/control/registrar-diario", async (req, res) => {
 
 // iniciar el servidor solamente despues de verificar la conexion
 const iniciarServidor = async () => {
+  validarEntornoCCI_V2();
   // rechazar configuraciones ambiguas del entorno
   if (![undefined, "false", "true"].includes(process.env.ENTORNO_DEMO)) {
     throw new Error("ENTORNO_DEMO debe ser true o false.");
@@ -7422,7 +7413,7 @@ const iniciarServidor = async () => {
   const modoPruebas = process.env.MODO_PRUEBAS === "true";
   const baseDatos = mongoose.connection.name;
   if (mongoose.connection.readyState !== 1 || !baseDatos ||
-      modoPruebas !== (baseDatos === "westgard_integracion_test")) {
+      !modoPruebas || baseDatos !== BASE_CCI_V2) {
     throw new Error("La conexion no corresponde al entorno configurado.");
   }
 
