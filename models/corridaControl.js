@@ -1,8 +1,74 @@
+const { validarIdentidadEstadisticaCCI_V2, tieneIdentidadEstadisticaCCI_V2 } = require("../utils/validarIdentidadEstadisticaCCI_V2");
 const mongoose = require("mongoose");
 // importar la funcion de precision estadistica
 const { calcularZScoreDecimal } = require("../utils/precisionEstadistica");
 const corridaControlSchema = new mongoose.Schema(
   {
+
+        // identidad estadistica de la corrida de control
+
+    cicloEstadisticoId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "CicloEstadistico",
+      default: null,
+      immutable: true
+    },
+
+    claveEstadistica: {
+      type: String,
+      default: null,
+      match: /^[a-f0-9]{64}$/,
+      immutable: true
+    },
+
+    departamentoId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Departamento",
+      default: null,
+      immutable: true
+    },
+
+    analitoId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Analito",
+      default: null,
+      immutable: true
+    },
+
+    equipoId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Equipo",
+      default: null,
+      immutable: true
+    },
+
+    reactivoIds: {
+      type: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Reactivo"
+      }],
+      default: undefined,
+      immutable: true
+    },
+
+    versionConfiguracion: {
+      type: Number,
+      default: null,
+      min: 1,
+      immutable: true,
+      validate: {
+        validator: valor =>
+          valor === null || Number.isSafeInteger(valor),
+        message: "La version de configuracion no es valida."
+      }
+    },
+
+    registroDiarioId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "RegistroDiario",
+      default: null,
+      immutable: true
+    },
     // nombre de la prueba
     prueba: {
       type: String,
@@ -111,7 +177,7 @@ numeroNiveles: {
       enum: [1, 2],
       default: null,
     },
-    // número total de resultados de control
+    // nÃºmero total de resultados de control
     // identificar el total de resultados de control
 
     N: {
@@ -133,7 +199,7 @@ numeroNiveles: {
       default: "registrada",
       required: true,
     },
-    // evaluación de westgard
+    // evaluaciÃ³n de westgard
     evaluacionWestgard: {
       fechaEvaluacion: {
         type: Date,
@@ -1330,10 +1396,61 @@ corridaControlSchema.index(
     name: "corrida_diaria_unica",
     unique: true,
     partialFilterExpression: {
+      claveEstadistica: null,
       tipoCorrida: {
         $in: ["inicial", "seguimiento", "mixta"],
       },
     },
   },
 );
+
+// optimizar la recuperacion de corridas por conjunto estadistico
+
+corridaControlSchema.index(
+  {
+    claveEstadistica: 1,
+    fechaCorrida: -1
+  },
+  {
+    name: "cci_v2_historial_corridas",
+    partialFilterExpression: {
+      claveEstadistica: {
+        $type: "string"
+      }
+    }
+  }
+);
+
+// impedir corridas duplicadas por analito dentro del registro diario
+
+corridaControlSchema.index(
+  {
+    registroDiarioId: 1,
+    analitoId: 1
+  },
+  {
+    name: "cci_v2_corrida_unica_por_jornada",
+    unique: true,
+    partialFilterExpression: {
+      registroDiarioId: {
+        $type: "objectId"
+      },
+      analitoId: {
+        $type: "objectId"
+      }
+    }
+  }
+);
+
+// validar la identidad completa antes de persistir documentos
+corridaControlSchema.pre("validate", function () {
+    if (!tieneIdentidadEstadisticaCCI_V2(this) &&
+        !(this.isNew && process.env.CCI_V2_ENABLED === "true")) return;
+    try {
+        validarIdentidadEstadisticaCCI_V2(this);
+    } catch (error) {
+        this.invalidate("claveEstadistica", error.message);
+    }
+});
+
 module.exports = mongoose.model("CorridaControl", corridaControlSchema);

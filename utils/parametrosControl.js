@@ -1,49 +1,20 @@
 
 const ParametroControl = require("../models/parametroControl");
 
+const {
+    construirConsultaEstadistica
+} = require("./consultasEstadisticasCCI_V2");
+
 // funcion para obtener los parametros objetivo vigentes
 
-async function obtenerParametrosVigentes({
-    prueba,
-    nivelControl,
-    lote,
-    equipo,
-    session = null
-} = {}) {
+async function obtenerParametrosVigentes(datos = {}) {
 
-    // construir los datos de identificacion
+    // construir la consulta estadistica correspondiente
 
-    const camposIdentificacion = {
-        prueba,
-        nivelControl,
-        lote,
-        equipo
-    };
+    const conjuntoControl =
+        construirConsultaEstadistica(datos);
 
-    const conjuntoControl = {};
-
-    // validar y normalizar los datos de identificacion
-
-    for (const [campo, valor] of Object.entries(
-        camposIdentificacion
-    )) {
-
-        if (
-            typeof valor !== "string" ||
-            valor.trim() === ""
-        ) {
-            const error = new Error(
-                `El campo ${campo} es obligatorio.`
-            );
-
-            error.status = 400;
-
-            throw error;
-        }
-
-        conjuntoControl[campo] = valor.trim();
-
-    }
+    const { session = null } = datos;
 
     // construir la consulta de parametros activos
 
@@ -55,6 +26,7 @@ async function obtenerParametrosVigentes({
     // utilizar la sesion cuando exista una transaccion
 
     if (session) {
+
         consulta.session(session);
     }
 
@@ -91,6 +63,49 @@ async function obtenerParametrosVigentes({
     }
 
     const parametro = parametros[0];
+
+    // comprobar la identidad estadistica almacenada
+
+    if (conjuntoControl.claveEstadistica !== null) {
+
+        let filtroAlmacenado;
+
+        try {
+
+            filtroAlmacenado =
+                construirConsultaEstadistica(parametro);
+
+        } catch (causa) {
+
+            const error = new Error(
+                "La identidad estadistica de los parametros almacenados no es valida."
+            );
+
+            error.status = 409;
+            error.codigo = "IDENTIDAD_PARAMETROS_INVALIDA";
+
+            throw error;
+        }
+
+        // comprobar que los parametros pertenezcan al ciclo solicitado
+
+        for (const [campo, valor] of Object.entries(
+            conjuntoControl
+        )) {
+
+            if (filtroAlmacenado[campo] !== valor) {
+
+                const error = new Error(
+                    `Los parametros almacenados no coinciden con el campo ${campo}.`
+                );
+
+                error.status = 409;
+                error.codigo = "IDENTIDAD_PARAMETROS_INVALIDA";
+
+                throw error;
+            }
+        }
+    }
 
     // comprobar el estado de validacion
 
@@ -218,9 +233,30 @@ async function obtenerParametrosVigentes({
         throw error;
     }
 
+    // preparar la identidad estadistica para cci v2
+
+    const identidadEstadistica =
+        conjuntoControl.claveEstadistica !== null
+
+            ? {
+                ...conjuntoControl,
+
+                reactivoIds: Array.from(
+                    parametro.reactivoIds,
+                    String
+                ),
+
+                loteControl: parametro.lote
+            }
+
+            : {};
+
     // devolver los parametros objetivo vigentes
 
     return {
+
+        ...identidadEstadistica,
+
         parametroId: parametro._id.toString(),
 
         prueba: parametro.prueba,
@@ -243,12 +279,7 @@ async function obtenerParametrosVigentes({
         fechaActivacion: parametro.fechaActivacion,
         activadoPor: parametro.activadoPor
     };
-
 }
-
-
-
-// exportar las funciones
 
 module.exports = {
     obtenerParametrosVigentes

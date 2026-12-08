@@ -1,7 +1,72 @@
+const { validarIdentidadEstadisticaCCI_V2, tieneIdentidadEstadisticaCCI_V2 } = require("../utils/validarIdentidadEstadisticaCCI_V2");
 const mongoose = require("mongoose");
 
 const medicionSchema = new mongoose.Schema(
   {
+        // identidad estadistica del conjunto de control
+
+    cicloEstadisticoId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "CicloEstadistico",
+      default: null,
+      immutable: true
+    },
+
+    claveEstadistica: {
+      type: String,
+      default: null,
+      match: /^[a-f0-9]{64}$/,
+      immutable: true
+    },
+
+    departamentoId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Departamento",
+      default: null,
+      immutable: true
+    },
+
+    analitoId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Analito",
+      default: null,
+      immutable: true
+    },
+
+    equipoId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Equipo",
+      default: null,
+      immutable: true
+    },
+
+    reactivoIds: {
+      type: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Reactivo"
+      }],
+      default: undefined,
+      immutable: true
+    },
+
+    versionConfiguracion: {
+      type: Number,
+      default: null,
+      min: 1,
+      immutable: true,
+      validate: {
+        validator: valor =>
+          valor === null || Number.isSafeInteger(valor),
+        message: "La version de configuracion no es valida."
+      }
+    },
+
+    registroDiarioId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "RegistroDiario",
+      default: null,
+      immutable: true
+    },
     prueba: {
       type: String,
       required: true,
@@ -24,7 +89,7 @@ const medicionSchema = new mongoose.Schema(
       required: true,
     },
 
-    // Identificar la etapa de la medición
+    // Identificar la etapa de la mediciÃ³n
     tipoMedicion: {
       type: String,
       enum: ["inicial", "seguimiento"],
@@ -44,7 +109,7 @@ const medicionSchema = new mongoose.Schema(
       trim: true,
     },
 
-    // Identificador del análisis al que pertenece la medición
+    // Identificador del anÃ¡lisis al que pertenece la mediciÃ³n
     analisisId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Analisis",
@@ -166,7 +231,7 @@ versionEvaluacion: {
   default: null,
 },
 
-    // identificar de forma única una solicitud de reemplazo
+    // identificar de forma Ãºnica una solicitud de reemplazo
     claveIdempotencia: {
       type: String,
       default: null,
@@ -200,7 +265,7 @@ numeroReemplazo: {
 },
 
 
-    // Estado de la medición
+    // Estado de la mediciÃ³n
     estado: {
       type: String,
       enum: ["pendiente_revision", "valida", "excluida"],
@@ -218,7 +283,7 @@ numeroReemplazo: {
       default: null,
     },
 
-    // Documentación de la investigación
+    // DocumentaciÃ³n de la investigaciÃ³n
     investigacion: {
       observaciones: {
         type: String,
@@ -230,7 +295,7 @@ numeroReemplazo: {
       },
     },
 
-    // Documentación de una exclusión autorizada
+    // DocumentaciÃ³n de una exclusiÃ³n autorizada
     exclusion: {
       motivo: {
         type: String,
@@ -487,6 +552,49 @@ medicionSchema.index(
 );
 
 
+// optimizar la recuperacion de mediciones iniciales
 
+medicionSchema.index(
+  {
+    claveEstadistica: 1,
+    nivelControl: 1,
+    tipoMedicion: 1,
+    estado: 1,
+    fecha: 1
+  },
+  {
+    name: "cci_v2_mediciones_por_conjunto",
+    partialFilterExpression: {
+      claveEstadistica: {
+        $type: "string"
+      }
+    }
+  }
+);
+
+// optimizar la consulta de mediciones por registro diario
+
+medicionSchema.index(
+  {
+    registroDiarioId: 1,
+    analitoId: 1
+  },
+  {
+    name: "cci_v2_mediciones_por_jornada"
+  }
+);
+
+
+
+// validar la identidad completa antes de persistir documentos
+medicionSchema.pre("validate", function () {
+    if (!tieneIdentidadEstadisticaCCI_V2(this) &&
+        !(this.isNew && process.env.CCI_V2_ENABLED === "true")) return;
+    try {
+        validarIdentidadEstadisticaCCI_V2(this);
+    } catch (error) {
+        this.invalidate("claveEstadistica", error.message);
+    }
+});
 
 module.exports = mongoose.model("Medicion", medicionSchema);

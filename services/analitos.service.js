@@ -34,7 +34,7 @@ function validarDatos(datos, nuevo = false) {
     for (const campo of claves) {
         const valor = datos[campo];
         if (campo === "nivelesControl") {
-            if (!Array.isArray(valor) || valor.length < 1 || valor.length > 3 || valor.some(n => !n || typeof n !== "object" || Array.isArray(n) || Object.keys(n).length !== 2 || !["Nivel 1", "Nivel 2", "Nivel 3"].includes(n.nivelControl) || !["bajo", "normal", "alto"].includes(n.tipoNivel)) || new Set(valor.map(n => n.nivelControl)).size !== valor.length) throw errorServicio(400, "Niveles de control invalidos.");
+            if (!Array.isArray(valor) || valor.length < 1 || valor.length > 3 || Array.from(valor).some(n => !n || typeof n !== "object" || Array.isArray(n) || Object.keys(n).length !== 2 || !["Nivel 1", "Nivel 2", "Nivel 3"].includes(n.nivelControl) || !["bajo", "normal", "alto"].includes(n.tipoNivel)) || new Set(valor.map(n => n.nivelControl)).size !== valor.length) throw errorServicio(400, "Niveles de control invalidos.");
             campos[campo] = valor.map(n => ({ nivelControl: n.nivelControl, tipoNivel: n.tipoNivel }));
         } else if (campo === "medicionesPorNivel") {
             if (![1, 2].includes(valor)) throw errorServicio(400, "Cantidad de mediciones invalida.");
@@ -89,6 +89,13 @@ async function consultarAnalito(id) {
     if (!analito) throw errorServicio(404, "Analito no encontrado.");
     return analito;
 }
+// comparar niveles sin depender del orden de captura
+function firmaNiveles(niveles) {
+    return JSON.stringify(Array.from(niveles, n => ({
+        nivelControl: n.nivelControl,
+        tipoNivel: n.tipoNivel
+    })).sort((a, b) => a.nivelControl.localeCompare(b.nivelControl)));
+}
 async function actualizarAnalito(id, datos, uid) {
     verificarEntorno();
     validarId(id);
@@ -105,7 +112,25 @@ async function actualizarAnalito(id, datos, uid) {
     }
     await verificarRelacion(anterior.departamentoId, anterior.equipoId);
     try {
-        const analito = await Analito.findOneAndUpdate({ _id: id, departamentoId: anterior.departamentoId, equipoId: anterior.equipoId }, { $set: { ...campos, actualizadoPor: responsable } }, { new: true, runValidators: true });
+        // verificar la version almacenada antes de modificar la configuracion
+        const version = anterior.versionConfiguracion;
+        if (!Number.isSafeInteger(version) || version < 1) {
+            throw errorServicio(409, "La configuracion requiere revision de version.");
+        }
+        const cambio = ["unidadMedida", "metodo", "medicionesPorNivel"].some(
+            campo => Object.hasOwn(campos, campo) && campos[campo] !== anterior[campo]
+        ) || (Object.hasOwn(campos, "nivelesControl") &&
+            firmaNiveles(campos.nivelesControl) !== firmaNiveles(anterior.nivelesControl));
+        if (cambio && !Number.isSafeInteger(version + 1)) {
+            throw errorServicio(409, "Se alcanzo el limite de versiones.");
+        }
+        // impedir actualizaciones basadas en una version estadistica anterior
+        const filtro = { _id: id, departamentoId: anterior.departamentoId,
+            equipoId: anterior.equipoId, versionConfiguracion: version };
+        const cambios = { ...campos, actualizadoPor: responsable,
+            versionConfiguracion: cambio ? version + 1 : version };
+        const analito = await Analito.findOneAndUpdate(filtro,
+            { $set: cambios }, { new: true, runValidators: true });
         if (!analito) throw errorServicio(409, "El analito cambio durante la operacion.");
         return analito;
     } catch (error) { throw traducirError(error); }

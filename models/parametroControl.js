@@ -1,7 +1,66 @@
+const { validarIdentidadEstadisticaCCI_V2, tieneIdentidadEstadisticaCCI_V2 } = require("../utils/validarIdentidadEstadisticaCCI_V2");
 const mongoose = require("mongoose");
 
 const parametroControlSchema = new mongoose.Schema(
+
   {
+        // identidad estadistica de los parametros objetivo
+
+    cicloEstadisticoId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "CicloEstadistico",
+      default: null,
+      immutable: true
+    },
+
+    claveEstadistica: {
+      type: String,
+      default: null,
+      match: /^[a-f0-9]{64}$/,
+      immutable: true
+    },
+
+    departamentoId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Departamento",
+      default: null,
+      immutable: true
+    },
+
+    analitoId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Analito",
+      default: null,
+      immutable: true
+    },
+
+    equipoId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Equipo",
+      default: null,
+      immutable: true
+    },
+
+    reactivoIds: {
+      type: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Reactivo"
+      }],
+      default: undefined,
+      immutable: true
+    },
+
+    versionConfiguracion: {
+      type: Number,
+      default: null,
+      min: 1,
+      immutable: true,
+      validate: {
+        validator: valor =>
+          valor === null || Number.isSafeInteger(valor),
+        message: "La version de configuracion no es valida."
+      }
+    },
     prueba: {
       type: String,
       required: true,
@@ -131,6 +190,9 @@ parametroControlSchema.index(
   {
     unique: true,
     name: "parametros_version_unica",
+    partialFilterExpression: {
+      claveEstadistica: null,
+    },
   },
 );
 
@@ -145,6 +207,7 @@ parametroControlSchema.index(
   {
     unique: true,
     partialFilterExpression: {
+      claveEstadistica: null,
       activo: true,
     },
     name: "parametros_activos_unicos",
@@ -167,5 +230,53 @@ parametroControlSchema.index(
     name: "parametros_origen_unico"
   }
 );
+// impedir versiones duplicadas por conjunto estadistico y nivel
+
+parametroControlSchema.index(
+  {
+    claveEstadistica: 1,
+    nivelControl: 1,
+    version: 1
+  },
+  {
+    unique: true,
+    name: "cci_v2_parametros_version_unica",
+    partialFilterExpression: {
+      claveEstadistica: {
+        $type: "string"
+      }
+    }
+  }
+);
+
+// permitir una sola version activa por conjunto estadistico y nivel
+
+parametroControlSchema.index(
+  {
+    claveEstadistica: 1,
+    nivelControl: 1
+  },
+  {
+    unique: true,
+    name: "cci_v2_parametros_activos_unicos",
+    partialFilterExpression: {
+      claveEstadistica: {
+        $type: "string"
+      },
+      activo: true
+    }
+  }
+);
+
+// validar la identidad completa antes de persistir documentos
+parametroControlSchema.pre("validate", function () {
+    if (!tieneIdentidadEstadisticaCCI_V2(this) &&
+        !(this.isNew && process.env.CCI_V2_ENABLED === "true")) return;
+    try {
+        validarIdentidadEstadisticaCCI_V2(this);
+    } catch (error) {
+        this.invalidate("claveEstadistica", error.message);
+    }
+});
 
 module.exports = mongoose.model("ParametroControl", parametroControlSchema);

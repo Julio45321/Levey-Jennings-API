@@ -1,3 +1,4 @@
+
 const { createHash } = require("node:crypto");
 
 // validar y normalizar un identificador de mongodb
@@ -21,7 +22,8 @@ function generarIdentidadEstadistica({
     equipoId,
     reactivoIds,
     loteControl,
-    versionConfiguracion
+    versionConfiguracion,
+    cicloEstadisticoId
 } = {}) {
 
     const departamento = normalizarId(
@@ -39,6 +41,11 @@ function generarIdentidadEstadistica({
         "equipoId"
     );
 
+    const ciclo = normalizarId(
+        cicloEstadisticoId,
+        "cicloEstadisticoId"
+    );
+
     // validar los reactivos asociados
 
     if (
@@ -50,8 +57,9 @@ function generarIdentidadEstadistica({
         );
     }
 
-    const reactivos = reactivoIds.map(id =>
-        normalizarId(id, "reactivoId")
+    const reactivos = Array.from(
+        reactivoIds,
+        id => normalizarId(id, "reactivoId")
     );
 
     // impedir reactivos duplicados
@@ -94,13 +102,14 @@ function generarIdentidadEstadistica({
     // construir la identidad normalizada
 
     const identidad = {
-        esquema: "cci-v2-1",
+        esquema: "cci-v2-2",
         departamentoId: departamento,
         analitoId: analito,
         equipoId: equipo,
         reactivoIds: reactivos,
         loteControl: loteControl.trim(),
-        versionConfiguracion
+        versionConfiguracion,
+        cicloEstadisticoId: ciclo
     };
 
     // generar la clave estadistica

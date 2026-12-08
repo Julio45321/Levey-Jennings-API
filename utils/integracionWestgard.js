@@ -1,3 +1,5 @@
+const { construirConsultaEstadistica } = require("./consultasEstadisticasCCI_V2");
+
 const {
 
     obtenerParametrosVigentes
@@ -106,21 +108,13 @@ function adaptarAlertasWestgard(alertas) {
 
 // clasificar automaticamente los niveles de control
 
-async function clasificarNivelesControl({
+async function clasificarNivelesControl(datos = {}) {
 
-    prueba,
+    const { fechaCorrida, niveles, session = null } = datos;
 
-    lote,
+    // validar la identidad antes de consultar cualquier nivel
 
-    equipo,
-
-    fechaCorrida,
-
-    niveles,
-
-    session = null
-
-} = {}) {
+    construirConsultaEstadistica(datos, { porNivel: false });
 
     // validar la fecha de la corrida
 
@@ -213,17 +207,9 @@ const fechaActual = obtenerFechaLaboratorio();
         try {
 
             parametros = await obtenerParametrosVigentes({
-
-                prueba,
-
+                ...datos,
                 nivelControl: nivel.nombre,
-
-                lote,
-
-                equipo,
-
                 session
-
             });
 
         } catch (error) {

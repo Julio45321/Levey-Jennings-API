@@ -1,3 +1,4 @@
+const { validarIdentidadEstadisticaCCI_V2, tieneIdentidadEstadisticaCCI_V2 } = require("../utils/validarIdentidadEstadisticaCCI_V2");
 const mongoose = require('mongoose');
 const { Schema } = mongoose;
 const id = ref => ({ type: Schema.Types.ObjectId, ref, required: true });
@@ -18,6 +19,30 @@ const reactivoSchema = new Schema({
 }, opciones);
 const filaSchema = new Schema({
     analitoId: id('Analito'), equipoId: id('Equipo'),
+        // identidad estadistica de la fila registrada
+
+    cicloEstadisticoId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "CicloEstadistico",
+      default: null
+    },
+
+    claveEstadistica: {
+        type: String,
+        default: null,
+        match: /^[a-f0-9]{64}$/
+    },
+
+    versionConfiguracion: {
+        type: Number,
+        default: null,
+        min: 1,
+        validate: {
+            validator: valor =>
+                valor === null || Number.isSafeInteger(valor),
+            message: 'La version de configuracion no es valida.'
+        }
+    },
     nombre: texto(100), codigo: texto(30), unidadMedida: texto(50),
     metodo: { type: String, trim: true, maxlength: 200, default: '' },
     equipo: { type: equipoSchema, required: true },
@@ -52,13 +77,43 @@ registroSchema.pre('validate', function () {
         const clave = String(f.analitoId);
         if (analitos.has(clave)) this.invalidate('analitos', 'Analito duplicado.');
         analitos.add(clave);
+        if (process.env.CCI_V2_ENABLED === "true" &&
+            (!Number.isSafeInteger(f.versionConfiguracion) || f.versionConfiguracion < 1)) {
+            this.invalidate(`analitos.${i}.versionConfiguracion`, 'La version de configuracion es obligatoria.');
+        }
         const reactivos = f.reactivos || [];
         if (new Set(reactivos.map(r => String(r?.reactivoId))).size !== reactivos.length) this.invalidate(`analitos.${i}.reactivos`, 'Reactivo duplicado.');
         if (f.estado === 'registrado') {
+            // reconstruir la identidad a partir de la jornada y la fila
+            if (f.cicloEstadisticoId != null || f.claveEstadistica != null ||
+                f.versionConfiguracion != null || process.env.CCI_V2_ENABLED === "true") {
+                try {
+                    validarIdentidadEstadisticaCCI_V2({
+                        departamentoId: this.departamentoId,
+                        analitoId: f.analitoId,
+                        equipoId: f.equipoId,
+                        reactivoIds: reactivos.map(r => r?.reactivoId),
+                        loteControl: f.loteControl,
+                        versionConfiguracion: f.versionConfiguracion,
+                        cicloEstadisticoId: f.cicloEstadisticoId,
+                        claveEstadistica: f.claveEstadistica
+                    });
+                } catch (error) {
+                    this.invalidate(`analitos.${i}.claveEstadistica`, error.message);
+                }
+            }
             if (!f.corridaId || !f.registradoPor || !f.fechaCaptura || !f.loteControl || !reactivos.length) this.invalidate(`analitos.${i}.estado`, 'Registro incompleto.');
             if (f.corridaId && corridas.has(String(f.corridaId))) this.invalidate('analitos', 'Corrida duplicada.');
             if (f.corridaId) corridas.add(String(f.corridaId));
-        } else if (f.corridaId || f.registradoPor || f.fechaCaptura || f.loteControl || reactivos.length) {
+              } else if (
+            f.corridaId ||
+            f.registradoPor ||
+            f.fechaCaptura ||
+            f.loteControl ||
+            reactivos.length ||
+            f.claveEstadistica !== null ||
+            f.cicloEstadisticoId !== null
+        ) {
             this.invalidate(`analitos.${i}.estado`, 'Una fila pendiente no contiene datos de una corrida registrada.');
         }
     }
@@ -69,4 +124,15 @@ registroSchema.pre('validate', function () {
 });
 registroSchema.index({ departamentoId: 1, fechaRegistro: 1 }, { unique: true });
 registroSchema.index({ fechaRegistro: -1, estado: 1 });
+// optimizar la consulta historica por conjunto estadistico
+
+registroSchema.index(
+    {
+        'analitos.claveEstadistica': 1,
+        fechaRegistro: -1
+    },
+    {
+        name: 'cci_v2_registros_por_conjunto'
+    }
+);
 module.exports = mongoose.model('RegistroDiario', registroSchema);

@@ -1,7 +1,66 @@
+const { validarIdentidadEstadisticaCCI_V2, tieneIdentidadEstadisticaCCI_V2 } = require("../utils/validarIdentidadEstadisticaCCI_V2");
 const mongoose = require("mongoose");
 
 const analisisSchema = new mongoose.Schema(
   {
+
+        // identidad estadistica del analisis de grubbs
+
+    cicloEstadisticoId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "CicloEstadistico",
+      default: null,
+      immutable: true
+    },
+
+    claveEstadistica: {
+      type: String,
+      default: null,
+      match: /^[a-f0-9]{64}$/,
+      immutable: true
+    },
+
+    departamentoId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Departamento",
+      default: null,
+      immutable: true
+    },
+
+    analitoId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Analito",
+      default: null,
+      immutable: true
+    },
+
+    equipoId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Equipo",
+      default: null,
+      immutable: true
+    },
+
+    reactivoIds: {
+      type: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Reactivo"
+      }],
+      default: undefined,
+      immutable: true
+    },
+
+    versionConfiguracion: {
+      type: Number,
+      default: null,
+      min: 1,
+      immutable: true,
+      validate: {
+        validator: valor =>
+          valor === null || Number.isSafeInteger(valor),
+        message: "La version de configuracion no es valida."
+      }
+    },
     prueba: {
       type: String,
       required: true,
@@ -226,7 +285,7 @@ investigacionesEmpate: [
       min: 0,
     },
 
-    // Estado del análisis
+    // Estado del anÃ¡lisis
     estado: {
       type: String,
       enum: [
@@ -239,13 +298,13 @@ investigacionesEmpate: [
       default: "en_recopilacion",
     },
 
-    // Cantidad de mediciones válidas necesarias
+    // Cantidad de mediciones vÃ¡lidas necesarias
     medicionesRequeridas: {
       type: Number,
       default: 20,
     },
 
-    // Cantidad de mediciones válidas registradas
+    // Cantidad de mediciones vÃ¡lidas registradas
     totalMedicionesValidas: {
       type: Number,
       default: 0,
@@ -258,8 +317,8 @@ investigacionesEmpate: [
 );
 
 /*
- * Nuevo índice único para proteger todos los
- * estados activos, incluyendo revisión de empate.
+ * Nuevo Ã­ndice Ãºnico para proteger todos los
+ * estados activos, incluyendo revisiÃ³n de empate.
  */
 analisisSchema.index(
   {
@@ -272,6 +331,7 @@ analisisSchema.index(
     unique: true,
     name: "unico_analisis_activo_v2",
     partialFilterExpression: {
+      claveEstadistica: null,
       estado: {
         $in: [
           "en_recopilacion",
@@ -283,5 +343,60 @@ analisisSchema.index(
     },
   },
 );
+
+// impedir analisis activos duplicados por conjunto y nivel
+
+analisisSchema.index(
+  {
+    claveEstadistica: 1,
+    nivelControl: 1
+  },
+  {
+    unique: true,
+    name: "cci_v2_analisis_activo_unico",
+    partialFilterExpression: {
+      claveEstadistica: {
+        $type: "string"
+      },
+      estado: {
+        $in: [
+          "en_recopilacion",
+          "pendiente_revision",
+          "requiere_reemplazo",
+          "requiere_revision_empate"
+        ]
+      }
+    }
+  }
+);
+
+// optimizar la consulta del historial de analisis
+
+analisisSchema.index(
+  {
+    claveEstadistica: 1,
+    nivelControl: 1,
+    createdAt: -1
+  },
+  {
+    name: "cci_v2_historial_analisis",
+    partialFilterExpression: {
+      claveEstadistica: {
+        $type: "string"
+      }
+    }
+  }
+);
+
+// validar la identidad completa antes de persistir documentos
+analisisSchema.pre("validate", function () {
+    if (!tieneIdentidadEstadisticaCCI_V2(this) &&
+        !(this.isNew && process.env.CCI_V2_ENABLED === "true")) return;
+    try {
+        validarIdentidadEstadisticaCCI_V2(this);
+    } catch (error) {
+        this.invalidate("claveEstadistica", error.message);
+    }
+});
 
 module.exports = mongoose.model("Analisis", analisisSchema);

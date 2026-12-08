@@ -52,7 +52,11 @@ async function abrirRegistroDiario(departamentoId, uid) {
             const filas = analitos.map(a => {
                 const e = mapa.get(String(a.equipoId));
                 if (!e) throw errorServicio(409, 'Existe un analito activo con equipo inactivo o incompatible.');
-                return { analitoId: a._id, equipoId: e._id, nombre: a.nombre, codigo: a.codigo, unidadMedida: a.unidadMedida, metodo: a.metodo || '', nivelesControl: a.nivelesControl.map(n => ({ nivelControl: n.nivelControl, tipoNivel: n.tipoNivel })), medicionesPorNivel: a.medicionesPorNivel, equipo: { nombre: e.nombre, codigo: e.codigo, numeroSerie: e.numeroSerie, modelo: e.modelo, marca: e.marca, ubicacion: e.ubicacion } };
+                // conservar la version vigente al abrir la jornada
+                if (!Number.isSafeInteger(a.versionConfiguracion) || a.versionConfiguracion < 1) {
+                    throw errorServicio(409, 'Existe un analito con version de configuracion invalida.');
+                }
+                return { versionConfiguracion: a.versionConfiguracion, analitoId: a._id, equipoId: e._id, nombre: a.nombre, codigo: a.codigo, unidadMedida: a.unidadMedida, metodo: a.metodo || '', nivelesControl: a.nivelesControl.map(n => ({ nivelControl: n.nivelControl, tipoNivel: n.tipoNivel })), medicionesPorNivel: a.medicionesPorNivel, equipo: { nombre: e.nombre, codigo: e.codigo, numeroSerie: e.numeroSerie, modelo: e.modelo, marca: e.marca, ubicacion: e.ubicacion } };
             });
             const registro = new RegistroDiario({ departamentoId, nombreDepartamento: departamento.nombre, fechaRegistro, analitos: filas, creadoPor: uid });
             await registro.save({ session });

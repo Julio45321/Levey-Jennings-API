@@ -22,6 +22,18 @@ const analitoSchema = new mongoose.Schema({
         }
     },
     medicionesPorNivel: { type: Number, required: true, enum: [1, 2] },
+        // identificar la version de la configuracion analitica
+
+    versionConfiguracion: {
+        type: Number,
+        required: true,
+        default: 1,
+        min: 1,
+        validate: {
+            validator: Number.isSafeInteger,
+            message: 'La version de configuracion debe ser un entero positivo.'
+        }
+    },
     descripcion: { type: String, trim: true, maxlength: 500, default: '' },
     orden: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
     activo: { type: Boolean, default: true, required: true },
