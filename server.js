@@ -59,6 +59,22 @@ app.use((req, res, next) => {
 app.use(express.json());
 // los recursos estaticos se sirven exclusivamente desde la lista autorizada
 
+// rutas del catalogo de departamentos cci v2
+const departamentosRoutes = require("./routes/departamentos.routes");
+app.use("/api/departamentos", departamentosRoutes);
+
+// ruta del catalogo de equipos cci v2
+const equiposRoutes = require("./routes/equipos.routes");
+app.use("/api/equipos", equiposRoutes);
+
+// ruta del catalogo de analitos cciv2
+const analitosRoutes = require("./routes/analitos.routes");
+app.use("/api/analitos", analitosRoutes);
+
+// ruta del catalogo de reactivo cciv2
+const reactivosRoutes = require("./routes/reactivos.routes");
+app.use("/api/reactivos", reactivosRoutes);
+
 const { generarGraficaLeveyJennings } = require("./utils/grafica");
 const { pruebaGrubbs } = require("./utils/grubbs");
 

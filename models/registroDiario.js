@@ -1,0 +1,72 @@
+const mongoose = require('mongoose');
+const { Schema } = mongoose;
+const id = ref => ({ type: Schema.Types.ObjectId, ref, required: true });
+const texto = maxlength => ({ type: String, trim: true, required: true, maxlength });
+const opciones = { _id: false, strict: 'throw' };
+const nivelSchema = new Schema({
+    nivelControl: { type: String, required: true, enum: ['Nivel 1','Nivel 2','Nivel 3'] },
+    tipoNivel: { type: String, required: true, enum: ['bajo','normal','alto'] }
+}, opciones);
+const equipoSchema = new Schema({
+    nombre: texto(100), codigo: texto(30), numeroSerie: texto(100),
+    modelo: texto(100), marca: texto(100), ubicacion: texto(200)
+}, opciones);
+const reactivoSchema = new Schema({
+    reactivoId: id('Reactivo'), nombre: texto(150), codigoReactivo: texto(100),
+    loteReactivo: texto(100), fechaCaducidad: { type: Date, required: true },
+    fechaApertura: { type: Date, default: null }
+}, opciones);
+const filaSchema = new Schema({
+    analitoId: id('Analito'), equipoId: id('Equipo'),
+    nombre: texto(100), codigo: texto(30), unidadMedida: texto(50),
+    metodo: { type: String, trim: true, maxlength: 200, default: '' },
+    equipo: { type: equipoSchema, required: true },
+    nivelesControl: { type: [nivelSchema], required: true, default: undefined,
+        validate: v => Array.isArray(v) && v.length >= 1 && v.length <= 3 && v.every(n => n && n.nivelControl && n.tipoNivel) && new Set(v.map(n => n.nivelControl)).size === v.length },
+    medicionesPorNivel: { type: Number, required: true, enum: [1,2] },
+    estado: { type: String, enum: ['pendiente','registrado'], default: 'pendiente', required: true },
+    reactivos: { type: [reactivoSchema], default: [] },
+    loteControl: { type: String, trim: true, maxlength: 100, default: null },
+    corridaId: { type: Schema.Types.ObjectId, ref: 'CorridaControl', default: null },
+    registradoPor: { type: String, trim: true, default: null },
+    fechaCaptura: { type: Date, default: null }
+}, opciones);
+const registroSchema = new Schema({
+    departamentoId: id('Departamento'), nombreDepartamento: texto(100),
+    fechaRegistro: { type: Date, required: true, validate: d => d instanceof Date && Number.isFinite(d.getTime()) && d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0 },
+    estado: { type: String, enum: ['abierto','cerrado'], default: 'abierto', required: true },
+    analitos: { type: [filaSchema], required: true, default: undefined, validate: v => Array.isArray(v) && v.length > 0 },
+    totalAnalitos: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
+    totalRegistrados: { type: Number, required: true, min: 0, default: 0, validate: Number.isSafeInteger },
+    creadoPor: texto(128), actualizadoPor: { type: String, trim: true, default: null },
+    cerradoPor: { type: String, trim: true, default: null }, fechaCierre: { type: Date, default: null }
+}, { timestamps: true, strict: 'throw', collection: 'registrosDiarios', optimisticConcurrency: true });
+// valida la coherencia del documento completo antes de guardarlo
+registroSchema.pre('validate', function () {
+    const filas = this.analitos || [];
+    this.totalAnalitos = filas.length;
+    this.totalRegistrados = filas.filter(f => f?.estado === 'registrado').length;
+    const analitos = new Set(), corridas = new Set();
+    for (const [i,f] of filas.entries()) {
+        if (!f) { this.invalidate('analitos', 'Fila invalida.'); continue; }
+        const clave = String(f.analitoId);
+        if (analitos.has(clave)) this.invalidate('analitos', 'Analito duplicado.');
+        analitos.add(clave);
+        const reactivos = f.reactivos || [];
+        if (new Set(reactivos.map(r => String(r?.reactivoId))).size !== reactivos.length) this.invalidate(`analitos.${i}.reactivos`, 'Reactivo duplicado.');
+        if (f.estado === 'registrado') {
+            if (!f.corridaId || !f.registradoPor || !f.fechaCaptura || !f.loteControl || !reactivos.length) this.invalidate(`analitos.${i}.estado`, 'Registro incompleto.');
+            if (f.corridaId && corridas.has(String(f.corridaId))) this.invalidate('analitos', 'Corrida duplicada.');
+            if (f.corridaId) corridas.add(String(f.corridaId));
+        } else if (f.corridaId || f.registradoPor || f.fechaCaptura || f.loteControl || reactivos.length) {
+            this.invalidate(`analitos.${i}.estado`, 'Una fila pendiente no contiene datos de una corrida registrada.');
+        }
+    }
+    if (this.estado === 'cerrado') {
+        if (!this.cerradoPor || !this.fechaCierre || !this.totalRegistrados) this.invalidate('estado', 'El cierre requiere responsable, fecha y al menos una corrida.');
+        if (this.fechaCierre && filas.some(f => f?.fechaCaptura && f.fechaCaptura > this.fechaCierre)) this.invalidate('fechaCierre', 'El cierre no puede preceder a la captura.');
+    } else if (this.cerradoPor || this.fechaCierre) this.invalidate('estado', 'Un registro abierto no tiene datos de cierre.');
+});
+registroSchema.index({ departamentoId: 1, fechaRegistro: 1 }, { unique: true });
+registroSchema.index({ fechaRegistro: -1, estado: 1 });
+module.exports = mongoose.model('RegistroDiario', registroSchema);
