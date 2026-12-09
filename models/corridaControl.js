@@ -42,15 +42,6 @@ const corridaControlSchema = new mongoose.Schema(
       immutable: true
     },
 
-    reactivoIds: {
-      type: [{
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Reactivo"
-      }],
-      default: undefined,
-      immutable: true
-    },
-
     versionConfiguracion: {
       type: Number,
       default: null,
@@ -177,7 +168,7 @@ numeroNiveles: {
       enum: [1, 2],
       default: null,
     },
-    // nÃºmero total de resultados de control
+    // nÃƒÂºmero total de resultados de control
     // identificar el total de resultados de control
 
     N: {
@@ -199,7 +190,7 @@ numeroNiveles: {
       default: "registrada",
       required: true,
     },
-    // evaluaciÃ³n de westgard
+    // evaluaciÃƒÂ³n de westgard
     evaluacionWestgard: {
       fechaEvaluacion: {
         type: Date,

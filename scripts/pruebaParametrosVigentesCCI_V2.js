@@ -378,10 +378,7 @@ async function main() {
                 "uid-autorizador"
             );
 
-            assert.deepEqual(
-                resultado.reactivoIds,
-                [ids.reactivoA]
-            );
+            assert.equal(Object.hasOwn(resultado, "reactivoIds"), false);
 
             assert.equal(
                 resultado.loteControl,
@@ -469,13 +466,13 @@ async function main() {
     );
 
     await probar(
-        "Rechazar reactivo almacenado diferente",
+        "Rechazar lote almacenado diferente",
         async () => {
 
             await comprobarError(
                 "IDENTIDAD_PARAMETROS_INVALIDA",
                 {
-                    reactivoIds: [ids.reactivoB]
+                    lote: "CONTROL-002"
                 }
             );
         }

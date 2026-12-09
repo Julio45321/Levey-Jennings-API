@@ -216,9 +216,6 @@ async function crearAnalisisGrubbsAutomatico(
             equipoId:
                 identidad.equipoId,
 
-            reactivoIds:
-                identidad.reactivoIds,
-
             versionConfiguracion:
                 identidad.versionConfiguracion
         };

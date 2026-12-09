@@ -41,15 +41,6 @@ const analisisSchema = new mongoose.Schema(
       immutable: true
     },
 
-    reactivoIds: {
-      type: [{
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Reactivo"
-      }],
-      default: undefined,
-      immutable: true
-    },
-
     versionConfiguracion: {
       type: Number,
       default: null,
@@ -285,7 +276,7 @@ investigacionesEmpate: [
       min: 0,
     },
 
-    // Estado del anÃ¡lisis
+    // Estado del anÃƒÂ¡lisis
     estado: {
       type: String,
       enum: [
@@ -298,13 +289,13 @@ investigacionesEmpate: [
       default: "en_recopilacion",
     },
 
-    // Cantidad de mediciones vÃ¡lidas necesarias
+    // Cantidad de mediciones vÃƒÂ¡lidas necesarias
     medicionesRequeridas: {
       type: Number,
       default: 20,
     },
 
-    // Cantidad de mediciones vÃ¡lidas registradas
+    // Cantidad de mediciones vÃƒÂ¡lidas registradas
     totalMedicionesValidas: {
       type: Number,
       default: 0,
@@ -317,8 +308,8 @@ investigacionesEmpate: [
 );
 
 /*
- * Nuevo Ã­ndice Ãºnico para proteger todos los
- * estados activos, incluyendo revisiÃ³n de empate.
+ * Nuevo ÃƒÂ­ndice ÃƒÂºnico para proteger todos los
+ * estados activos, incluyendo revisiÃƒÂ³n de empate.
  */
 analisisSchema.index(
   {

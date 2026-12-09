@@ -14,7 +14,7 @@ const equipoSchema = new Schema({
 }, opciones);
 const reactivoSchema = new Schema({
     reactivoId: id('Reactivo'), nombre: texto(150), codigoReactivo: texto(100),
-    loteReactivo: texto(100), fechaCaducidad: { type: Date, required: true },
+    fechaCaducidad: { type: Date, required: true },
     fechaApertura: { type: Date, default: null }
 }, opciones);
 const filaSchema = new Schema({
@@ -92,7 +92,6 @@ registroSchema.pre('validate', function () {
                         departamentoId: this.departamentoId,
                         analitoId: f.analitoId,
                         equipoId: f.equipoId,
-                        reactivoIds: reactivos.map(r => r?.reactivoId),
                         loteControl: f.loteControl,
                         versionConfiguracion: f.versionConfiguracion,
                         cicloEstadisticoId: f.cicloEstadisticoId,

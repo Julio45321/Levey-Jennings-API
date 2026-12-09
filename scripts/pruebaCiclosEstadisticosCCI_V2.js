@@ -1,4 +1,3 @@
-
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
 
@@ -29,7 +28,6 @@ const identidadBase = {
     departamentoId: ids.departamento,
     analitoId: ids.analito,
     equipoId: ids.equipo,
-    reactivoIds: [ids.reactivoA],
     loteControl: "LOTE-CONTROL-001",
     versionConfiguracion: 1,
     cicloEstadisticoId: ids.cicloA
@@ -41,7 +39,6 @@ const datosBase = {
     departamentoId: ids.departamento,
     analitoId: ids.analito,
     equipoId: ids.equipo,
-    reactivoIds: [ids.reactivoA],
     loteControl: "LOTE-CONTROL-001",
     versionConfiguracion: 1,
     numeroCiclo: 1,
@@ -116,7 +113,7 @@ async function ejecutarPruebas() {
             /^[a-f0-9]{64}$/
         );
 
-        assert.equal(resultado.esquema, "cci-v2-2");
+        assert.equal(resultado.esquema, "cci-v2-3");
     });
 
     await probar("Mantener una identidad determinista", () => {
@@ -133,7 +130,7 @@ async function ejecutarPruebas() {
         );
     });
 
-    await probar("Cambiar la identidad al cambiar de reactivo", () => {
+    await probar("Conservar la identidad al cambiar de reactivo", () => {
 
         const a =
             generarIdentidadEstadistica(identidadBase);
@@ -143,7 +140,7 @@ async function ejecutarPruebas() {
             reactivoIds: [ids.reactivoB]
         });
 
-        assert.notEqual(
+        assert.equal(
             a.claveEstadistica,
             b.claveEstadistica
         );
@@ -165,14 +162,14 @@ async function ejecutarPruebas() {
         );
     });
 
-    await probar("Regresar a un reactivo anterior sin reutilizar identidad", () => {
+    await probar("Regresar a un lote anterior sin reutilizar identidad", () => {
 
         const cicloA =
             generarIdentidadEstadistica(identidadBase);
 
         const cicloB = generarIdentidadEstadistica({
             ...identidadBase,
-            reactivoIds: [ids.reactivoB],
+            loteControl: "LOTE-CONTROL-002",
             cicloEstadisticoId: ids.cicloB
         });
 
@@ -238,35 +235,12 @@ async function ejecutarPruebas() {
         }, /cicloEstadisticoId/);
     });
 
-    await probar("Rechazar reactivos duplicados", () => {
-
-        assert.throws(() => {
-
-            generarIdentidadEstadistica({
-                ...identidadBase,
-                reactivoIds: [
-                    ids.reactivoA,
-                    ids.reactivoA
-                ]
-            });
-
-        }, /duplicados/);
+    await probar("Rechazar lote vacio", () => {
+        assert.throws(() => generarIdentidadEstadistica({...identidadBase, loteControl: " "}), { message: "El lote del material de control no es valido." });
     });
 
-    await probar("Rechazar arreglos incompletos", () => {
-
-        assert.throws(() => {
-
-            generarIdentidadEstadistica({
-                ...identidadBase,
-                reactivoIds: [
-                    ids.reactivoA,
-                    ,
-                    ids.reactivoB
-                ]
-            });
-
-        }, /reactivoId/);
+    await probar("Rechazar version invalida", () => {
+        assert.throws(() => generarIdentidadEstadistica({...identidadBase, versionConfiguracion: 0}), { message: "La version de configuracion no es valida." });
     });
 
     await probar("Cambiar identidad al cambiar lote de control", () => {
@@ -349,8 +323,8 @@ async function ejecutarPruebas() {
         const ciclo = crearCiclo({
             numeroCiclo: 2,
             cicloAnteriorId: ids.cicloA,
-            motivoInicio: "cambio_reactivo",
-            reactivoIds: [ids.reactivoB]
+            motivoInicio: "cambio_lote_control",
+            loteControl: "LOTE-CONTROL-002"
         });
 
         await ciclo.validate();
@@ -367,7 +341,7 @@ async function ejecutarPruebas() {
 
         const ciclo = crearCiclo({
             numeroCiclo: 2,
-            motivoInicio: "cambio_reactivo"
+            motivoInicio: "cambio_lote_control"
         });
 
         await assert.rejects(
@@ -380,7 +354,7 @@ async function ejecutarPruebas() {
 
         const ciclo = crearCiclo({
             numeroCiclo: 2,
-            motivoInicio: "cambio_reactivo"
+            motivoInicio: "cambio_lote_control"
         });
 
         ciclo.cicloAnteriorId = ciclo._id;

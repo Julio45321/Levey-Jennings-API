@@ -9,7 +9,7 @@ const { obtenerFechaLaboratorio, normalizarFechaLaboratorio } = require('../util
 const a = '507f1f77bcf86cd799439011', d = '507f1f77bcf86cd799439012', e = '507f1f77bcf86cd799439013', r = '507f1f77bcf86cd799439014';
 const hoy = obtenerFechaLaboratorio();
 const fecha = dias => { const f = normalizarFechaLaboratorio(hoy); f.setUTCDate(f.getUTCDate()+dias); return f.toISOString().slice(0,10); };
-const datos = { analitoId:a, nombre:'Glucosa', codigoReactivo:'GLU', loteReactivo:'L001', fechaCaducidad:fecha(90) };
+const datos = { analitoId:a, nombre:'Glucosa', codigoReactivo:'GLU', fechaCaducidad:fecha(90) };
 const cambios=[];
 let exitosas=0, fallidas=0;
 function simular(obj, clave, valor) {
@@ -41,6 +41,7 @@ async function main(){
         const estado=(v)=>servicio.cambiarEstadoReactivo(r,v,'uid');
         const conReactivo=async(v,fn)=>{const previo=reactivo;reactivo=v;try{await fn();}finally{reactivo=previo;}};
         await prueba('registro inactivo y auditoria',async()=>{await registrar(datos,' uid ');assert.equal(escritura.activo,false);assert.equal(escritura.creadoPor,'uid');assert.equal(escritura.fechaCaducidad.toISOString().slice(0,10),datos.fechaCaducidad);});
+        await prueba('lote de reactivo no permitido en registro',()=>rechazo(()=>registrar({...datos,loteReactivo:'L1'}),400));
         await prueba('uid obligatorio',()=>rechazo(()=>registrar(datos,''),401));
         await prueba('auditoria protegida',()=>rechazo(()=>registrar({...datos,creadoPor:'otro'}),400));
         await prueba('campo ausente',()=>{const {nombre,...resto}=datos;return rechazo(()=>registrar(resto),400);});
@@ -60,7 +61,7 @@ async function main(){
         await prueba('consulta individual',async()=>assert.equal(await servicio.consultarReactivo(r),reactivo));
         await prueba('consulta inexistente',()=>conReactivo(null,()=>rechazo(()=>servicio.consultarReactivo(r),404)));
         await prueba('actualizacion observaciones',async()=>{await servicio.actualizarReactivo(r,{observaciones:' Nota '},'uid');assert.deepEqual(escritura.u.$set,{observaciones:'Nota',actualizadoPor:'uid'});assert.equal(escritura.o.runValidators,true);});
-        await prueba('lote protegido',()=>rechazo(()=>servicio.actualizarReactivo(r,{loteReactivo:'OTRO'},'uid'),400));
+        await prueba('lote de reactivo no permitido en actualizacion',()=>rechazo(()=>servicio.actualizarReactivo(r,{loteReactivo:'OTRO'},'uid'),400));
         await prueba('caducidad protegida',()=>rechazo(()=>servicio.actualizarReactivo(r,{fechaCaducidad:fecha(100)},'uid'),400));
         await prueba('activacion vigente',async()=>{await estado(true);assert.equal(escritura.u.$set.activo,true);assert.ok(escritura.u.$set.fechaActivacion instanceof Date);assert.equal(escritura.f.activo,false);assert.equal(escritura.f.fechaActivacion,null);});
         await prueba('caducado rechazado',()=>conReactivo({...base,fechaCaducidad:normalizarFechaLaboratorio(fecha(-1))},()=>rechazo(()=>estado(true),409)));

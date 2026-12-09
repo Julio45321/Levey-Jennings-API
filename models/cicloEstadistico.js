@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 
 const {
@@ -30,23 +29,6 @@ const cicloEstadisticoSchema = new Schema({
         ref: "Equipo",
         required: true,
         immutable: true
-    },
-
-    reactivoIds: {
-        type: [{
-            type: Schema.Types.ObjectId,
-            ref: "Reactivo"
-        }],
-        required: true,
-        immutable: true,
-        validate: {
-            validator: valores =>
-                Array.isArray(valores) &&
-                valores.length > 0 &&
-                valores.every(valor => valor != null) &&
-                new Set(valores.map(String)).size === valores.length,
-            message: "Los reactivos deben ser validos y unicos."
-        }
     },
 
     loteControl: {
@@ -97,7 +79,6 @@ const cicloEstadisticoSchema = new Schema({
         type: String,
         enum: [
             "inicio_control",
-            "cambio_reactivo",
             "cambio_lote_control",
             "cambio_configuracion",
             "cambio_multiple"
@@ -161,7 +142,6 @@ cicloEstadisticoSchema.pre("validate", function () {
             departamentoId: String(this.departamentoId),
             analitoId: String(this.analitoId),
             equipoId: String(this.equipoId),
-            reactivoIds: (this.reactivoIds || []).map(String),
             loteControl: this.loteControl,
             versionConfiguracion: this.versionConfiguracion,
             cicloEstadisticoId: String(this._id)

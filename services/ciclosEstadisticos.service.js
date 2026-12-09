@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 
 const CicloEstadistico = require(
@@ -66,21 +65,6 @@ function validarResponsable(uid) {
     return uid.trim();
 }
 
-// comparar dos conjuntos de reactivos
-
-function mismosReactivos(a, b) {
-
-    const primero = Array.from(a, String).sort();
-    const segundo = Array.from(b, String).sort();
-
-    return (
-        primero.length === segundo.length &&
-        primero.every(
-            (valor, indice) => valor === segundo[indice]
-        )
-    );
-}
-
 // identificar el motivo de un cambio de ciclo
 
 function determinarMotivoCambio(actual, identidad) {
@@ -103,15 +87,6 @@ function determinarMotivoCambio(actual, identidad) {
             409,
             "La identidad del analito no coincide con el ciclo actual."
         );
-    }
-
-    if (
-        !mismosReactivos(
-            actual.reactivoIds,
-            identidad.reactivoIds
-        )
-    ) {
-        cambios.push("cambio_reactivo");
     }
 
     if (
@@ -148,7 +123,6 @@ function prepararIdentidad(datos, cicloId) {
             departamentoId: datos.departamentoId,
             analitoId: datos.analitoId,
             equipoId: datos.equipoId,
-            reactivoIds: datos.reactivoIds,
             loteControl: datos.loteControl,
             versionConfiguracion:
                 datos.versionConfiguracion,
@@ -335,9 +309,6 @@ async function obtenerOCrearCicloEstadistico({
         equipoId:
             identidad.equipoId,
 
-        reactivoIds:
-            identidad.reactivoIds,
-
         loteControl:
             identidad.loteControl,
 
@@ -403,6 +374,5 @@ async function consultarCiclosEstadisticos(analitoId) {
 module.exports = {
     obtenerOCrearCicloEstadistico,
     consultarCiclosEstadisticos,
-    determinarMotivoCambio,
-    mismosReactivos
+    determinarMotivoCambio
 };

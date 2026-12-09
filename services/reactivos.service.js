@@ -23,7 +23,7 @@ function validarResponsable(uid) {
     return uid.trim();
 }
 function validarDatos(datos, nuevo) {
-    const obligatorios = ['analitoId', 'nombre', 'codigoReactivo', 'loteReactivo', 'fechaCaducidad'];
+    const obligatorios = ['analitoId', 'nombre', 'codigoReactivo', 'fechaCaducidad'];
     const permitidos = nuevo ? [...obligatorios, 'fabricante', 'fechaApertura', 'observaciones'] : ['observaciones'];
     if (!datos || typeof datos !== 'object' || Array.isArray(datos)) throw errorServicio(400, 'Datos invalidos.');
     const claves = Object.keys(datos);
@@ -55,7 +55,7 @@ async function verificarRelacion(id) {
     if (!departamento || !equipo || !departamento.activo || !equipo.activo || String(equipo.departamentoId) !== String(analito.departamentoId)) throw errorServicio(409, 'Relacion de catalogos no disponible.');
 }
 function traducirError(error) {
-    if (error.code === 11000) return errorServicio(409, 'El codigo y lote ya existen para este analito.');
+    if (error.code === 11000) return errorServicio(409, 'El codigo ya existe para este analito.');
     if (['ValidationError', 'CastError', 'StrictModeError'].includes(error.name)) return errorServicio(400, 'Datos del reactivo invalidos.');
     return error;
 }
@@ -102,7 +102,7 @@ async function cambiarEstadoReactivo(id, activo, uid) {
     const ahora = new Date();
     const cambios = { activo, actualizadoPor: responsable };
     if (activo) {
-        if (anterior.fechaActivacion || anterior.fechaDesactivacion) throw errorServicio(409, 'No se permite reactivar un lote retirado.');
+        if (anterior.fechaActivacion || anterior.fechaDesactivacion) throw errorServicio(409, 'No se permite reactivar un reactivo retirado.');
         await verificarRelacion(anterior.analitoId);
         // criterio provisional conservador: no activar el dia de caducidad
         if (new Date(anterior.fechaCaducidad).toISOString().slice(0, 10) <= obtenerFechaLaboratorio(ahora)) throw errorServicio(409, 'Reactivo caducado o con caducidad hoy.');

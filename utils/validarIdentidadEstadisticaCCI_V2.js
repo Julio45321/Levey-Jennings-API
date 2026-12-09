@@ -24,7 +24,6 @@ function normalizarIdentificador(valor, campo) {
         valor === null ||
         valor === undefined
     ) {
-
         throw errorIdentidad(
             `El campo ${campo} es obligatorio.`
         );
@@ -40,7 +39,16 @@ function normalizarIdentificador(valor, campo) {
         typeof valor.toHexString === "function"
     ) {
 
-        identificador = valor.toHexString();
+        try {
+
+            identificador = valor.toHexString();
+
+        } catch {
+
+            throw errorIdentidad(
+                `El campo ${campo} no es valido.`
+            );
+        }
 
     } else {
 
@@ -53,7 +61,6 @@ function normalizarIdentificador(valor, campo) {
         typeof identificador !== "string" ||
         !/^[a-fA-F0-9]{24}$/.test(identificador)
     ) {
-
         throw errorIdentidad(
             `El campo ${campo} no es un ObjectId valido.`
         );
@@ -71,7 +78,6 @@ function validarIdentidadEstadisticaCCI_V2(datos) {
         typeof datos !== "object" ||
         Array.isArray(datos)
     ) {
-
         throw errorIdentidad(
             "La identidad estadistica es obligatoria."
         );
@@ -101,37 +107,7 @@ function validarIdentidadEstadisticaCCI_V2(datos) {
             "cicloEstadisticoId"
         );
 
-    // validar los reactivos utilizados
-
-    if (
-        !Array.isArray(datos.reactivoIds) ||
-        datos.reactivoIds.length === 0
-    ) {
-
-        throw errorIdentidad(
-            "Debe existir al menos un reactivo."
-        );
-    }
-
-    const reactivoIds = Array.from(
-        datos.reactivoIds,
-        valor => normalizarIdentificador(
-            valor,
-            "reactivoId"
-        )
-    ).sort();
-
-    if (
-        new Set(reactivoIds).size !==
-        reactivoIds.length
-    ) {
-
-        throw errorIdentidad(
-            "No se permiten reactivos duplicados."
-        );
-    }
-
-    // validar el lote de control
+    // validar el lote del material de control
 
     const loteControl =
         datos.loteControl ?? datos.lote;
@@ -141,11 +117,12 @@ function validarIdentidadEstadisticaCCI_V2(datos) {
         loteControl.trim().length === 0 ||
         loteControl.trim().length > 100
     ) {
-
         throw errorIdentidad(
-            "El lote de control no es valido."
+            "El lote del material de control no es valido."
         );
     }
+
+    // comprobar la compatibilidad con el campo lote
 
     if (
         datos.loteControl != null &&
@@ -156,7 +133,6 @@ function validarIdentidadEstadisticaCCI_V2(datos) {
                 datos.lote.trim()
         )
     ) {
-
         throw errorIdentidad(
             "Los lotes de control no coinciden."
         );
@@ -171,7 +147,6 @@ function validarIdentidadEstadisticaCCI_V2(datos) {
         !Number.isSafeInteger(versionConfiguracion) ||
         versionConfiguracion < 1
     ) {
-
         throw errorIdentidad(
             "La version de configuracion no es valida."
         );
@@ -185,13 +160,12 @@ function validarIdentidadEstadisticaCCI_V2(datos) {
             datos.claveEstadistica
         )
     ) {
-
         throw errorIdentidad(
             "La clave estadistica no es valida."
         );
     }
 
-    // reconstruir la identidad estadistica
+    // reconstruir la identidad sin referencias a reactivos
 
     let identidad;
 
@@ -204,8 +178,6 @@ function validarIdentidadEstadisticaCCI_V2(datos) {
             analitoId,
 
             equipoId,
-
-            reactivoIds,
 
             loteControl: loteControl.trim(),
 
@@ -225,7 +197,6 @@ function validarIdentidadEstadisticaCCI_V2(datos) {
         identidad.claveEstadistica !==
         datos.claveEstadistica
     ) {
-
         throw errorIdentidad(
             "La clave estadistica no corresponde a la identidad proporcionada."
         );
@@ -238,8 +209,11 @@ function validarIdentidadEstadisticaCCI_V2(datos) {
 
 function tieneIdentidadEstadisticaCCI_V2(datos) {
 
-    if (!datos) {
-
+    if (
+        !datos ||
+        typeof datos !== "object" ||
+        Array.isArray(datos)
+    ) {
         return false;
     }
 
@@ -255,21 +229,16 @@ function tieneIdentidadEstadisticaCCI_V2(datos) {
 
         "versionConfiguracion",
 
-        "claveEstadistica"
+        "claveEstadistica",
+
+        "registroDiarioId"
     ];
 
-    const tieneCampos = campos.some(
+    return campos.some(
         campo =>
             datos[campo] !== null &&
             datos[campo] !== undefined
     );
-
-    const tieneReactivos =
-        Array.isArray(datos.reactivoIds)
-            ? datos.reactivoIds.length > 0
-            : datos.reactivoIds != null;
-
-    return tieneCampos || tieneReactivos;
 }
 
 // exportar las funciones

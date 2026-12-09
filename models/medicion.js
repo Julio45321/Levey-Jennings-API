@@ -40,15 +40,6 @@ const medicionSchema = new mongoose.Schema(
       immutable: true
     },
 
-    reactivoIds: {
-      type: [{
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Reactivo"
-      }],
-      default: undefined,
-      immutable: true
-    },
-
     versionConfiguracion: {
       type: Number,
       default: null,
@@ -89,7 +80,7 @@ const medicionSchema = new mongoose.Schema(
       required: true,
     },
 
-    // Identificar la etapa de la mediciÃ³n
+    // Identificar la etapa de la mediciÃƒÂ³n
     tipoMedicion: {
       type: String,
       enum: ["inicial", "seguimiento"],
@@ -109,7 +100,7 @@ const medicionSchema = new mongoose.Schema(
       trim: true,
     },
 
-    // Identificador del anÃ¡lisis al que pertenece la mediciÃ³n
+    // Identificador del anÃƒÂ¡lisis al que pertenece la mediciÃƒÂ³n
     analisisId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Analisis",
@@ -231,7 +222,7 @@ versionEvaluacion: {
   default: null,
 },
 
-    // identificar de forma Ãºnica una solicitud de reemplazo
+    // identificar de forma ÃƒÂºnica una solicitud de reemplazo
     claveIdempotencia: {
       type: String,
       default: null,
@@ -265,7 +256,7 @@ numeroReemplazo: {
 },
 
 
-    // Estado de la mediciÃ³n
+    // Estado de la mediciÃƒÂ³n
     estado: {
       type: String,
       enum: ["pendiente_revision", "valida", "excluida"],
@@ -283,7 +274,7 @@ numeroReemplazo: {
       default: null,
     },
 
-    // DocumentaciÃ³n de la investigaciÃ³n
+    // DocumentaciÃƒÂ³n de la investigaciÃƒÂ³n
     investigacion: {
       observaciones: {
         type: String,
@@ -295,7 +286,7 @@ numeroReemplazo: {
       },
     },
 
-    // DocumentaciÃ³n de una exclusiÃ³n autorizada
+    // DocumentaciÃƒÂ³n de una exclusiÃƒÂ³n autorizada
     exclusion: {
       motivo: {
         type: String,

@@ -57,7 +57,6 @@ function crearIdentidad(cambios = {}) {
         analitoId: ids.analito,
         equipoId: ids.equipo,
 
-        reactivoIds: [ids.reactivoA],
 
         loteControl: "CONTROL-001",
 
@@ -658,14 +657,13 @@ async function main() {
     );
 
     await probar(
-        "Rechazar analisis de otro reactivo",
+        "Rechazar analisis de otro equipo",
         async () => {
 
             const identidad = crearIdentidad({
 
-                reactivoIds: [ids.reactivoB],
 
-                cicloEstadisticoId: ids.cicloB
+                equipoId: "abcdefabcdefabcdefabcdef"
             });
 
             simularMongoDB({

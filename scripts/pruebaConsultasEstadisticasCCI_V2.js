@@ -369,25 +369,10 @@ try {
         );
     });
 
-    probar("Separar cambios de reactivo", () => {
-
-        const a = construirConsultaEstadistica(
-            crearIdentidad()
-        );
-
-        const b = construirConsultaEstadistica(
-            crearIdentidad({
-
-                reactivoIds: [ids.reactivoB],
-
-                cicloEstadisticoId: ids.cicloB
-            })
-        );
-
-        assert.notEqual(
-            a.claveEstadistica,
-            b.claveEstadistica
-        );
+    probar("Conservar identidad al cambiar reactivo", () => {
+        const a = construirConsultaEstadistica(crearIdentidad());
+        const b = construirConsultaEstadistica(crearIdentidad({reactivoIds: [ids.reactivoB]}));
+        assert.deepEqual(a, b);
     });
 
     probar("Separar cambios de lote de control", () => {
@@ -437,7 +422,7 @@ try {
         );
     });
 
-    probar("Separar retorno al reactivo anterior A-B-A", () => {
+    probar("Separar retorno al lote de control anterior A-B-A", () => {
 
         const a = construirConsultaEstadistica(
             crearIdentidad()
@@ -446,7 +431,7 @@ try {
         const b = construirConsultaEstadistica(
             crearIdentidad({
 
-                reactivoIds: [ids.reactivoB],
+                loteControl: "CONTROL-002",
 
                 cicloEstadisticoId: ids.cicloB
             })
@@ -455,7 +440,7 @@ try {
         const c = construirConsultaEstadistica(
             crearIdentidad({
 
-                reactivoIds: [ids.reactivoA],
+                loteControl: "CONTROL-001",
 
                 cicloEstadisticoId: ids.cicloC
             })

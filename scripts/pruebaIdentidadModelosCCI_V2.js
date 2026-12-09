@@ -45,9 +45,6 @@ function crearIdentidad() {
 
         equipoId: String(ids.equipo),
 
-        reactivoIds: [
-            String(ids.reactivo)
-        ],
 
         loteControl: "CONTROL-001",
 
@@ -67,7 +64,6 @@ function crearIdentidad() {
 
         equipoId: ids.equipo,
 
-        reactivoIds: [ids.reactivo],
 
         lote: datos.loteControl,
 
@@ -377,7 +373,6 @@ function crearJornadaRegistrada() {
 
             codigoReactivo: "R-001",
 
-            loteReactivo: "LOTE-R-001",
 
             fechaCaducidad:
                 new Date("2027-06-30")
@@ -431,6 +426,7 @@ async function main() {
 
                 const documento =
                     new modelo(base());
+                    documento.registroDiarioId = undefined;
 
                 await identidadRechazada(documento);
             }
@@ -470,7 +466,7 @@ async function main() {
         );
 
         await probar(
-            `${nombre}: cambio de reactivo rechazado`,
+            `${nombre}: cambio de lote de control rechazado`,
             async () => {
 
                 const documento = new modelo({
@@ -479,7 +475,7 @@ async function main() {
 
                     ...crearIdentidad(),
 
-                    reactivoIds: [id()]
+                    lote: "CONTROL-002"
                 });
 
                 await identidadRechazada(documento);
@@ -531,6 +527,7 @@ async function main() {
 
                     const documento =
                         new modelo(base());
+                    documento.registroDiarioId = undefined;
 
                     await identidadAceptada(documento);
 
@@ -541,6 +538,14 @@ async function main() {
                 }
             }
         );
+    }
+
+    for (const {nombre, modelo, base} of modelos.slice(0, 2)) {
+        await probar(`${nombre}: registro diario sin identidad rechazado`, async () => {
+            process.env.CCI_V2_ENABLED = "false";
+            try { await identidadRechazada(new modelo(base())); }
+            finally { process.env.CCI_V2_ENABLED = "true"; }
+        });
     }
 
     // ejecutar ocho pruebas del registro diario
@@ -624,7 +629,7 @@ async function main() {
     );
 
     await probar(
-        "Fila registrada con reactivo diferente rechazada",
+        "Fila registrada con reactivo diferente aceptada",
         async () => {
 
             const datos =
@@ -633,7 +638,7 @@ async function main() {
             datos.analitos[0].reactivos[0]
                 .reactivoId = id();
 
-            await identidadRechazada(
+            await identidadAceptada(
 
                 new RegistroDiario(datos),
 

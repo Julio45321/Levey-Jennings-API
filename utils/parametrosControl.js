@@ -241,11 +241,6 @@ async function obtenerParametrosVigentes(datos = {}) {
             ? {
                 ...conjuntoControl,
 
-                reactivoIds: Array.from(
-                    parametro.reactivoIds,
-                    String
-                ),
-
                 loteControl: parametro.lote
             }
 

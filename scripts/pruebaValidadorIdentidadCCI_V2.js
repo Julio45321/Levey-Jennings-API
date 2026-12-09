@@ -1,4 +1,3 @@
-
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
 
@@ -79,6 +78,13 @@ function crearIdentidad(cambios = {}) {
         claveEstadistica:
             identidad.claveEstadistica
     };
+}
+
+// comprobar que los reactivos no forman parte de la identidad
+function comprobarReactivosIgnorados(datos) {
+    const resultado = validarIdentidadEstadisticaCCI_V2(datos);
+    assert.equal(resultado.claveEstadistica, crearIdentidad().claveEstadistica);
+    assert.equal(Object.hasOwn(resultado, "reactivoIds"), false);
 }
 
 // comprobar el rechazo de una identidad
@@ -337,13 +343,13 @@ probar("Rechazar identidad sin ciclo estadistico", () => {
     comprobarRechazo(datos);
 });
 
-probar("Rechazar identidad sin reactivos", () => {
+probar("Validar identidad sin reactivos", () => {
 
     const datos = crearIdentidad();
 
     delete datos.reactivoIds;
 
-    comprobarRechazo(datos);
+    comprobarReactivosIgnorados(datos);
 });
 
 probar("Rechazar identidad sin lote de control", () => {
@@ -397,9 +403,9 @@ probar("Rechazar identificador numerico", () => {
     });
 });
 
-probar("Rechazar reactivos vacios", () => {
+probar("Ignorar reactivos vacios en identidad", () => {
 
-    comprobarRechazo({
+    comprobarReactivosIgnorados({
 
         ...crearIdentidad(),
 
@@ -407,9 +413,9 @@ probar("Rechazar reactivos vacios", () => {
     });
 });
 
-probar("Rechazar reactivos duplicados", () => {
+probar("Ignorar reactivos duplicados en identidad", () => {
 
-    comprobarRechazo({
+    comprobarReactivosIgnorados({
 
         ...crearIdentidad(),
 
@@ -420,13 +426,13 @@ probar("Rechazar reactivos duplicados", () => {
     });
 });
 
-probar("Rechazar reactivos con posiciones vacias", () => {
+probar("Ignorar posiciones vacias de reactivos en identidad", () => {
 
     const reactivos = new Array(2);
 
     reactivos[0] = ids.reactivoA;
 
-    comprobarRechazo({
+    comprobarReactivosIgnorados({
 
         ...crearIdentidad(),
 
@@ -434,9 +440,9 @@ probar("Rechazar reactivos con posiciones vacias", () => {
     });
 });
 
-probar("Rechazar reactivo con identificador invalido", () => {
+probar("Ignorar identificador de reactivo en identidad", () => {
 
-    comprobarRechazo({
+    comprobarReactivosIgnorados({
 
         ...crearIdentidad(),
 
@@ -539,9 +545,9 @@ probar("Rechazar clave arbitraria de 64 caracteres", () => {
     });
 });
 
-probar("Rechazar cambio de reactivo sin actualizar clave", () => {
+probar("Aceptar cambio de reactivo sin cambiar clave", () => {
 
-    comprobarRechazo({
+    comprobarReactivosIgnorados({
 
         ...crearIdentidad(),
 
@@ -612,7 +618,7 @@ probar("Detectar documento con identidad parcial", () => {
             reactivoIds: [ids.reactivoA]
         }),
 
-        true
+        false
     );
 });
 
@@ -646,6 +652,16 @@ probar("Reconocer documento anterior sin identidad", () => {
         tieneIdentidadEstadisticaCCI_V2(null),
         false
     );
+});
+
+probar("Detectar registro diario sin identidad completa", () => {
+    const datos = { registroDiarioId: ids.alternativo };
+    assert.equal(tieneIdentidadEstadisticaCCI_V2(datos), true);
+    comprobarRechazo(datos);
+});
+
+probar("Ignorar registro diario nulo", () => {
+    assert.equal(tieneIdentidadEstadisticaCCI_V2({ registroDiarioId: null }), false);
 });
 
 // mostrar el resumen final

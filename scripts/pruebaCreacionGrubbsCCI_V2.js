@@ -80,7 +80,6 @@ function crearIdentidad(cambios = {}) {
 
         equipoId: ids.equipo,
 
-        reactivoIds: [ids.reactivoA],
 
         loteControl: "CONTROL-001",
 
@@ -810,7 +809,6 @@ async function main() {
 
             const identidadNueva = crearIdentidad({
 
-                reactivoIds: [ids.reactivoB],
 
                 cicloEstadisticoId: ids.cicloB
             });
@@ -840,7 +838,6 @@ async function main() {
 
             const identidadNueva = crearIdentidad({
 
-                reactivoIds: [ids.reactivoB],
 
                 cicloEstadisticoId: ids.cicloB
             });
@@ -995,10 +992,7 @@ async function main() {
                 );
             }
 
-            assert.deepEqual(
-                analisis.reactivoIds,
-                datos.reactivoIds
-            );
+            assert.equal(Object.hasOwn(analisis, "reactivoIds"), false);
         }
     );
 

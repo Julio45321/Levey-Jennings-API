@@ -46,7 +46,6 @@ function crearIdentidad(cambios = {}) {
         analitoId: ids.analito,
         equipoId: ids.equipo,
 
-        reactivoIds: [ids.reactivoA],
 
         loteControl: "CONTROL-001",
 
@@ -465,14 +464,13 @@ function main() {
     );
 
     probar(
-        "Rechazar una medicion de otro reactivo",
+        "Rechazar una medicion de otro equipo",
         () => {
 
             const identidad = crearIdentidad({
 
-                reactivoIds: [ids.reactivoB],
 
-                cicloEstadisticoId: ids.cicloB
+                equipoId: "abcdefabcdefabcdefabcdef"
             });
 
             comprobarError(
@@ -525,7 +523,7 @@ function main() {
     );
 
     probar(
-        "Rechazar una medicion de otro equipo",
+        "Rechazar una medicion de otro equipo y ciclo",
         () => {
 
             const identidad = crearIdentidad({

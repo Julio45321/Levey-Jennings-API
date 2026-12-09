@@ -1,4 +1,3 @@
-
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
 
@@ -54,7 +53,6 @@ function crearIdentidad(cambios = {}) {
         departamentoId: ids.departamento,
         analitoId: ids.analito,
         equipoId: ids.equipo,
-        reactivoIds: [ids.reactivoA],
         loteControl: "CONTROL-001",
         versionConfiguracion: 1,
         cicloEstadisticoId: ids.cicloA,
@@ -420,7 +418,7 @@ async function main() {
 
                 cicloEstadisticoId: ids.cicloB,
 
-                reactivoIds: [ids.reactivoB]
+                loteControl: "CONTROL-002"
             });
 
             await comprobarProgreso(
@@ -445,7 +443,7 @@ async function main() {
 
                 cicloEstadisticoId: ids.cicloB,
 
-                reactivoIds: [ids.reactivoB]
+                loteControl: "CONTROL-002"
             });
 
             await comprobarProgreso(
@@ -720,7 +718,7 @@ async function main() {
     );
 
     await probar(
-        "Rechazar reactivos incompatibles con la clave",
+        "Rechazar lote incompatible con la clave",
         async () => {
 
             await comprobarIdentidadInvalida(
@@ -728,7 +726,7 @@ async function main() {
                 crearMedicion(
                     1,
                     crearIdentidad(),
-                    { reactivoIds: [ids.reactivoB] }
+                    { loteControl: "CONTROL-002" }
                 )
             );
         }

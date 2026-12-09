@@ -1,4 +1,3 @@
-
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
 
@@ -55,7 +54,6 @@ function crearIdentidad(cambios = {}) {
         departamentoId: ids.departamento,
         analitoId: ids.analito,
         equipoId: ids.equipo,
-        reactivoIds: [ids.reactivoA],
         loteControl: "CONTROL-001",
         versionConfiguracion: 1,
         cicloEstadisticoId: ids.cicloA,
@@ -549,7 +547,7 @@ async function main() {
     );
 
     await probar(
-        "Nuevo lote de reactivo inicia otro ciclo",
+        "Cambio de reactivo conserva seguimiento",
         async () => {
 
             simularMongoDB([
@@ -560,7 +558,7 @@ async function main() {
 
                 reactivoIds: [ids.reactivoB],
 
-                cicloEstadisticoId: ids.cicloB
+                cicloEstadisticoId: ids.cicloA
             });
 
             const r =
@@ -568,17 +566,17 @@ async function main() {
                     crearCorrida(identidadNueva)
                 );
 
-            assert.equal(r.tipoCorrida, "inicial");
+            assert.equal(r.tipoCorrida, "seguimiento");
 
             assert.equal(
                 consultas[0].cicloEstadisticoId,
-                ids.cicloB
+                ids.cicloA
             );
         }
     );
 
     await probar(
-        "Regresar al reactivo anterior no reutiliza el ciclo",
+        "Regresar al lote anterior no reutiliza el ciclo",
         async () => {
 
             simularMongoDB([

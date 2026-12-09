@@ -41,15 +41,6 @@ const parametroControlSchema = new mongoose.Schema(
       immutable: true
     },
 
-    reactivoIds: {
-      type: [{
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Reactivo"
-      }],
-      default: undefined,
-      immutable: true
-    },
-
     versionConfiguracion: {
       type: Number,
       default: null,

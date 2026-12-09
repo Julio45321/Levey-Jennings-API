@@ -1,4 +1,3 @@
-
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
 
@@ -13,8 +12,7 @@ const {
 const {
     obtenerOCrearCicloEstadistico,
     consultarCiclosEstadisticos,
-    determinarMotivoCambio,
-    mismosReactivos
+    determinarMotivoCambio
 } = require("../services/ciclosEstadisticos.service");
 
 // definir los identificadores de prueba
@@ -34,7 +32,6 @@ const datosBase = {
     departamentoId: ids.departamento,
     analitoId: ids.analito,
     equipoId: ids.equipo,
-    reactivoIds: [ids.reactivoA],
     loteControl: "LOTE-CONTROL-001",
     versionConfiguracion: 1
 };
@@ -374,73 +371,43 @@ async function ejecutarPruebas() {
         "Las pruebas requieren una conexion real cerrada."
     );
 
-    simularConexion();
-
-    instalarSimulaciones();
+    // configurar exclusivamente el entorno del proceso de pruebas
+    const entornoPruebas = {
+        CCI_V2_ENABLED: "true",
+        MODO_PRUEBAS: "true",
+        ENTORNO_DEMO: "false",
+        HOST: "127.0.0.1",
+        FIREBASE_DEMO_ENABLED: "true",
+        DEMO_AUTH_ENABLED: "false",
+        RENDER: undefined
+    };
+    const entornoOriginal = Object.fromEntries(
+        Object.keys(entornoPruebas).map(clave => [clave, process.env[clave]])
+    );
 
     try {
+        for (const [clave, valor] of Object.entries(entornoPruebas)) {
+            if (valor === undefined) delete process.env[clave];
+            else process.env[clave] = valor;
+        }
+        simularConexion();
+        instalarSimulaciones();
 
         console.log(
             "\nBLOQUE A: COMPARACION DE REACTIVOS\n"
         );
 
-        await probar("Reactivos iguales", () => {
-
-            assert.equal(
-                mismosReactivos(
-                    [ids.reactivoA],
-                    [ids.reactivoA]
-                ),
-                true
-            );
+        await probar("Cambiar reactivo conserva el ciclo", async () => {
+            const primero = await solicitar({reactivoIds:[ids.reactivoA]});
+            const segundo = await solicitar({reactivoIds:[ids.reactivoB]});
+            assert.equal(segundo.ciclo.claveEstadistica, primero.ciclo.claveEstadistica);
+            assert.equal(segundo.cambioCiclo, false);
+            assert.equal(documentos.length, 1);
         });
-
-        await probar("Reactivos diferentes", () => {
-
-            assert.equal(
-                mismosReactivos(
-                    [ids.reactivoA],
-                    [ids.reactivoB]
-                ),
-                false
-            );
-        });
-
-        await probar("Orden independiente", () => {
-
-            assert.equal(
-                mismosReactivos(
-                    [ids.reactivoA, ids.reactivoB],
-                    [ids.reactivoB, ids.reactivoA]
-                ),
-                true
-            );
-        });
-
-        await probar("Cantidad diferente de reactivos", () => {
-
-            assert.equal(
-                mismosReactivos(
-                    [ids.reactivoA],
-                    [ids.reactivoA, ids.reactivoB]
-                ),
-                false
-            );
-        });
-
-        await probar("Comparar ObjectId con cadenas", () => {
-
-            assert.equal(
-                mismosReactivos(
-                    [
-                        new mongoose.Types.ObjectId(
-                            ids.reactivoA
-                        )
-                    ],
-                    [ids.reactivoA]
-                ),
-                true
-            );
+        await probar("Omitir reactivos conserva el ciclo", async () => {
+            const primero = await solicitar({reactivoIds:[ids.reactivoA]});
+            const segundo = await solicitar();
+            assert.equal(segundo.ciclo.claveEstadistica, primero.ciclo.claveEstadistica);
         });
 
         console.log(
@@ -469,7 +436,7 @@ async function ejecutarPruebas() {
             );
         });
 
-        await probar("Identificar cambio de reactivo", () => {
+        await probar("Ignorar cambio de reactivo", () => {
 
             assert.equal(
                 determinarMotivoCambio(
@@ -478,7 +445,7 @@ async function ejecutarPruebas() {
                         reactivoIds: [ids.reactivoB]
                     })
                 ),
-                "cambio_reactivo"
+                null
             );
         });
 
@@ -514,7 +481,7 @@ async function ejecutarPruebas() {
                 determinarMotivoCambio(
                     crearDocumentoBase(),
                     identidad({
-                        reactivoIds: [ids.reactivoB],
+                        loteControl: "LOTE-CONTROL-002",
                         versionConfiguracion: 2
                     })
                 ),
@@ -588,14 +555,14 @@ async function ejecutarPruebas() {
             assert.equal(operaciones.length, 0);
         });
 
-        await probar("Crear un ciclo por cambio de reactivo", async () => {
+        await probar("Crear un ciclo por cambio de lote alternativo", async () => {
 
             documentos.push(
                 crearDocumentoBase()
             );
 
             const resultado = await solicitar({
-                reactivoIds: [ids.reactivoB]
+                loteControl: "LOTE-CONTROL-002"
             });
 
             assert.equal(
@@ -610,7 +577,7 @@ async function ejecutarPruebas() {
 
             assert.equal(
                 resultado.motivo,
-                "cambio_reactivo"
+                "cambio_lote_control"
             );
 
             assert.equal(documentos.length, 2);
@@ -624,7 +591,7 @@ async function ejecutarPruebas() {
             documentos.push(anterior);
 
             await solicitar({
-                reactivoIds: [ids.reactivoB]
+                loteControl: "LOTE-CONTROL-002"
             });
 
             assert.equal(
@@ -647,7 +614,7 @@ async function ejecutarPruebas() {
             );
 
             const resultado = await solicitar({
-                reactivoIds: [ids.reactivoB]
+                loteControl: "LOTE-CONTROL-002"
             });
 
             assert.equal(
@@ -710,12 +677,12 @@ async function ejecutarPruebas() {
             );
         });
 
-        await probar("Regresar al reactivo anterior con una clave nueva", async () => {
+        await probar("Regresar al lote anterior con una clave nueva", async () => {
 
             const primero = await solicitar();
 
             const segundo = await solicitar({
-                reactivoIds: [ids.reactivoB]
+                loteControl: "LOTE-CONTROL-002"
             });
 
             const tercero = await solicitar();
@@ -785,7 +752,7 @@ async function ejecutarPruebas() {
 
             await assert.rejects(
                 solicitar({
-                    reactivoIds: []
+                    loteControl: ""
                 }),
                 { status: 400 }
             );
@@ -847,7 +814,7 @@ async function ejecutarPruebas() {
 
             await assert.rejects(
                 solicitar({
-                    reactivoIds: [ids.reactivoB]
+                    loteControl: "LOTE-CONTROL-002"
                 }),
                 /Fallo simulado/
             );
@@ -867,7 +834,7 @@ async function ejecutarPruebas() {
             await solicitar();
 
             await solicitar({
-                reactivoIds: [ids.reactivoB]
+                loteControl: "LOTE-CONTROL-002"
             });
 
             await solicitar();
@@ -915,6 +882,10 @@ async function ejecutarPruebas() {
         restaurarSimulaciones();
 
         restaurarConexion();
+        for (const [clave, valor] of Object.entries(entornoOriginal)) {
+            if (valor === undefined) delete process.env[clave];
+            else process.env[clave] = valor;
+        }
     }
 
     // mostrar el resumen final

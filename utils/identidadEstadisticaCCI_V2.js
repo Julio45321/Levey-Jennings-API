@@ -4,6 +4,7 @@ const { createHash } = require("node:crypto");
 // validar y normalizar un identificador de mongodb
 
 function normalizarId(valor, campo) {
+
     if (
         typeof valor !== "string" ||
         !/^[a-fA-F0-9]{24}$/.test(valor)
@@ -20,7 +21,6 @@ function generarIdentidadEstadistica({
     departamentoId,
     analitoId,
     equipoId,
-    reactivoIds,
     loteControl,
     versionConfiguracion,
     cicloEstadisticoId
@@ -46,37 +46,7 @@ function generarIdentidadEstadistica({
         "cicloEstadisticoId"
     );
 
-    // validar los reactivos asociados
-
-    if (
-        !Array.isArray(reactivoIds) ||
-        reactivoIds.length === 0
-    ) {
-        throw new Error(
-            "Debe existir al menos un reactivo."
-        );
-    }
-
-    const reactivos = Array.from(
-        reactivoIds,
-        id => normalizarId(id, "reactivoId")
-    );
-
-    // impedir reactivos duplicados
-
-    if (
-        new Set(reactivos).size !== reactivos.length
-    ) {
-        throw new Error(
-            "Existen reactivos duplicados."
-        );
-    }
-
-    // garantizar una identidad independiente del orden
-
-    reactivos.sort();
-
-    // validar el lote de control
+    // validar el lote del material de control
 
     if (
         typeof loteControl !== "string" ||
@@ -84,7 +54,7 @@ function generarIdentidadEstadistica({
         loteControl.trim().length > 100
     ) {
         throw new Error(
-            "El lote de control no es valido."
+            "El lote del material de control no es valido."
         );
     }
 
@@ -99,14 +69,13 @@ function generarIdentidadEstadistica({
         );
     }
 
-    // construir la identidad normalizada
+    // construir la identidad sin referencias a reactivos
 
     const identidad = {
-        esquema: "cci-v2-2",
+        esquema: "cci-v2-3",
         departamentoId: departamento,
         analitoId: analito,
         equipoId: equipo,
-        reactivoIds: reactivos,
         loteControl: loteControl.trim(),
         versionConfiguracion,
         cicloEstadisticoId: ciclo

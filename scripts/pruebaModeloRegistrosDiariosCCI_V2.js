@@ -2,9 +2,12 @@ const assert = require('node:assert/strict');
 const mongoose = require('mongoose');
 const Registro = require('../models/registroDiario');
 const id = () => new mongoose.Types.ObjectId();
-const fila = () => ({ analitoId:id(), equipoId:id(), nombre:'Glucosa', codigo:'GLU', unidadMedida:'mg/dL', equipo:{nombre:'Analizador',codigo:'EQ1',numeroSerie:'SN1',modelo:'M1',marca:'Demo',ubicacion:'Area 1'}, nivelesControl:[{nivelControl:'Nivel 1',tipoNivel:'bajo'}], medicionesPorNivel:2 });
-const registrada = () => ({...fila(),estado:'registrado',corridaId:id(),registradoPor:'uid-demo',fechaCaptura:'2026-12-08T16:00:00Z',loteControl:'CONTROL-1',reactivos:[{reactivoId:id(),nombre:'Reactivo demo',codigoReactivo:'R1',loteReactivo:'L1',fechaCaducidad:'2027-06-30'}]});
-const base = () => ({departamentoId:id(),nombreDepartamento:'Quimica Clinica',fechaRegistro:'2026-12-08',creadoPor:'uid-demo',analitos:[fila()]});
+process.env.CCI_V2_ENABLED = 'true';
+const { generarIdentidadEstadistica } = require('../utils/identidadEstadisticaCCI_V2');
+const fila = () => ({ analitoId:id(), equipoId:id(), nombre:'Glucosa', codigo:'GLU', unidadMedida:'mg/dL', equipo:{nombre:'Analizador',codigo:'EQ1',numeroSerie:'SN1',modelo:'M1',marca:'Demo',ubicacion:'Area 1'}, nivelesControl:[{nivelControl:'Nivel 1',tipoNivel:'bajo'}], medicionesPorNivel:2, versionConfiguracion:1 });
+const registrada = () => { const f = ({...fila(),estado:'registrado',corridaId:id(),registradoPor:'uid-demo',fechaCaptura:'2026-12-08T16:00:00Z',loteControl:'CONTROL-1',reactivos:[{reactivoId:id(),nombre:'Reactivo demo',codigoReactivo:'R1',fechaCaducidad:'2027-06-30'}]}); const cicloEstadisticoId=id(); const identidad=generarIdentidadEstadistica({departamentoId:String(departamentoId),analitoId:String(f.analitoId),equipoId:String(f.equipoId),loteControl:f.loteControl,versionConfiguracion:1,cicloEstadisticoId:String(cicloEstadisticoId)}); return {...f,cicloEstadisticoId,claveEstadistica:identidad.claveEstadistica}; };
+const departamentoId = id();
+const base = () => ({departamentoId,nombreDepartamento:'Quimica Clinica',fechaRegistro:'2026-12-08',creadoPor:'uid-demo',analitos:[fila()]});
 let totalPruebas=0, pruebasExitosas=0, pruebasFallidas=0;
 async function prueba(nombre,fn){totalPruebas++;try{await fn();pruebasExitosas++;console.log('Correcto:',nombre);}catch(e){pruebasFallidas++;console.error('Error:',nombre,e.message);}}
 async function invalido(cambios){await assert.rejects(new Registro({...base(),...cambios}).validate(),{name:'ValidationError'});}
