@@ -1,0 +1,26 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { calcularEstadisticasPrecisas } = require('../utils/estadisticas');
+const { pruebaGrubbsPrecisa } = require('../utils/grubbs');
+const { calcularLimiteControlDecimal, compararLimiteZ } = require('../utils/precisionEstadistica');
+const raiz = path.join(__dirname, '..');
+const servidor = fs.readFileSync(path.join(raiz, 'server.js'), 'utf8');
+const grafica = fs.readFileSync(path.join(raiz, 'utils/grafica.js'), 'utf8');
+let exitosas = 0;
+function prueba(nombre, fn) { fn(); exitosas++; console.log('CORRECTO: ' + nombre); }
+const valores = Array.from({length:20}, (_,i) => i % 2 ? 100.00001 : 100);
+const estadisticas = calcularEstadisticasPrecisas(valores);
+prueba('servidor sin llamadas grubbs anteriores', () => assert.ok(!/\bpruebaGrubbs\s*\(/.test(servidor)));
+prueba('servidor sin estadisticas anteriores', () => assert.ok(!/\bcalcularEstadisticas\s*\(/.test(servidor)));
+prueba('media precisa', () => assert.equal(estadisticas.media, 100.000005));
+prueba('de positiva', () => assert.ok(estadisticas.desviacionEstandar > 0));
+prueba('grubbs coherente', () => assert.equal(pruebaGrubbsPrecisa(valores.map(valor => ({valor}))).desviacionEstandar, estadisticas.desviacionEstandar));
+prueba('siete limites distintos', () => assert.equal(new Set([-3,-2,-1,0,1,2,3].map(z => calcularLimiteControlDecimal(estadisticas.media, estadisticas.desviacionEstandar,z).toNumber())).size,7));
+prueba('limite decimal exacto', () => assert.equal(calcularLimiteControlDecimal(0.1,0.1,3).toNumber(),0.4));
+prueba('westgard frontera exacta', () => assert.equal(compararLimiteZ(0.4,0.1,0.1,3),0));
+prueba('westgard debajo de frontera', () => assert.equal(compararLimiteZ(0.3999999999999999,0.1,0.1,3),-1));
+prueba('westgard encima de frontera', () => assert.equal(compararLimiteZ(0.4000000000000001,0.1,0.1,3),1));
+prueba('grafica sin redondeo fijo', () => assert.ok(!grafica.includes('toFixed(4)')));
+prueba('grafica con limites decimales', () => assert.equal((grafica.match(/calcularLimiteControlDecimal\(media, desviacionEstandar,/g)||[]).length,6));
+console.log({totalPruebas:12,pruebasExitosas:exitosas,pruebasFallidas:0});

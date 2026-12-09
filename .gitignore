@@ -65,3 +65,4 @@ credentials.json
 # scripts temporales de pruebas de autenticacion
 scripts/pruebaAutenticacionDemo_M17454.js
 scripts/pruebaRevocacionFirebase.js
+pruebas-graficas-precision/

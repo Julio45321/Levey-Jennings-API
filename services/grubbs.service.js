@@ -1,15 +1,14 @@
-
 const mongoose = require("mongoose");
 
 const Analisis = require("../models/analisis");
 const Medicion = require("../models/medicion");
 
 const {
-    pruebaGrubbs
+    pruebaGrubbsPrecisa
 } = require("../utils/grubbs");
 
 const {
-    calcularEstadisticas
+    calcularEstadisticasPrecisas
 } = require("../utils/estadisticas");
 
 const {
@@ -73,7 +72,7 @@ function prepararAnalisisGrubbs(mediciones) {
 
     // ejecutar la prueba de grubbs
 
-    const resultado = pruebaGrubbs(datos);
+    const resultado = pruebaGrubbsPrecisa(datos);
 
     if (!resultado || resultado.error) {
 
@@ -360,7 +359,7 @@ async function crearAnalisisGrubbsAutomatico(
     );
 
     const estadisticas =
-        calcularEstadisticas(valores);
+        calcularEstadisticasPrecisas(valores);
 
     if (
         !estadisticas ||

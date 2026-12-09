@@ -13,9 +13,7 @@ const {
     generarIdentidadEstadistica
 } = require("../utils/identidadEstadisticaCCI_V2");
 
-const {
-    calcularEstadisticas
-} = require("../utils/estadisticas");
+
 
 // conservar la configuracion original
 
@@ -913,7 +911,7 @@ async function main() {
     );
 
     await probar(
-        "Guardar estadisticos calculados por el motor original",
+        "Guardar estadisticos precisos sin redondeo prematuro",
         async () => {
 
             const mediciones = crearMediciones();
@@ -924,30 +922,20 @@ async function main() {
                 crearDatos()
             );
 
-            const esperado =
-                calcularEstadisticas(
-
-                    mediciones.map(
-                        medicion => medicion.valor
-                    )
-                );
-
+            // referencia independiente: cuatro repeticiones de 98, 99, 100, 101 y 102
+            const esperado = {
+                media: 100,
+                desviacionEstandar: Math.sqrt(40 / 19),
+                coeficienteVariacion: Math.sqrt(40 / 19)
+            };
             const analisis = documentosAnalisis[0];
-
-            assert.equal(
-                analisis.media,
-                esperado.media
-            );
-
-            assert.equal(
-                analisis.desviacionEstandar,
-                esperado.desviacionEstandar
-            );
-
-            assert.equal(
-                analisis.coeficienteVariacion,
-                esperado.coeficienteVariacion
-            );
+            for (const campo of Object.keys(esperado)) {
+                assert.ok(Number.isFinite(analisis[campo]), campo);
+                assert.ok(Math.abs(analisis[campo] - esperado[campo]) <= 1e-12,
+                    `${campo}: ${analisis[campo]} != ${esperado[campo]}`);
+            }
+            assert.notEqual(analisis.desviacionEstandar, 1.451);
+            assert.notEqual(analisis.coeficienteVariacion, 1.451);
 
             assert.equal(
                 analisis.mediciones.length,

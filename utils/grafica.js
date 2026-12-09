@@ -1,3 +1,4 @@
+const { calcularLimiteControlDecimal } = require("./precisionEstadistica");
 const { ChartJSNodeCanvas } = require("chartjs-node-canvas");
 
 const ancho = 1200;
@@ -104,19 +105,19 @@ const coloresGrafica = medicionUnica
   // calcular los limites de control
 
   const limites = {
-    menos3DE: media - 3 * desviacionEstandar,
-    menos2DE: media - 2 * desviacionEstandar,
-    menos1DE: media - desviacionEstandar,
+    menos3DE: calcularLimiteControlDecimal(media, desviacionEstandar, -3).toNumber(),
+    menos2DE: calcularLimiteControlDecimal(media, desviacionEstandar, -2).toNumber(),
+    menos1DE: calcularLimiteControlDecimal(media, desviacionEstandar, -1).toNumber(),
     media,
-    mas1DE: media + desviacionEstandar,
-    mas2DE: media + 2 * desviacionEstandar,
-    mas3DE: media + 3 * desviacionEstandar
+    mas1DE: calcularLimiteControlDecimal(media, desviacionEstandar, 1).toNumber(),
+    mas2DE: calcularLimiteControlDecimal(media, desviacionEstandar, 2).toNumber(),
+    mas3DE: calcularLimiteControlDecimal(media, desviacionEstandar, 3).toNumber()
   };
 
   if (
     Object.values(limites).some(
       limite => !Number.isFinite(limite)
-    )
+    ) || new Set(Object.values(limites)).size !== 7
   ) {
     throw new Error(
       "Los limites de control no son validos."
@@ -217,7 +218,7 @@ const linea = valor =>
   etiquetasGrafica.map(() => valor);
 
   const formatearNumero = valor =>
-    Number(valor.toFixed(4));
+    String(valor);
 
   function crearLineaControl(
     etiqueta,
