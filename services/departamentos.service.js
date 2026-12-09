@@ -110,7 +110,7 @@ async function actualizarDepartamento(id, datos, uid) {
     try {
         const departamento = await Departamento.findByIdAndUpdate(id, {
             $set: { ...campos, actualizadoPor: responsable }
-        }, { new: true, runValidators: true });
+        }, { returnDocument: 'after', runValidators: true });
         if (!departamento) {
             throw errorServicio(404, "Departamento no encontrado.");
         }
@@ -129,7 +129,7 @@ async function cambiarEstadoDepartamento(id, activo, uid) {
     }
     const departamento = await Departamento.findByIdAndUpdate(id, {
         $set: { activo, actualizadoPor: responsable }
-    }, { new: true, runValidators: true });
+    }, { returnDocument: 'after', runValidators: true });
     if (!departamento) {
         throw errorServicio(404, "Departamento no encontrado.");
     }

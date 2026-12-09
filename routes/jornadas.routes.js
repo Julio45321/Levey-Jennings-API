@@ -1,0 +1,67 @@
+const express = require('express');
+const jornadas = require('../services/registrosDiarios.service');
+const { registrarCapturaTransaccional } = require('../services/capturaRegistroDiario.service');
+const router = express.Router();
+
+router.use((req, res, next) => {
+    if (typeof req.usuarioFirebase?.uid !== 'string' || !req.usuarioFirebase.uid.trim()) {
+        return res.status(401).json({ mensaje: 'Usuario no autenticado.' });
+    }
+    next();
+});
+
+const objeto = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const idValido = v => typeof v === 'string' && /^[a-f0-9]{24}$/i.test(v);
+const invalido = res => res.status(400).json({ mensaje: 'Solicitud invalida.' });
+
+function manejarError(res, error) {
+    if (error.hasErrorLabel?.('UnknownTransactionCommitResult')) {
+        return res.status(503).json({ codigo: 'RESULTADO_TRANSACCION_INCIERTO', mensaje: 'Consulte la jornada antes de repetir la solicitud.' });
+    }
+    if (error.code === 11000 || error.code === 112 || error.name === 'VersionError') {
+        return res.status(409).json({ mensaje: 'Conflicto de registro. Consulte nuevamente.' });
+    }
+    if ([400, 401, 403, 404, 409, 503].includes(error.status)) {
+        const respuesta = { mensaje: error.message };
+        if (typeof error.codigo === 'string') respuesta.codigo = error.codigo;
+        if (error.codigo === 'CONFIRMAR_INICIO_SEGUIMIENTO') respuesta.candidatos = error.candidatos;
+        return res.status(error.status).json(respuesta);
+    }
+    console.error('Error en jornadas:', error.name);
+    return res.status(500).json({ mensaje: 'Error interno del servidor.' });
+}
+
+router.post('/abrir', async (req, res) => {
+    if (!objeto(req.body) || Object.keys(req.body).length !== 1 || !idValido(req.body.departamentoId)) return invalido(res);
+    try {
+        const jornada = await jornadas.abrirRegistroDiario(req.body.departamentoId, req.usuarioFirebase.uid);
+        return res.json({ mensaje: 'Jornada recuperada correctamente.', jornada });
+    } catch (error) { return manejarError(res, error); }
+});
+
+router.get('/', async (req, res) => {
+    const { departamentoId, fecha } = req.query;
+    if (Object.keys(req.query).length !== 2 || !idValido(departamentoId) || typeof fecha !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return invalido(res);
+    try {
+        const jornada = await jornadas.consultarRegistroDiario(departamentoId, fecha);
+        return res.json({ mensaje: 'Jornada consultada correctamente.', jornada });
+    } catch (error) { return manejarError(res, error); }
+});
+
+router.post('/:id/capturar', async (req, res) => {
+    if (!idValido(req.params.id) || !objeto(req.body) || Object.hasOwn(req.body, 'registroDiarioId')) return invalido(res);
+    try {
+        const resultado = await registrarCapturaTransaccional({ datos: { ...req.body, registroDiarioId: req.params.id }, uid: req.usuarioFirebase.uid });
+        return res.status(201).json({ mensaje: 'Captura registrada correctamente.', ...resultado });
+    } catch (error) { return manejarError(res, error); }
+});
+
+router.patch('/:id/cerrar', async (req, res) => {
+    if (!idValido(req.params.id) || (req.body !== undefined && (!objeto(req.body) || Object.keys(req.body).length !== 0))) return invalido(res);
+    try {
+        const jornada = await jornadas.cerrarRegistroDiario(req.params.id, req.usuarioFirebase.uid);
+        return res.json({ mensaje: 'Jornada cerrada correctamente.', jornada });
+    } catch (error) { return manejarError(res, error); }
+});
+
+module.exports = router;

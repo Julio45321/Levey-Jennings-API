@@ -132,7 +132,7 @@ async function validarParametrosControl({
   // establecer las opciones de actualizacion
 
   const opciones = {
-    new: true,
+    returnDocument: 'after',
     runValidators: true,
   };
 
@@ -381,7 +381,7 @@ async function activarParametrosControl({ parametroId, responsable, session }) {
       },
     },
     {
-      new: true,
+      returnDocument: 'after',
       runValidators: true,
       session,
     },
@@ -569,7 +569,7 @@ async function activarParametrosControl({ parametroId, responsable, session }) {
         },
       },
       {
-        new: true,
+        returnDocument: 'after',
         runValidators: true,
         session,
       },

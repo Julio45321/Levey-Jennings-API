@@ -1,0 +1,31 @@
+const assert = require('node:assert/strict');
+const mongoose = require('mongoose');
+const { validarSolicitudCaptura: validar } = require('../services/capturaRegistroDiario.service');
+const id = () => new mongoose.Types.ObjectId().toString();
+const base = { registroDiarioId: id(), analitoId: id(), reactivoIds: [id()], loteControl: ' LOTE-001 ', mediciones: [{ nivelControl: 'Nivel 1', numeroMedicion: 1, valor: 99 }] };
+let aprobadas = 0;
+function prueba(nombre, fn) { fn(); aprobadas++; console.log('CORRECTO: ' + nombre); }
+function rechazo(nombre, cambios) { prueba(nombre, () => assert.throws(() => validar({...base, ...cambios}), e => e.status === 400)); }
+prueba('solicitud valida y lote normalizado', () => { const r = validar(base); assert.equal(r.loteControl, 'LOTE-001'); assert.deepEqual(r.parametrosDiana, []); });
+prueba('identificadores normalizados', () => assert.equal(validar({...base, analitoId: base.analitoId.toUpperCase()}).analitoId, base.analitoId));
+rechazo('jornada invalida', {registroDiarioId:'x'});
+rechazo('analito invalido', {analitoId:null});
+rechazo('reactivos vacios', {reactivoIds:[]});
+rechazo('reactivos duplicados', {reactivoIds:[base.reactivoIds[0],base.reactivoIds[0].toUpperCase()]});
+rechazo('reactivo invalido', {reactivoIds:['x']});
+rechazo('lote vacio', {loteControl:' '});
+rechazo('lote demasiado largo', {loteControl:'a'.repeat(101)});
+rechazo('diana no es arreglo', {parametrosDiana:{}});
+rechazo('sin mediciones', {mediciones:[]});
+rechazo('mas de seis mediciones', {mediciones:Array(7).fill(base.mediciones[0])});
+rechazo('medicion duplicada', {mediciones:[base.mediciones[0],base.mediciones[0]]});
+rechazo('nivel invalido', {mediciones:[{...base.mediciones[0],nivelControl:'Nivel 4'}]});
+rechazo('numero invalido', {mediciones:[{...base.mediciones[0],numeroMedicion:3}]});
+rechazo('valor texto', {mediciones:[{...base.mediciones[0],valor:'99'}]});
+rechazo('valor infinito', {mediciones:[{...base.mediciones[0],valor:Infinity}]});
+rechazo('valor nulo', {mediciones:[{...base.mediciones[0],valor:null}]});
+rechazo('campo externo no autorizado', {uid:'otro'});
+rechazo('campo de medicion no autorizado', {mediciones:[{...base.mediciones[0],fecha:'2026-12-09'}]});
+prueba('seis posiciones validas', () => assert.equal(validar({...base,mediciones:[1,2,3].flatMap(n=>[1,2].map(numeroMedicion=>({nivelControl:`Nivel ${n}`,numeroMedicion,valor:100})))}).mediciones.length,6));
+prueba('sin conexion a mongodb', () => assert.equal(mongoose.connection.readyState,0));
+console.log({totalPruebas:22,pruebasExitosas:aprobadas,pruebasFallidas:22-aprobadas});

@@ -87,7 +87,7 @@ async function actualizarReactivo(id, datos, uid) {
     const responsable = validarResponsable(uid);
     const campos = validarDatos(datos, false);
     try {
-        const reactivo = await Reactivo.findByIdAndUpdate(id, { $set: { ...campos, actualizadoPor: responsable } }, { new: true, runValidators: true });
+        const reactivo = await Reactivo.findByIdAndUpdate(id, { $set: { ...campos, actualizadoPor: responsable } }, { returnDocument: 'after', runValidators: true });
         if (!reactivo) throw errorServicio(404, 'Reactivo no encontrado.');
         return reactivo;
     } catch (error) { throw traducirError(error); }
@@ -115,7 +115,7 @@ async function cambiarEstadoReactivo(id, activo, uid) {
     const candidato = new Reactivo({ ...anterior, ...cambios });
     try {
         await candidato.validate();
-        const reactivo = await Reactivo.findOneAndUpdate({ _id: id, activo: anterior.activo, fechaActivacion: anterior.fechaActivacion, fechaDesactivacion: anterior.fechaDesactivacion }, { $set: cambios }, { new: true, runValidators: true });
+        const reactivo = await Reactivo.findOneAndUpdate({ _id: id, activo: anterior.activo, fechaActivacion: anterior.fechaActivacion, fechaDesactivacion: anterior.fechaDesactivacion }, { $set: cambios }, { returnDocument: 'after', runValidators: true });
         if (!reactivo) throw errorServicio(409, 'El reactivo cambio durante la operacion.');
         return reactivo;
     } catch (error) { throw traducirError(error); }

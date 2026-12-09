@@ -130,7 +130,7 @@ async function actualizarAnalito(id, datos, uid) {
         const cambios = { ...campos, actualizadoPor: responsable,
             versionConfiguracion: cambio ? version + 1 : version };
         const analito = await Analito.findOneAndUpdate(filtro,
-            { $set: cambios }, { new: true, runValidators: true });
+            { $set: cambios }, { returnDocument: 'after', runValidators: true });
         if (!analito) throw errorServicio(409, "El analito cambio durante la operacion.");
         return analito;
     } catch (error) { throw traducirError(error); }
@@ -142,7 +142,7 @@ async function cambiarEstadoAnalito(id, activo, uid) {
     if (typeof activo !== "boolean") throw errorServicio(400, "Estado invalido.");
     const anterior = await consultarAnalito(id);
     if (activo) await verificarRelacion(anterior.departamentoId, anterior.equipoId);
-    const analito = await Analito.findOneAndUpdate({ _id: id, departamentoId: anterior.departamentoId, equipoId: anterior.equipoId }, { $set: { activo, actualizadoPor: responsable } }, { new: true, runValidators: true });
+    const analito = await Analito.findOneAndUpdate({ _id: id, departamentoId: anterior.departamentoId, equipoId: anterior.equipoId }, { $set: { activo, actualizadoPor: responsable } }, { returnDocument: 'after', runValidators: true });
     if (!analito) throw errorServicio(409, "El analito cambio durante la operacion.");
     return analito;
 }

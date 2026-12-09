@@ -109,7 +109,7 @@ async function actualizarEquipo(id, datos, uid) {
     try {
         const equipo = await Equipo.findByIdAndUpdate(id, {
             $set: { ...campos, actualizadoPor: responsable }
-        }, { new: true, runValidators: true });
+        }, { returnDocument: 'after', runValidators: true });
         if (!equipo) throw errorServicio(404, "Equipo no encontrado.");
         return equipo;
     } catch (error) { throw traducirError(error); }
@@ -124,7 +124,7 @@ async function cambiarEstadoEquipo(id, activo, uid) {
     if (activo) await verificarDepartamento(anterior.departamentoId);
     const equipo = await Equipo.findOneAndUpdate({ _id: id, departamentoId: anterior.departamentoId }, {
         $set: { activo, actualizadoPor: responsable }
-    }, { new: true, runValidators: true });
+    }, { returnDocument: 'after', runValidators: true });
     if (!equipo) throw errorServicio(409, "El equipo cambio durante la operacion.");
     return equipo;
 }

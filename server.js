@@ -75,6 +75,10 @@ app.use("/api/analitos", analitosRoutes);
 const reactivosRoutes = require("./routes/reactivos.routes");
 app.use("/api/reactivos", reactivosRoutes);
 
+// rutas del registro diario agrupado cci v2
+const jornadasRoutes = require("./routes/jornadas.routes");
+app.use("/api/control/jornadas", jornadasRoutes);
+
 const { generarGraficaLeveyJennings } = require("./utils/grafica");
 const { pruebaGrubbsPrecisa } = require("./utils/grubbs");
 
@@ -141,6 +145,13 @@ app.get("/api/sistema/estado", (req, res) => {
 // identificar los endpoints antiguos que no deben utilizarse
 
 const endpointsDeshabilitados = [
+  // bloquear escrituras anteriores hasta adaptar su trazabilidad a cci v2
+  { metodo: "POST", ruta: /^\/api\/control\/(?:registrar-corrida|registrar-completo)\/?$/i },
+  { metodo: "POST", ruta: /^\/api\/control\/agregar-reemplazo\/[^/]+\/?$/i },
+  { metodo: "PATCH", ruta: /^\/api\/control\/(?:resolver-empate|revisar-medicion)\/[^/]+\/?$/i },
+  { metodo: "POST", ruta: /^\/api\/control\/analisis\/[^/]+\/registrar-parametros\/?$/i },
+  { metodo: "PATCH", ruta: /^\/api\/control\/parametros\/[^/]+\/(?:validar|activar)\/?$/i },
+
   {
     metodo: "GET",
     ruta: /^\/api\/control\/probar-grubbs-20\/?$/i,
@@ -6513,7 +6524,7 @@ app.post("/api/control/registrar-diario", async (req, res) => {
             },
           },
           {
-            new: true,
+            returnDocument: 'after',
             session,
           },
         );
