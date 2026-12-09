@@ -2,6 +2,17 @@ const { validarIdentidadEstadisticaCCI_V2, tieneIdentidadEstadisticaCCI_V2 } = r
 const mongoose = require("mongoose");
 // importar la funcion de precision estadistica
 const { calcularZScoreDecimal } = require("../utils/precisionEstadistica");
+
+// conservar el resumen independiente de diana
+const resumenDianaSchema = new mongoose.Schema({
+  totalMediciones: { type: Number, required: true, min: 0, validate: Number.isSafeInteger },
+  dentroRango: { type: Number, required: true, min: 0, validate: Number.isSafeInteger },
+  debajoRango: { type: Number, required: true, min: 0, validate: Number.isSafeInteger },
+  encimaRango: { type: Number, required: true, min: 0, validate: Number.isSafeInteger },
+  estado: { type: String, required: true, enum: ["dentro_rango", "fuera_rango"] },
+  fechaEvaluacion: { type: Date, required: true }
+}, { _id: false, strict: "throw" });
+
 const corridaControlSchema = new mongoose.Schema(
   {
 
@@ -168,7 +179,7 @@ numeroNiveles: {
       enum: [1, 2],
       default: null,
     },
-    // nÃƒÂºmero total de resultados de control
+    // nÃƒÆ’Ã‚Âºmero total de resultados de control
     // identificar el total de resultados de control
 
     N: {
@@ -190,7 +201,8 @@ numeroNiveles: {
       default: "registrada",
       required: true,
     },
-    // evaluaciÃƒÂ³n de westgard
+    // evaluaciÃƒÆ’Ã‚Â³n de westgard
+    resumenDiana: { type: resumenDianaSchema, default: null, immutable: true },
     evaluacionWestgard: {
       fechaEvaluacion: {
         type: Date,
@@ -1443,5 +1455,27 @@ corridaControlSchema.pre("validate", function () {
         this.invalidate("claveEstadistica", error.message);
     }
 });
+
+// validar la coherencia del resumen diana sin modificar westgard
+corridaControlSchema.pre("validate", function () {
+  const r = this.resumenDiana;
+  if (r == null) return;
+  if (!this.claveEstadistica || !this.cicloEstadisticoId) {
+    this.invalidate("resumenDiana", "Se requiere identidad estadistica CCI V2.");
+  }
+  const cantidades = [r.totalMediciones, r.dentroRango, r.debajoRango, r.encimaRango];
+  if (!cantidades.every(n => Number.isSafeInteger(n) && n >= 0) ||
+      r.totalMediciones !== this.N || r.totalMediciones < 1 ||
+      r.dentroRango + r.debajoRango + r.encimaRango !== r.totalMediciones) {
+    this.invalidate("resumenDiana", "Los contadores DIANA no coinciden con la corrida.");
+  }
+  const esperado = r.debajoRango + r.encimaRango > 0 ? "fuera_rango" : "dentro_rango";
+  if (r.estado !== esperado) this.invalidate("resumenDiana.estado", "Estado DIANA inconsistente.");
+  if (!(r.fechaEvaluacion instanceof Date) || !Number.isFinite(r.fechaEvaluacion.getTime()) || r.fechaEvaluacion.getTime() > Date.now()) {
+    this.invalidate("resumenDiana.fechaEvaluacion", "Fecha de evaluacion DIANA invalida.");
+  }
+});
+
+require("../utils/protegerTrazabilidadDiana").protegerTrazabilidadDiana(corridaControlSchema, ["cicloEstadisticoId", "claveEstadistica", "departamentoId", "analitoId", "equipoId", "versionConfiguracion", "registroDiarioId", "lote", "prueba", "equipo", "resumenDiana", "fechaCorrida", "N", "niveles", "numeroNiveles", "medicionesPorNivel"]);
 
 module.exports = mongoose.model("CorridaControl", corridaControlSchema);

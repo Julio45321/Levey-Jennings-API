@@ -1,6 +1,26 @@
 const { validarIdentidadEstadisticaCCI_V2, tieneIdentidadEstadisticaCCI_V2 } = require("../utils/validarIdentidadEstadisticaCCI_V2");
 const mongoose = require("mongoose");
 
+// conservar la evaluacion original del fabricante
+const { evaluarDiana } = require("../utils/evaluacionDiana");
+const evaluacionDianaSchema = new mongoose.Schema({
+  parametroDianaId: { type: mongoose.Schema.Types.ObjectId, ref: "ParametroDiana", required: true },
+  version: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
+  claveEstadistica: { type: String, required: true, match: /^[a-f0-9]{64}$/ },
+  cicloEstadisticoId: { type: mongoose.Schema.Types.ObjectId, required: true },
+  nivelControl: { type: String, required: true, enum: ["Nivel 1", "Nivel 2", "Nivel 3"] },
+  loteControl: { type: String, required: true, trim: true },
+  unidadMedida: { type: String, required: true, trim: true },
+  fechaCaducidad: { type: Date, required: true },
+  valor: { type: Number, required: true, validate: Number.isFinite },
+  minimo: { type: Number, required: true, validate: Number.isFinite },
+  media: { type: Number, required: true, validate: Number.isFinite },
+  maximo: { type: Number, required: true, validate: Number.isFinite },
+  estado: { type: String, required: true, enum: ["debajo_rango", "dentro_rango", "encima_rango"] },
+  dentroRango: { type: Boolean, required: true },
+  fechaEvaluacion: { type: Date, required: true }
+}, { _id: false, strict: "throw" });
+
 const medicionSchema = new mongoose.Schema(
   {
         // identidad estadistica del conjunto de control
@@ -58,6 +78,7 @@ const medicionSchema = new mongoose.Schema(
       default: null,
       immutable: true
     },
+    evaluacionDiana: { type: evaluacionDianaSchema, default: null, immutable: true },
     prueba: {
       type: String,
       required: true,
@@ -80,7 +101,7 @@ const medicionSchema = new mongoose.Schema(
       required: true,
     },
 
-    // Identificar la etapa de la mediciÃƒÂ³n
+    // Identificar la etapa de la mediciÃƒÆ’Ã‚Â³n
     tipoMedicion: {
       type: String,
       enum: ["inicial", "seguimiento"],
@@ -100,7 +121,7 @@ const medicionSchema = new mongoose.Schema(
       trim: true,
     },
 
-    // Identificador del anÃƒÂ¡lisis al que pertenece la mediciÃƒÂ³n
+    // Identificador del anÃƒÆ’Ã‚Â¡lisis al que pertenece la mediciÃƒÆ’Ã‚Â³n
     analisisId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Analisis",
@@ -222,7 +243,7 @@ versionEvaluacion: {
   default: null,
 },
 
-    // identificar de forma ÃƒÂºnica una solicitud de reemplazo
+    // identificar de forma ÃƒÆ’Ã‚Âºnica una solicitud de reemplazo
     claveIdempotencia: {
       type: String,
       default: null,
@@ -256,7 +277,7 @@ numeroReemplazo: {
 },
 
 
-    // Estado de la mediciÃƒÂ³n
+    // Estado de la mediciÃƒÆ’Ã‚Â³n
     estado: {
       type: String,
       enum: ["pendiente_revision", "valida", "excluida"],
@@ -274,7 +295,7 @@ numeroReemplazo: {
       default: null,
     },
 
-    // DocumentaciÃƒÂ³n de la investigaciÃƒÂ³n
+    // DocumentaciÃƒÆ’Ã‚Â³n de la investigaciÃƒÆ’Ã‚Â³n
     investigacion: {
       observaciones: {
         type: String,
@@ -286,7 +307,7 @@ numeroReemplazo: {
       },
     },
 
-    // DocumentaciÃƒÂ³n de una exclusiÃƒÂ³n autorizada
+    // DocumentaciÃƒÆ’Ã‚Â³n de una exclusiÃƒÆ’Ã‚Â³n autorizada
     exclusion: {
       motivo: {
         type: String,
@@ -587,5 +608,31 @@ medicionSchema.pre("validate", function () {
         this.invalidate("claveEstadistica", error.message);
     }
 });
+
+// verificar la coherencia de la copia historica sin consultar parametros vigentes
+medicionSchema.pre("validate", function () {
+  const d = this.evaluacionDiana;
+  if (!d) return;
+  try {
+    const identidad = validarIdentidadEstadisticaCCI_V2(this);
+    if (d.claveEstadistica !== identidad.claveEstadistica ||
+        String(d.cicloEstadisticoId) !== identidad.cicloEstadisticoId ||
+        d.loteControl !== identidad.loteControl || d.nivelControl !== this.nivelControl ||
+        d.valor !== this.valor) throw new Error("Evaluacion DIANA incompatible con la medicion.");
+    const esperado = evaluarDiana(this.valor, d);
+    if (d.estado !== esperado.estado || d.dentroRango !== esperado.dentroRango)
+      throw new Error("Resultado DIANA incoherente.");
+    if (!(d.fechaEvaluacion instanceof Date) || !Number.isFinite(d.fechaEvaluacion.getTime()) || d.fechaEvaluacion.getTime() > Date.now())
+      throw new Error("Fecha de evaluacion DIANA invalida.");
+    if (!(d.fechaCaducidad instanceof Date) || !Number.isFinite(d.fechaCaducidad.getTime()) ||
+        !(this.fecha instanceof Date) || !Number.isFinite(this.fecha.getTime()) ||
+        this.fecha.toISOString().slice(0,10) > d.fechaCaducidad.toISOString().slice(0,10))
+      throw new Error("Material de control caducado o fecha invalida.");
+  } catch (error) {
+    this.invalidate("evaluacionDiana", error.message);
+  }
+});
+
+require("../utils/protegerTrazabilidadDiana").protegerTrazabilidadDiana(medicionSchema, ["cicloEstadisticoId", "claveEstadistica", "departamentoId", "analitoId", "equipoId", "versionConfiguracion", "registroDiarioId", "lote", "prueba", "equipo", "evaluacionDiana", "valor", "fecha", "nivelControl", "corridaId", "numeroMedicion", "ordenAnalitico", "fechaHoraMedicion"]);
 
 module.exports = mongoose.model("Medicion", medicionSchema);
