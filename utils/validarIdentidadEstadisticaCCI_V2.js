@@ -1,6 +1,7 @@
-
 const {
-    generarIdentidadEstadistica
+    generarIdentidadEstadistica,
+    ESQUEMA_ANTERIOR,
+    ESQUEMA_POR_NIVEL
 } = require("./identidadEstadisticaCCI_V2");
 
 // generar un error de identidad estadistica
@@ -69,9 +70,22 @@ function normalizarIdentificador(valor, campo) {
     return identificador.toLowerCase();
 }
 
+// comprobar los esquemas de identidad permitidos
+
+function esquemaValido(esquema) {
+
+    return (
+        esquema === ESQUEMA_ANTERIOR ||
+        esquema === ESQUEMA_POR_NIVEL
+    );
+}
+
 // validar la identidad estadistica completa
 
-function validarIdentidadEstadisticaCCI_V2(datos) {
+function validarIdentidadEstadisticaCCI_V2(
+    datos,
+    opciones = {}
+) {
 
     if (
         !datos ||
@@ -82,6 +96,60 @@ function validarIdentidadEstadisticaCCI_V2(datos) {
             "La identidad estadistica es obligatoria."
         );
     }
+
+    // validar las opciones de reconstruccion
+
+    if (
+        !opciones ||
+        typeof opciones !== "object" ||
+        Array.isArray(opciones)
+    ) {
+        throw errorIdentidad(
+            "Las opciones de identidad no son validas."
+        );
+    }
+
+    const esquemaRequerido =
+        opciones.esquemaRequerido;
+
+    const esquemaDeclarado =
+        datos.esquema;
+
+    // validar el esquema requerido por el servicio
+
+    if (
+        esquemaRequerido !== undefined &&
+        !esquemaValido(esquemaRequerido)
+    ) {
+        throw errorIdentidad(
+            "El esquema requerido no es valido."
+        );
+    }
+
+    // validar el esquema declarado en los datos
+
+    if (
+        esquemaDeclarado != null &&
+        !esquemaValido(esquemaDeclarado)
+    ) {
+        throw errorIdentidad(
+            "El esquema declarado no es valido."
+        );
+    }
+
+    // impedir esquemas incompatibles
+
+    if (
+        esquemaRequerido !== undefined &&
+        esquemaDeclarado != null &&
+        esquemaRequerido !== esquemaDeclarado
+    ) {
+        throw errorIdentidad(
+            "El esquema declarado no corresponde al esquema requerido."
+        );
+    }
+
+    // normalizar los identificadores estadisticos
 
     const departamentoId =
         normalizarIdentificador(
@@ -165,44 +233,84 @@ function validarIdentidadEstadisticaCCI_V2(datos) {
         );
     }
 
-    // reconstruir la identidad sin referencias a reactivos
+    // preparar los datos comunes de identidad
 
-    let identidad;
+    const datosIdentidad = {
 
-    try {
+        departamentoId,
 
-        identidad = generarIdentidadEstadistica({
+        analitoId,
 
-            departamentoId,
+        equipoId,
 
-            analitoId,
+        loteControl: loteControl.trim(),
 
-            equipoId,
+        versionConfiguracion,
 
-            loteControl: loteControl.trim(),
+        cicloEstadisticoId
+    };
 
-            versionConfiguracion,
+    // determinar los esquemas que pueden comprobarse
 
-            cicloEstadisticoId
-        });
+    const esquemaSeleccionado =
+        esquemaRequerido ?? esquemaDeclarado;
 
-    } catch (error) {
+    const esquemas =
+        esquemaSeleccionado != null
+            ? [esquemaSeleccionado]
+            : [
+                ESQUEMA_POR_NIVEL,
+                ESQUEMA_ANTERIOR
+            ];
 
-        throw errorIdentidad(error.message);
+    // reconstruir y comprobar cada identidad compatible
+
+    for (const esquema of esquemas) {
+
+        let identidad;
+
+        try {
+
+            identidad = generarIdentidadEstadistica({
+
+                ...datosIdentidad,
+
+                esquema,
+
+                nivelControl: datos.nivelControl
+            });
+
+        } catch (error) {
+
+            // rechazar errores cuando el esquema es obligatorio
+
+            if (esquemas.length === 1) {
+
+                throw errorIdentidad(
+                    error.message
+                );
+            }
+
+            // continuar con el esquema anterior
+
+            continue;
+        }
+
+        // comprobar la correspondencia exacta de la clave
+
+        if (
+            identidad.claveEstadistica ===
+            datos.claveEstadistica
+        ) {
+            return identidad;
+        }
     }
 
-    // comprobar la correspondencia de la clave
+    // rechazar identidades que no corresponden a la clave
 
-    if (
-        identidad.claveEstadistica !==
-        datos.claveEstadistica
-    ) {
-        throw errorIdentidad(
-            "La clave estadistica no corresponde a la identidad proporcionada."
-        );
-    }
-
-    return identidad;
+    throw errorIdentidad(
+        "La clave estadistica no corresponde a la identidad proporcionada."
+    );
 }
 
 // detectar documentos con identidad estadistica
@@ -218,6 +326,8 @@ function tieneIdentidadEstadisticaCCI_V2(datos) {
     }
 
     const campos = [
+
+        "esquema",
 
         "departamentoId",
 
