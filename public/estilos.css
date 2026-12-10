@@ -1224,3 +1224,94 @@ td input {
     padding: 12px;
   }
 }
+
+.cci-v2 {max-width:1500px;}
+.cci-nav,.cci-meta {display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.cci-nav select {width:auto;max-width:100%;border-color:#123b5d;font-weight:600;}
+.cci-nav a {padding:10px 18px;border-radius:8px;border:1px solid #123b5d;color:#123b5d;text-decoration:none;font-weight:600;}
+.cci-nav a[aria-current="page"] {background:#123b5d;color:white;}
+.cci-meta {justify-content:space-between;}
+.cci-aviso {color:#65788b;font-size:13px;}
+.cci-tabla {min-width:900px;}
+.cci-tabla th {background:#123b5d;color:white;}
+.cci-tabla td,.cci-tabla th {border:1px solid #dce5ee;padding:12px;}
+.cci-tabla tbody tr:nth-child(even) {background:#f3f6fa;}
+.cci-tabla td:last-child {text-align:center;}
+.cci-tabla button {width:100%;}
+@media(max-width:600px){.cci-nav select{width:100%;}.cci-v2 .tarjeta{padding:16px;}}
+
+.cci-captura {width:min(780px,95vw);max-height:90vh;overflow:auto;border:1px solid #dce5ee;border-radius:12px;padding:24px;color:#243447;background:white;}
+.cci-captura::backdrop {background:rgba(18,59,93,.45);}
+.cci-campos {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.cci-captura fieldset {border:1px solid #dce5ee;border-radius:8px;margin:14px 0;padding:12px;min-width:0;}
+.cci-captura legend {font-weight:700;color:#123b5d;}
+.cci-captura label {display:block;min-width:0;}
+.cci-captura input,.cci-captura select {width:100%;}
+.cci-captura #errorCapturaV2 {color:#a12626;}
+@media(max-width:600px){.cci-campos{grid-template-columns:1fr;}.cci-captura{padding:16px;}}
+
+.cci-modos {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0;}
+.cci-modos button {background:white;color:#123b5d;border:1px solid #123b5d;width:100%;}
+.cci-modos button[aria-pressed="true"] {background:#123b5d;color:white;}
+.cci-captura input[readonly] {background:#f3f6fa;}
+#avisoLoteV2 {color:#23643d;font-size:13px;}
+@media(max-width:600px){.cci-modos{grid-template-columns:1fr;}}
+
+.cci-diana-panel {border:1px solid #dce5ee;border-radius:8px;padding:14px;margin:16px 0;}
+.cci-diana-panel fieldset {border:0;border-bottom:1px solid #dce5ee;border-radius:0;padding:8px 0 14px;margin:10px 0;}
+.cci-diana-panel fieldset:last-child {border-bottom:0;margin-bottom:0;}
+.cci-diana-campos {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px;}
+.cci-titulo-mediciones {border-top:1px solid #dce5ee;padding-top:16px;}
+@media(max-width:600px){.cci-diana-campos{grid-template-columns:1fr;}}
+
+#nivelesCapturaV2 {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch;}
+.cci-captura .cci-nivel-medicion {margin:0;background:#f8fafc;padding:12px;}
+.cci-captura .cci-nivel-medicion legend {background:#123b5d;color:white;border-radius:5px;padding:6px 9px;font-size:13px;}
+.cci-medicion-campos {display:grid;gap:10px;margin-top:12px;}
+#totalMedicionesV2 {text-align:right;color:#123b5d;font-weight:600;}
+@media(max-width:600px){#nivelesCapturaV2{grid-template-columns:1fr;}}
+
+.cci-captura-encabezado {position:sticky;top:-24px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;background:white;padding:8px 0;border-bottom:1px solid #dce5ee;}
+.cci-captura-encabezado h2 {margin:0;min-width:0;}
+#cerrarCapturaV2 {flex:0 0 40px;width:40px;height:40px;min-width:40px;padding:0;display:grid;place-items:center;background:white;color:#123b5d;border:1px solid #dce5ee;border-radius:8px;font-size:28px;line-height:1;cursor:pointer;}
+#cerrarCapturaV2:hover {background:#eaf0f6;}
+#cerrarCapturaV2:focus-visible {outline:2px solid #1976b9;outline-offset:2px;}
+@media(max-width:600px){.cci-captura-encabezado{top:-16px;}}
+
+.cci-campos {grid-template-columns:repeat(3,minmax(0,1fr));}
+#nivelesCapturaV2 {grid-template-columns:1fr;}
+.cci-medicion-campos {grid-template-columns:repeat(2,minmax(0,1fr));}
+@media(max-width:600px){.cci-campos,.cci-medicion-campos{grid-template-columns:1fr;}}
+
+#finalizarLoteV2[hidden] {display:none!important;}
+#finalizarLoteV2,#siFinalizarV2 {background:#b91c1c;color:white;border:1px solid #b91c1c;}
+#finalizarLoteV2:disabled {opacity:.5;cursor:not-allowed;}
+.cci-confirmar-lote {box-sizing:border-box;width:min(520px,92vw);max-height:90vh;overflow:auto;margin:auto;padding:24px;border:1px solid #dce5ee;border-radius:12px;background:white;color:#243447;}
+.cci-confirmar-lote::backdrop {background:rgba(15,23,42,.55);}
+.cci-confirmar-lote h2 {color:#123b5d;margin-top:0;}
+#detalleFinalizarV2 {background:#f3f6fa;padding:12px;border-radius:6px;}
+#noFinalizarV2 {background:white;color:#123b5d;border:1px solid #123b5d;}
+
+/* configuración de catálogos */
+.cci-v2 [hidden]{display:none!important}.cci-config-tabs,.cci-config-acciones{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}.cci-config-tabs button{flex:1;background:#f0f5fa;color:#123b5d;border:1px solid #cbd5e1}.cci-config-tabs button[aria-pressed="true"],#configNavV2[aria-pressed="true"]{background:#123b5d;color:white}.cci-config-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0}.cci-config-grid label,#ubicacionFormV2 label{display:flex;flex-direction:column;gap:6px;color:#123b5d;font-weight:600}.cci-config-grid input,.cci-config-grid select,#ubicacionFormV2 input{width:100%;box-sizing:border-box}.cci-config-acciones{justify-content:flex-end}.cci-config form{border:1px solid #d5e1ed;border-radius:10px;padding:18px}.cci-config h3{color:#123b5d}.cci-nav{flex-wrap:wrap}#ubicacionModalV2::backdrop{background:rgba(15,23,42,.6)}@media(max-width:600px){.cci-config-grid{grid-template-columns:1fr}}
+
+.cci-filtros-principales {display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:100%;}
+.cci-filtros-principales select {width:auto;max-width:100%;border-color:#123b5d;font-weight:600;}
+
+.cci-hist-filtros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:16px 0}.cci-hist-filtros label,.cci-hist-cuerpo label{display:flex;flex-direction:column;gap:6px;font-weight:600;color:#123b5d}.cci-hist-filtros select{width:100%;min-width:0}.cci-historial details{border:1px solid #d5e1ed;border-radius:8px;margin:12px 0;overflow:hidden}.cci-historial summary{background:#eaf1f8;color:#123b5d;padding:14px;font-weight:600;cursor:pointer}.cci-hist-cuerpo{padding:16px}.cci-hist-grafica{display:block;width:100%;max-width:900px;margin:auto}.cci-historial h2{color:#123b5d}@media(max-width:650px){.cci-hist-filtros{grid-template-columns:1fr}}
+
+.cci-hist-tarjetas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:12px 0}.cci-hist-tarjeta{border:1px solid #dce5ed;border-radius:8px;padding:14px;background:#f8fafc;min-width:0;margin-bottom:10px}.cci-hist-tarjeta h4,.cci-hist-cuerpo h3,.cci-hist-cuerpo h4{color:#123b5d;margin:8px 0 12px}.cci-hist-tarjeta p{font-size:13px;line-height:1.5}.cci-hist-contadores{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.cci-hist-contadores strong{font-size:24px}.cci-hist-rojo{color:#b91c1c!important;font-weight:600}.cci-hist-ambar{color:#a16207!important;font-weight:600}.cci-hist-verde{color:#15803d!important;font-weight:600}@media(max-width:700px){.cci-hist-tarjetas{grid-template-columns:1fr}.cci-hist-contadores{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* tablas compactas del historial, sin afectar la hoja principal */
+.cci-historial .cci-hist-cuerpo,
+.cci-historial .cci-hist-tarjetas > * {min-width:0;}
+.cci-historial .tabla-contenedor {box-sizing:border-box;max-width:100%;margin:8px 0;}
+.cci-historial .cci-tabla {width:100%;min-width:0;table-layout:auto;font-size:13px;}
+.cci-historial .cci-tabla th,
+.cci-historial .cci-tabla td {padding:7px 9px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;text-align:left;}
+.cci-historial .cci-hist-tarjetas .cci-tabla {table-layout:fixed;}
+.cci-historial .cci-hist-tarjetas .cci-tabla th:first-child:nth-last-child(2) {width:25%;}
+.cci-historial .cci-hist-tarjeta .cci-tabla th,
+.cci-historial .cci-hist-tarjeta .cci-tabla td {text-align:center;padding:6px 5px;}
+.cci-historial .cci-hist-tarjeta .tabla-contenedor + p {margin:6px 0 10px;}
+@media(max-width:480px){.cci-historial .cci-tabla th,.cci-historial .cci-tabla td{padding:5px 4px;font-size:12px;}}
