@@ -62,7 +62,7 @@ async function registrarParametrosDiana({cicloId, datos, uid, session} = {}) {
     if (datos.fechaCaducidad < fechaLaboratorio()) throw error(409,'Material de control caducado.');
     const { identidad, analito } = await contexto(cicloId,session);
     if (identidad.nivelControl != null && identidad.nivelControl !== campos.nivelControl) throw error(409, "El nivel DIANA no corresponde al ciclo estadistico.");
-    if (!analito.nivelesControl.some(n=>n.nivelControl===campos.nivelControl)) throw error(409,'Nivel no configurado.');
+    if (identidad.nivelControl == null && !analito.nivelesControl.some(n=>n.nivelControl===campos.nivelControl)) throw error(409,'Nivel no configurado.');
     const filtro = {claveEstadistica:identidad.claveEstadistica,nivelControl:campos.nivelControl};
     if (await ParametroDiana.findOne(filtro).session(session).lean()) throw error(409,'Ya existen parametros DIANA para este nivel y ciclo.');
     try {
@@ -75,7 +75,7 @@ async function obtenerParametrosDiana({cicloId,nivelControl,session} = {}) {
     verificarEntorno(); verificarSesion(session); validarNivel(nivelControl);
     const { identidad, analito } = await contexto(cicloId,session);
     if (identidad.nivelControl != null && identidad.nivelControl !== nivelControl) throw error(409, "El nivel solicitado no corresponde al ciclo estadistico.");
-    if (!analito.nivelesControl.some(n=>n.nivelControl===nivelControl)) throw error(409,'Nivel no configurado.');
+    if (identidad.nivelControl == null && !analito.nivelesControl.some(n=>n.nivelControl===nivelControl)) throw error(409,'Nivel no configurado.');
     const encontrados = await ParametroDiana.find({claveEstadistica:identidad.claveEstadistica,nivelControl,activo:true}).limit(2).session(session).lean();
     if (encontrados.length!==1) throw error(409,'Se requiere exactamente un parametro DIANA activo.');
     const p = encontrados[0];

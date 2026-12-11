@@ -56,6 +56,11 @@ const filaSchema = new Schema({
         validate: v => Array.isArray(v) && v.length >= 1 && v.length <= 3 && v.every(n => n && n.nivelControl && n.tipoNivel) && new Set(v.map(n => n.nivelControl)).size === v.length },
     medicionesPorNivel: { type: Number, required: true, enum: [1,2] },
     estado: { type: String, enum: ['pendiente','registrado'], default: 'pendiente', required: true },
+    nivelesCapturados: { type: [new Schema({
+        nivelControl: { type: String, required: true, enum: ['Nivel 1','Nivel 2','Nivel 3'] },
+        tipoNivel: { type: String, required: true, enum: ['bajo','normal','alto'] },
+        cantidadMediciones: { type: Number, required: true, enum: [1,2] }
+    }, opciones)], default: [] },
     controles: { type: [controlSchema], default: [] },
     reactivos: { type: [reactivoSchema], default: [] },
     loteControl: { type: String, trim: true, maxlength: 100, default: null },
@@ -94,7 +99,7 @@ registroSchema.pre('validate', function () {
             // reconstruir la identidad a partir de la jornada y la fila
             if (f.controles?.length) {
                 try {
-                    validarIdentidadesPorNivel({ ...f.toObject(), departamentoId: this.departamentoId }, f.nivelesControl.map(n => n.nivelControl));
+                    validarIdentidadesPorNivel({ ...f.toObject(), departamentoId: this.departamentoId }, (f.nivelesCapturados?.length ? f.nivelesCapturados : f.nivelesControl).map(n => n.nivelControl));
                 } catch (error) { this.invalidate(`analitos.${i}.controles`, error.message); }
             } else if (f.cicloEstadisticoId != null || f.claveEstadistica != null ||
                 f.versionConfiguracion != null || process.env.CCI_V2_ENABLED === "true") {
@@ -122,6 +127,7 @@ registroSchema.pre('validate', function () {
             f.loteControl ||
             reactivos.length ||
             f.controles?.length ||
+            f.nivelesCapturados?.length ||
             f.claveEstadistica !== null ||
             f.cicloEstadisticoId !== null
         ) {

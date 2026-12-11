@@ -46,9 +46,9 @@ async function prepararCiclosDianaPorNivel({ analitoId, controles, uid, session 
     if (typeof analitoId !== 'string' || !/^[a-f0-9]{24}$/i.test(analitoId)) throw error('Analito invalido.');
     const analito = await Analito.findById(analitoId).session(session).lean();
     if (!analito || analito.activo !== true) throw error('Analito no disponible.', 409);
-    const niveles = analito.nivelesControl.map(n => n.nivelControl);
+    const niveles = ["Nivel 1", "Nivel 2", "Nivel 3"];
     if (!niveles.length || niveles.length > 3 || new Set(niveles).size !== niveles.length) throw error('Configuracion de niveles invalida.', 409);
-    if (!Array.isArray(controles) || controles.length !== niveles.length) throw error('Se requieren todos los niveles configurados.');
+    if (!Array.isArray(controles) || controles.length < 1 || controles.length > 3) throw error('Se requiere entre uno y tres controles.');
     const entradas = new Map();
     for (const control of controles) {
         if (!control || typeof control !== 'object' || Array.isArray(control) || Object.keys(control).some(k => !['nivelControl','loteControl','parametrosDiana'].includes(k))) throw error('Control invalido.');
@@ -59,7 +59,7 @@ async function prepararCiclosDianaPorNivel({ analitoId, controles, uid, session 
         entradas.set(nivelControl, control);
     }
     const resultados = [];
-    for (const nivelControl of niveles) {
+    for (const nivelControl of entradas.keys()) {
         const control = entradas.get(nivelControl);
         const resultado = await obtenerOCrearCicloEstadistico({ datos: { departamentoId: String(analito.departamentoId), analitoId: String(analito._id), equipoId: String(analito.equipoId), nivelControl, loteControl: control.loteControl.trim(), versionConfiguracion: analito.versionConfiguracion }, uid, session });
         const cicloId = String(resultado.ciclo._id);

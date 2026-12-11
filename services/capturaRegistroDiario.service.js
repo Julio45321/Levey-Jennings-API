@@ -43,7 +43,19 @@ function validarSolicitudCaptura(datos) {
         exigir(!posiciones.has(clave), 'Medicion duplicada.');
         posiciones.add(clave);
     }
+    if (datos.controles !== undefined) construirNivelesFlexibles(datos);
     return { ...datos, registroDiarioId: datos.registroDiarioId.toLowerCase(), analitoId: datos.analitoId.toLowerCase(), reactivoIds, ...(datos.controles === undefined ? {loteControl: datos.loteControl.trim(), parametrosDiana: datos.parametrosDiana || []} : {}) };
+}
+// validar niveles seleccionados y posiciones consecutivas
+function construirNivelesFlexibles(solicitud) {
+    const tipos = {'Nivel 1':'bajo','Nivel 2':'normal','Nivel 3':'alto'};
+    const niveles = solicitud.controles.map(c => {
+        const posiciones = solicitud.mediciones.filter(m => m.nivelControl === c.nivelControl).map(m => m.numeroMedicion).sort();
+        exigir(posiciones.length >= 1 && posiciones.length <= 2 && posiciones.every((n,i) => n === i+1), 'Mediciones incompletas por nivel.');
+        return {nombre:c.nivelControl,tipo:tipos[c.nivelControl],cantidadMediciones:posiciones.length};
+    });
+    exigir(niveles.reduce((s,n)=>s+n.cantidadMediciones,0) === solicitud.mediciones.length, 'Medicion sin control asociado.');
+    return niveles;
 }
 async function prepararCapturaRegistroDiario({ datos, uid, session } = {}) {
     const base = validarEntornoCCI_V2();
@@ -62,9 +74,14 @@ async function prepararCapturaRegistroDiario({ datos, uid, session } = {}) {
     const departamento = await Departamento.findById(registro.departamentoId).session(session).lean();
     const equipo = await Equipo.findById(fila.equipoId).session(session).lean();
     exigir(departamento?.activo && equipo?.activo && igual(equipo.departamentoId, registro.departamentoId), 'Departamento o equipo no disponible.', 409);
-    const niveles = fila.nivelesControl.map(n => ({ nombre: n.nivelControl, tipo: n.tipoNivel, cantidadMediciones: fila.medicionesPorNivel }));
-    exigir([1,2].includes(fila.medicionesPorNivel) && niveles.length >= 1 && niveles.length <= 3 && solicitud.mediciones.length === niveles.length * fila.medicionesPorNivel, 'Cantidad incompatible con la jornada.');
-    exigir(niveles.every(n => Array.from({length:n.cantidadMediciones}, (_,i) => i+1).every(numero => solicitud.mediciones.some(m => m.nivelControl === n.nombre && m.numeroMedicion === numero))), 'Faltan mediciones configuradas.');
+    let niveles;
+    if (solicitud.controles !== undefined) {
+        niveles = construirNivelesFlexibles(solicitud);
+    } else {
+        niveles = fila.nivelesControl.map(n => ({ nombre: n.nivelControl, tipo: n.tipoNivel, cantidadMediciones: fila.medicionesPorNivel }));
+        exigir([1,2].includes(fila.medicionesPorNivel) && niveles.length >= 1 && niveles.length <= 3 && solicitud.mediciones.length === niveles.length * fila.medicionesPorNivel, 'Cantidad incompatible con la jornada.');
+        exigir(niveles.every(n => Array.from({length:n.cantidadMediciones}, (_,i) => i+1).every(numero => solicitud.mediciones.some(m => m.nivelControl === n.nombre && m.numeroMedicion === numero))), 'Faltan mediciones configuradas.');
+    }
     const reactivos = await Reactivo.find({ _id: { $in: solicitud.reactivoIds }, analitoId: fila.analitoId, activo: true }).session(session).lean();
     exigir(reactivos.length === solicitud.reactivoIds.length && reactivos.every(r => r.fechaCaducidad instanceof Date && r.fechaCaducidad.toISOString().slice(0,10) > hoy), 'Reactivo inactivo, incompatible o caducado.', 409);
     return { registro, fila, analito, equipo, reactivos, niveles, solicitud, uid: uid.trim(), fechaCorrida: hoy };
@@ -204,7 +221,7 @@ async function registrarPorNivelInicial(c, session, permitirSeguimiento = false)
         exigir(cantidad+nivel.cantidadMediciones<=20,'El conjunto excederia veinte mediciones.',409);
     }
     const fecha = new Date(fechaCorrida+'T12:00:00Z');
-    const corrida = {...comun,controles,registroDiarioId:registro._id,_id:new mongoose.Types.ObjectId(),fechaCorrida:fecha,N:solicitud.mediciones.length,tipoCorrida:clasificacion.tipoCorrida,medicionesPorNivel:fila.medicionesPorNivel,niveles:clasificacion.niveles};
+    const corrida = {...comun,controles,registroDiarioId:registro._id,_id:new mongoose.Types.ObjectId(),fechaCorrida:fecha,N:solicitud.mediciones.length,tipoCorrida:clasificacion.tipoCorrida,medicionesPorNivel:null,niveles:clasificacion.niveles};
     const mediciones = [...solicitud.mediciones].sort((a,b)=>a.nivelControl.localeCompare(b.nivelControl)||a.numeroMedicion-b.numeroMedicion).map((m,i)=>({...identidades.get(m.nivelControl),...m,registroDiarioId:registro._id,_id:new mongoose.Types.ObjectId(),corridaId:corrida._id,fecha,estado:'valida',ordenAnalitico:i+1,tipoMedicion:clasificacion.niveles.find(n=>n.nombre===m.nivelControl).tipoMedicion}));
     if (clasificacion.aplicaWestgard) {
         const westgard = await ejecutarEvaluacionWestgard({corridaId:corrida._id, fechaCorrida, clasificacion, medicionesActuales:mediciones, session});
@@ -227,7 +244,7 @@ async function registrarPorNivelInicial(c, session, permitirSeguimiento = false)
     }
     const analisis=[];
     for (const nivel of clasificacion.nivelesIniciales) analisis.push(await crearAnalisisGrubbsAutomatico({...identidades.get(nivel.nombre),session}));
-    Object.assign(fila,{estado:'registrado',controles,corridaId:corrida._id,registradoPor:c.uid,fechaCaptura:new Date(),reactivos:reactivos.map(r=>({reactivoId:r._id,nombre:r.nombre,codigoReactivo:r.codigoReactivo,fechaCaducidad:r.fechaCaducidad,fechaApertura:r.fechaApertura??null}))});
+    Object.assign(fila,{estado:'registrado',controles,nivelesCapturados:niveles.map(n=>({nivelControl:n.nombre,tipoNivel:n.tipo,cantidadMediciones:n.cantidadMediciones})),corridaId:corrida._id,registradoPor:c.uid,fechaCaptura:new Date(),reactivos:reactivos.map(r=>({reactivoId:r._id,nombre:r.nombre,codigoReactivo:r.codigoReactivo,fechaCaducidad:r.fechaCaducidad,fechaApertura:r.fechaApertura??null}))});
     registro.actualizadoPor=c.uid;
     await registro.save({session});
     return {corridaId:String(corrida._id),resumenDiana:diana.resumenDiana,tipoCorrida:clasificacion.tipoCorrida,evaluacionWestgard:corrida.evaluacionWestgard || null,seguimientoIniciado,analisis,totalRegistrados:registro.totalRegistrados};
