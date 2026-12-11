@@ -1,3 +1,4 @@
+const grubbsIdentidadV2 = require("./utils/grubbsIdentidadCCI_V2");
 require("dotenv").config({ quiet: true });
 
 const express = require("express");
@@ -151,8 +152,7 @@ app.get("/api/sistema/estado", (req, res) => {
 const endpointsDeshabilitados = [
   // bloquear escrituras anteriores hasta adaptar su trazabilidad a cci v2
   { metodo: "POST", ruta: /^\/api\/control\/(?:registrar-corrida|registrar-completo)\/?$/i },
-  { metodo: "POST", ruta: /^\/api\/control\/agregar-reemplazo\/[^/]+\/?$/i },
-  { metodo: "PATCH", ruta: /^\/api\/control\/(?:resolver-empate|revisar-medicion)\/[^/]+\/?$/i },
+  { metodo: "PATCH", ruta: /^\/api\/control\/resolver-empate\/[^/]+\/?$/i },
   { metodo: "POST", ruta: /^\/api\/control\/analisis\/[^/]+\/registrar-parametros\/?$/i },
   { metodo: "PATCH", ruta: /^\/api\/control\/parametros\/[^/]+\/(?:validar|activar)\/?$/i },
 
@@ -2306,6 +2306,8 @@ app.get("/api/control/reevaluar-grubbs/:analisisId", async (req, res) => {
       analisisId: analisis._id,
     }).sort({ fecha: 1, _id: 1 });
 
+    grubbsIdentidadV2.validarConjunto(analisis, mediciones);
+
     // Excluir los valores descartados
     const candidatas = mediciones.filter(
       (m) => m.estado === "valida" || m.estado === "pendiente_revision",
@@ -2350,6 +2352,7 @@ app.get("/api/control/reevaluar-grubbs/:analisisId", async (req, res) => {
   } catch (error) {
     console.error("Error al reevaluar Grubbs:", error);
 
+    if (error.codigo === "GRUBBS_IDENTIDAD_INCOMPATIBLE" || error.codigo === "IDENTIDAD_ESTADISTICA_INVALIDA") return res.status(409).json({mensaje:error.message,codigo:error.codigo});
     return res.status(500).json({
       mensaje: "Error al reevaluar la prueba de Grubbs.",
       error: error.message,
@@ -2598,6 +2601,9 @@ async function confirmarTransaccion(session) {
 }
 
 app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
+  const uid = req.usuarioFirebase?.uid;
+  if (typeof uid !== "string" || !uid.trim()) return res.status(401).json({ mensaje: "Autenticacion requerida." });
+  if (mongoose.connection.readyState !== 1 || mongoose.connection.name !== BASE_CCI_V2 || process.env.MODO_PRUEBAS !== "true") return res.status(503).json({ mensaje: "Entorno de pruebas no disponible." });
   let session = null;
 
   try {
@@ -2652,11 +2658,12 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
     // consultar si esta solicitud de reemplazo ya fue registrada
     const medicionExistente = await Medicion.findOne({
       claveIdempotencia,
-    });
+    }).session(session);
 
     if (medicionExistente) {
       // comprobar que la clave corresponde a la misma operaciÃ³n
       const mismaOperacion =
+        medicionExistente.registradoReemplazoPor === uid &&
         String(medicionExistente.analisisId) === String(analisisId) &&
         medicionExistente.fecha.toISOString().slice(0, 10) === fecha &&
         medicionExistente.valor === valor;
@@ -2702,6 +2709,8 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
       analisisId: analisis._id,
       tipoMedicion: "inicial",
     }).session(session);
+
+    grubbsIdentidadV2.exigirV2(analisis, mediciones);
 
     const validas = mediciones.filter((m) => m.estado === "valida");
 
@@ -2852,6 +2861,7 @@ const numeroReemplazo = Math.max(
 const [nuevaMedicion] = await Medicion.create(
   [
     {
+      ...grubbsIdentidadV2.datosReemplazo(analisis, medicionAReemplazar, valor, normalizarFechaLaboratorio(fecha)),
       prueba: analisis.prueba,
       nivelControl: analisis.nivelControl,
       lote: analisis.lote,
@@ -2862,6 +2872,7 @@ const [nuevaMedicion] = await Medicion.create(
       analisisId: analisis._id,
       claveIdempotencia,
       esReemplazo: true,
+      registradoReemplazoPor: uid,
       reemplazaMedicionId: medicionAReemplazar._id,
       numeroReemplazo,
       estado: "pendiente_revision",
@@ -3213,6 +3224,7 @@ if (resultadoGrubbs.requiereRevisionEmpate) {
       });
     }
 
+    if (error.codigo === "GRUBBS_IDENTIDAD_INCOMPATIBLE" || error.codigo === "IDENTIDAD_ESTADISTICA_INVALIDA") return res.status(409).json({mensaje:error.message,codigo:error.codigo});
     return res.status(500).json({
       mensaje: "Error al registrar el reemplazo.",
       error: error.message,
@@ -3833,12 +3845,16 @@ app.patch("/api/control/resolver-empate/:analisisId", async (req, res) => {
 
 
 app.patch("/api/control/revisar-medicion/:id", async (req, res) => {
+  const uid = req.usuarioFirebase?.uid;
+  if (typeof uid !== "string" || !uid.trim()) return res.status(401).json({ mensaje: "Autenticacion requerida." });
+  if (mongoose.connection.readyState !== 1 || mongoose.connection.name !== BASE_CCI_V2 || process.env.MODO_PRUEBAS !== "true") return res.status(503).json({ mensaje: "Entorno de pruebas no disponible." });
   let session = null;
 
   try {
     const { id } = req.params;
 
-    const { decision, observaciones, motivo, autorizadoPor } = req.body || {};
+    const { decision, observaciones, motivo } = req.body || {};
+    const autorizadoPor = uid;
 
     // Validar el identificador de MongoDB
     if (!/^[a-f\d]{24}$/i.test(id)) {
@@ -3893,6 +3909,8 @@ app.patch("/api/control/revisar-medicion/:id", async (req, res) => {
         codigo: "ANALISIS_NO_ENCONTRADO",
       });
     }
+
+    grubbsIdentidadV2.exigirV2(analisisAsociado, [medicion]);
 
     // Verificar que el anÃ¡lisis permita revisar mediciones
     if (analisisAsociado.estado !== "pendiente_revision") {
@@ -3975,6 +3993,7 @@ app.patch("/api/control/revisar-medicion/:id", async (req, res) => {
 
     medicion.investigacion = {
       observaciones: observaciones.trim(),
+      revisadoPor: uid,
       fechaRevision: new Date(),
     };
 
@@ -4040,6 +4059,8 @@ const medicionesAnalisis = await Medicion.find({
   .session(session);
 
 // separar las mediciones segun su estado
+
+grubbsIdentidadV2.validarConjunto(analisis, medicionesAnalisis);
 
 const medicionesValidas = medicionesAnalisis.filter(
   (m) => m.estado === "valida"
@@ -4314,6 +4335,7 @@ await analisis.save({ session });
 
     console.error("Error al revisar mediciÃ³n:", error);
 
+    if (error.codigo === "GRUBBS_IDENTIDAD_INCOMPATIBLE" || error.codigo === "IDENTIDAD_ESTADISTICA_INVALIDA") return res.status(409).json({mensaje:error.message,codigo:error.codigo});
     return res.status(500).json({
       mensaje: "Error al revisar la mediciÃ³n.",
       error: error.message,

@@ -296,7 +296,9 @@ numeroReemplazo: {
     },
 
     // DocumentaciÃƒÆ’Ã‚Â³n de la investigaciÃƒÆ’Ã‚Â³n
+    registradoReemplazoPor: { type: String, default: null, immutable: true },
     investigacion: {
+      revisadoPor: { type: String, default: null },
       observaciones: {
         type: String,
         default: "",
