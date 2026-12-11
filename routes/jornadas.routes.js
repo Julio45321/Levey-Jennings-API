@@ -76,6 +76,29 @@ router.patch('/:id/cerrar', async (req, res) => {
     } catch (error) { return manejarError(res, error); }
 });
 
+// consultar evidencia persistida por jornada y analito sin modificar registros
+router.get('/:id/historial/:analitoId', async (req,res) => {
+    if (!idValido(req.params.id) || !idValido(req.params.analitoId) || Object.keys(req.query).length) return invalido(res);
+    try {
+        const mongoose = require('mongoose');
+        const base = require('../config/entornoCCI_V2').validarEntornoCCI_V2();
+        if (mongoose.connection.readyState !== 1 || mongoose.connection.name !== base) return res.status(503).json({mensaje:'Base no disponible.'});
+        const jornada = await require('../models/registroDiario').findById(req.params.id).lean();
+        const fila = jornada?.analitos.find(f=>String(f.analitoId)===req.params.analitoId && f.estado==='registrado');
+        if (!fila) return res.status(404).json({mensaje:'Registro no encontrado.'});
+        const identidad = {departamentoId:jornada.departamentoId,analitoId:fila.analitoId,equipoId:fila.equipoId,versionConfiguracion:fila.versionConfiguracion};
+        const corrida = await require('../models/corridaControl').findOne({...identidad,_id:fila.corridaId,registroDiarioId:jornada._id}).lean();
+        if (!corrida) return res.status(409).json({mensaje:'Corrida no encontrada.'});
+        const controles = await Promise.all((fila.controles || []).map(async c=>{
+            const filtro = {...identidad,cicloEstadisticoId:c.cicloEstadisticoId,claveEstadistica:c.claveEstadistica,nivelControl:c.nivelControl,lote:c.loteControl};
+            const mediciones = await require('../models/medicion').find(filtro).select('fecha valor estado tipoMedicion numeroMedicion corridaId evaluacionDiana parametrosUtilizados zScore').sort({fecha:1,ordenAnalitico:1,_id:1}).lean();
+            const analisis = await require('../models/analisis').find(filtro).select('estado media desviacionEstandar coeficienteVariacion totalMedicionesValidas medicionesRequeridas analisisGrubbs').sort({createdAt:-1}).lean();
+            return {nivel:c.nivelControl,lote:c.loteControl,mediciones,analisis};
+        }));
+        return res.json({corridaId:String(corrida._id),tipoCorrida:corrida.tipoCorrida,codigoReactivo:corrida.codigoReactivo || fila.codigoReactivo || null,westgard:corrida.evaluacionWestgard,controles});
+    } catch(error) {return manejarError(res,error);}
+});
+
 router.get('/graficas/:cicloEstadisticoId', async (req, res) => {
     const { corridaId, etapa } = req.query;
     if (!idValido(req.params.cicloEstadisticoId) || Object.keys(req.query).some(k=>!['corridaId','etapa'].includes(k)) || (etapa !== undefined && !['preliminar','seguimiento'].includes(etapa)) || (corridaId !== undefined && !idValido(corridaId))) return invalido(res);

@@ -506,7 +506,38 @@
   function graficaHist(padre,valores,limites){const ns="http://www.w3.org/2000/svg", svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 720 260");svg.setAttribute("role","img");svg.setAttribute("aria-label","Gráfica ilustrativa de mediciones");svg.classList.add("cci-hist-grafica");padre.append(svg);const lo=Math.min(...valores,...limites.map(x=>x[0]))-1,hi=Math.max(...valores,...limites.map(x=>x[0]))+1;const y=v=>220-(v-lo)/(hi-lo)*190;const x=i=>95+i*590/Math.max(1,valores.length-1);function elem(tag,attrs,text){const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(text!==undefined)n.textContent=text;svg.append(n);}limites.forEach(([v,t,c])=>{elem("line",{x1:85,x2:700,y1:y(v),y2:y(v),stroke:c,"stroke-dasharray":"5 3"});elem("text",{x:80,y:y(v)+4,"text-anchor":"end","font-size":11,fill:c},t);});elem("polyline",{points:valores.map((v,i)=>`${x(i)},${y(v)}`).join(" "),fill:"none",stroke:"#1976b9","stroke-width":2});valores.forEach((v,i)=>{elem("circle",{cx:x(i),cy:y(v),r:3,fill:"#1976b9"});if(i===0||i===valores.length-1||i%5===4)elem("text",{x:x(i),y:245,"text-anchor":"middle","font-size":11,fill:"#475569"},String(i+1));});}
   function renderHist(){++turnoGraficasV2;const lista=analitos.filter(a=>a.u===hu.value&&a.d===hd.value&&a.nombre===ha.value);el("histDetalleV2").hidden=!lista.length;el("histAvisoV2").hidden=!!lista.length;if(!lista.length)return;el("histNombreV2").textContent=ha.value;el("histContextoV2").textContent=`${nombreU(hu.value)} · ${departamentos.find(d=>d.id===hd.value)?.nombre}`;document.querySelectorAll("[data-histmodo]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.histmodo===hm)));const root=el("histSeccionesV2");const abiertos=[...root.querySelectorAll("details")].map(d=>d.open);root.replaceChildren();const panels=secciones.map((t,i)=>{const d=nodo("details",undefined,root);d.open=abiertos.length?abiertos[i]:i<2;nodo("summary",t,d);const p=nodo("div",undefined,d);p.className="cci-hist-cuerpo";return p;});
     tablaHist(panels[0],["Analito","Equipo","No. Serie","Modelo","Marca"],lista.map(a=>{const e=equipos.find(e=>e.id===a.e);return [a.nombre,e?.nombre,e?.serie,e?.modelo,e?.marca];}));
-    for(const i of [1,2,4,5]) nodo("p","Consulta real pendiente de integración.",panels[i]);
+    const cuerpos = [1,2,4,5].map(i=>nodo("div",undefined,panels[i]));
+    const mostrar = v=>v == null ? "—" : typeof v === "number" ? String(Number(v.toPrecision(8))) : typeof v === "boolean" ? (v?"Sí":"No") : String(v);
+    const fechaTexto = v=>v ? String(v).slice(0,10) : "—";
+    function evidencia(datos,fila){
+      const [controles,mediciones,westgard,grubbs]=cuerpos;
+      for(const p of cuerpos) nodo("h4",`${fila.nombre} · ${fila.equipo?.nombre || ""}`,p);
+      nodo("p",`Corrida: ${datos.tipoCorrida || "—"} · Reactivo: ${datos.codigoReactivo || "—"}`,controles);
+      for(const c of datos.controles){
+        const titulo=`${c.nivel} · ${c.lote}`;
+        for(const p of [controles,mediciones,grubbs]) nodo("h4",titulo,p);
+        const actuales=c.mediciones.filter(m=>String(m.corridaId)===datos.corridaId);
+        const d=actuales.find(m=>m.evaluacionDiana)?.evaluacionDiana;
+        const objetivo=actuales.find(m=>m.parametrosUtilizados)?.parametrosUtilizados;
+        const validas=c.mediciones.filter(m=>m.tipoMedicion==="inicial"&&m.estado==="valida");
+        tablaHist(controles,["Parámetro","Valor"],[["Mediciones iniciales válidas del ciclo",`${validas.length}/20`],...[ ["Mínimo DIANA",d?.minimo],["Media DIANA",d?.media],["Máximo DIANA",d?.maximo],["Caducidad del control",fechaTexto(d?.fechaCaducidad)],["Media objetivo utilizada",objetivo?.media],["DE objetivo utilizada",objetivo?.desviacionEstandar]].map(([k,v])=>[k,mostrar(v)])]);
+        nodo("p","Historial completo del ciclo seleccionado; incluye fechas posteriores si existen.",mediciones);
+        tablaHist(mediciones,["Fecha","Medición","Tipo","Estado","DIANA","Z","Corrida seleccionada"],c.mediciones.map(m=>[fechaTexto(m.fecha),mostrar(m.valor),mostrar(m.tipoMedicion),mostrar(m.estado),mostrar(m.evaluacionDiana?.estado),mostrar(m.zScore),String(m.corridaId)===datos.corridaId?"Sí":"No"]));
+        if(!c.analisis.length) nodo("p","No existe análisis de Grubbs guardado para este ciclo.",grubbs);
+        for(const a of c.analisis){
+          nodo("p",`Estado: ${a.estado} · ${a.totalMedicionesValidas ?? 0}/${a.medicionesRequeridas ?? 20} válidas`,grubbs);
+          const g=a.analisisGrubbs;
+          if(!g){nodo("p","Sin resultado de Grubbs guardado; no se interpreta como aprobado.",grubbs);continue;}
+          tablaHist(grubbs,["Parámetro","Resultado"],[["Número de mediciones",g.numeroMediciones],["Media",g.media],["Desviación estándar",g.desviacionEstandar],["Mínimo",g.valorMinimo],["Máximo",g.valorMaximo],["Distancia inferior",g.distanciaInferior],["Distancia superior",g.distanciaSuperior],["Distancia máxima",g.distanciaMaxima],["Valor sospechoso",g.valorSospechoso],["G calculado",g.estadisticoG],["G crítico",g.valorCritico],["Significancia",g.nivelSignificancia],["Atípico",g.esAtipico],["Resultado",g.resultado]].map(([k,v])=>[k,mostrar(v)]));
+        }
+      }
+      const w=datos.westgard;
+      if(!w?.estado) nodo("p","Westgard no evaluado en esta corrida.",westgard);
+      else {
+        tablaHist(westgard,["Parámetro","Resultado"],[["Estado",w.estado],["Evaluación completa",mostrar(w.evaluacionCompleta)],["Reglas evaluadas",(w.reglasEvaluadas||[]).join(", ")||"—"],["Reglas pendientes",(w.reglasPendientes||[]).join(", ")||"—"],["Alertas",mostrar(w.totalAlertas)],["Reglas detectadas",(w.reglasDetectadas||[]).join(", ")||"—"]]);
+        if(w.alertas?.length) tablaHist(westgard,["Regla","Tipo"],w.alertas.map(a=>[mostrar(a.regla),mostrar(a.tipo)]));
+      }
+    }
     const fecha = entrada(panels[3],"histFechaRealV2","Fecha de jornada","input");
     fecha.type = "date";
     const partes = Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"America/Mexico_City",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(p=>[p.type,p.value]));
@@ -516,18 +547,28 @@
     async function consultar(){
       const solicitud = ++turnoGraficasV2;
       destino.replaceChildren();
+      cuerpos.forEach(p=>{p.replaceChildren();nodo("p","Consultando evidencia…",p);});
       const aviso = nodo("p","Consultando jornada…",destino);
       try {
         const r = await window.ControlCalidadAuth.fetchAutenticado(`/api/control/jornadas?departamentoId=${encodeURIComponent(hd.value)}&fecha=${encodeURIComponent(fecha.value)}`);
         if(solicitud !== turnoGraficasV2 || !destino.isConnected) return;
-        if(r.status===404){aviso.textContent="No hay jornada para esta fecha.";return;}
+        if(r.status===404){aviso.textContent="No hay jornada para esta fecha.";cuerpos.forEach(p=>p.textContent=aviso.textContent);return;}
         if(!r.ok) throw new Error(`No se pudo consultar la jornada (HTTP ${r.status}).`);
         const datos = await r.json();
         if(solicitud !== turnoGraficasV2 || !destino.isConnected) return;
         const filas = (datos.jornada?.analitos || []).filter(f=>f.estado==="registrado" && lista.some(a=>a.id===String(f.analitoId)));
         aviso.textContent = filas.length ? "Gráficas de los niveles registrados en la jornada seleccionada." : "Sin mediciones registradas para este analito en la fecha seleccionada.";
-        await Promise.all(filas.map(f=>mostrarGraficasCapturaV2(f,destino)));
-      } catch(e){if(solicitud===turnoGraficasV2) aviso.textContent=e.message;}
+        cuerpos.forEach(p=>p.replaceChildren());
+        if(!filas.length) cuerpos.forEach(p=>nodo("p","Sin registros para la fecha seleccionada.",p));
+        await Promise.all([Promise.all(filas.map(f=>mostrarGraficasCapturaV2(f,destino))), ...filas.map(async f=>{
+          try {
+            const r=await window.ControlCalidadAuth.fetchAutenticado(`/api/control/jornadas/${encodeURIComponent(datos.jornada._id)}/historial/${encodeURIComponent(f.analitoId)}`);
+            if(!r.ok) throw new Error(`Historial no disponible (HTTP ${r.status}).`);
+            const evidenciaReal=await r.json();
+            if(solicitud===turnoGraficasV2 && destino.isConnected) evidencia(evidenciaReal,f);
+          } catch(e){if(solicitud===turnoGraficasV2) cuerpos.forEach(p=>nodo("p",e.message,p));}
+        })]);
+      } catch(e){if(solicitud===turnoGraficasV2){aviso.textContent=e.message;cuerpos.forEach(p=>p.textContent=e.message);}}
     }
     fecha.addEventListener("change",consultar);
     void consultar();
