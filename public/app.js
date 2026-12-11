@@ -52,6 +52,54 @@
   const opcionesE = (u,d)=>equipos.filter(e=>e.u===u&&e.d===d).map(e=>[e.id,`${e.nombre} · ${e.serie}`]);
   function actualizarPrincipal(){const u=ubicacionPrincipal.value||ubicaciones[0];const d=selector.value;opciones(ubicacionPrincipal,opcionesU(),u);opciones(selector,opcionesD(u),opcionesD(u).some(x=>x[0]===d)?d:opcionesD(u)[0]?.[0]);presentar();}
   let consultaJornada = 0;
+  // mostrar la corrida mas reciente con graficas reales por nivel
+  let turnoGraficasV2 = 0;
+  async function mostrarGraficasCapturaV2(fila, destino){
+    if (!fila?.corridaId || !fila.controles?.length) return;
+    const turno = turnoGraficasV2;
+    const panel = document.createElement("section");
+    panel.className = "graficasCapturaRealV2";
+    const titulo = document.createElement("h3");
+    titulo.textContent = `Levey-Jennings — ${fila.nombre}`;
+    panel.append(titulo);
+    const grid = document.createElement("div");
+    grid.className = "cci-hist-tarjetas";
+    panel.append(grid);
+    destino.append(panel);
+    await Promise.all(fila.controles.map(async control => {
+      const card = document.createElement("article");
+      card.className = "cci-hist-tarjeta";
+      const h = document.createElement("h4");
+      h.textContent = `${control.nivelControl} · ${control.loteControl}`;
+      const estado = document.createElement("p");
+      estado.textContent = "Consultando gráfica…";
+      card.append(h,estado); grid.append(card);
+      try {
+        let etapa = "preliminar";
+        const url = `/api/control/jornadas/graficas/${encodeURIComponent(control.cicloEstadisticoId)}?corridaId=${encodeURIComponent(fila.corridaId)}`;
+        let r = await window.ControlCalidadAuth.fetchAutenticado(`${url}&etapa=${etapa}`);
+        if (r.status === 404) {
+          etapa = "seguimiento";
+          r = await window.ControlCalidadAuth.fetchAutenticado(`${url}&etapa=${etapa}`);
+        }
+        if (!r.ok || !r.headers.get("Content-Type")?.includes("image/png")) throw new Error(`Gráfica no disponible (HTTP ${r.status}).`);
+        const blob = await r.blob();
+        if (turno !== turnoGraficasV2 || !panel.isConnected) return;
+        const src = URL.createObjectURL(blob);
+        const img = document.createElement("img");
+        img.alt = `Levey-Jennings ${fila.nombre} ${control.nivelControl}`;
+        img.style.width = "100%";
+        img.style.height = "auto";
+        img.addEventListener("load",()=>URL.revokeObjectURL(src),{once:true});
+        img.addEventListener("error",()=>{URL.revokeObjectURL(src);estado.textContent="No se pudo mostrar la gráfica.";},{once:true});
+        img.src = src;
+        estado.textContent = etapa === "preliminar" ? "Preliminar: no utilizar para aceptación de corridas." : "Seguimiento con parámetros establecidos.";
+        card.append(img);
+      } catch (e) {
+        if (turno === turnoGraficasV2) estado.textContent = e.message;
+      }
+    }));
+  }
   function presentar(){
     const turno = ++consultaJornada;
     const departamento = departamentos.find(d=>d.id===selector.value&&d.u===ubicacionPrincipal.value);
@@ -81,6 +129,7 @@
         for(const a of j.analitos){const e=a.equipo;const fila=cuerpo.insertRow();for(const v of [a.nombre,e.nombre,e.numeroSerie,e.modelo,e.marca,e.ubicacion])fila.insertCell().textContent=v;const b=document.createElement("button");b.type="button";b.disabled=j.estado!=="abierto"||a.estado!=="pendiente";b.addEventListener("click",()=>{if(turno===consultaJornada&&!b.disabled)abrirCaptura(a,departamento,j);});b.textContent=a.estado==="registrado"?"Registrado":"Capturar";fila.insertCell().append(b);}
         el("progresoV2").textContent=`Registrados: ${j.totalRegistrados}/${j.totalAnalitos}`;
         mensaje.textContent=`Jornada ${j.estado} · ID: ${j._id}`;
+
         cerrar.disabled = j.estado !== "abierto" || j.totalRegistrados < 1;
         cerrar.onclick = async () => {
           if (cerrar.disabled || turno !== consultaJornada || guardandoCapturaReal) return;
@@ -433,21 +482,34 @@
   function cambiarHistU(){opciones(hd,opcionesD(hu.value));hd.disabled=!hu.value;cambiarHistD();}
   function cambiarHistD(){opciones(ha,[...new Set(analitos.filter(a=>a.u===hu.value&&a.d===hd.value).map(a=>a.nombre))].map(n=>[n,n]));ha.disabled=!hd.value;hc="";renderHist();}
   function graficaHist(padre,valores,limites){const ns="http://www.w3.org/2000/svg", svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 720 260");svg.setAttribute("role","img");svg.setAttribute("aria-label","Gráfica ilustrativa de mediciones");svg.classList.add("cci-hist-grafica");padre.append(svg);const lo=Math.min(...valores,...limites.map(x=>x[0]))-1,hi=Math.max(...valores,...limites.map(x=>x[0]))+1;const y=v=>220-(v-lo)/(hi-lo)*190;const x=i=>95+i*590/Math.max(1,valores.length-1);function elem(tag,attrs,text){const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(text!==undefined)n.textContent=text;svg.append(n);}limites.forEach(([v,t,c])=>{elem("line",{x1:85,x2:700,y1:y(v),y2:y(v),stroke:c,"stroke-dasharray":"5 3"});elem("text",{x:80,y:y(v)+4,"text-anchor":"end","font-size":11,fill:c},t);});elem("polyline",{points:valores.map((v,i)=>`${x(i)},${y(v)}`).join(" "),fill:"none",stroke:"#1976b9","stroke-width":2});valores.forEach((v,i)=>{elem("circle",{cx:x(i),cy:y(v),r:3,fill:"#1976b9"});if(i===0||i===valores.length-1||i%5===4)elem("text",{x:x(i),y:245,"text-anchor":"middle","font-size":11,fill:"#475569"},String(i+1));});}
-  function renderHist(){const lista=analitos.filter(a=>a.u===hu.value&&a.d===hd.value&&a.nombre===ha.value);el("histDetalleV2").hidden=!lista.length;el("histAvisoV2").hidden=!!lista.length;if(!lista.length)return;el("histNombreV2").textContent=ha.value;el("histContextoV2").textContent=`${hu.value} · ${departamentos.find(d=>d.id===hd.value)?.nombre}`;document.querySelectorAll("[data-histmodo]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.histmodo===hm)));const root=el("histSeccionesV2");const abiertos=[...root.querySelectorAll("details")].map(d=>d.open);root.replaceChildren();const panels=secciones.map((t,i)=>{const d=nodo("details",undefined,root);d.open=abiertos.length?abiertos[i]:i<2;nodo("summary",t,d);const p=nodo("div",undefined,d);p.className="cci-hist-cuerpo";return p;});
-    const controles=[];for(const a of lista.filter(a=>a.id==="a0"||a.id==="a5")){const e=equipos.find(e=>e.id===a.e);for(const [lote,ns] of lotesDemo)for(const [nivel,r] of Object.entries(ns)){const key=JSON.stringify([JSON.stringify([a.u,a.id]),lote,nivel]);const base=r.valores[1];const offsets=[-1,1,-2,2,0,1,-1,2,-2,0,1,-1,2,-2,0,1,-1,2,-2,0];const valores=offsets.slice(0,nivel==="3"?12:20).map(v=>base+v);controles.push({key,a,e,lote,nivel,r,valores,estado:finalizados.has(key)?"Finalizado":"Activo"});}}
-    if(!controles.some(c=>c.key===hc))hc=controles[0]?.key||"";const c=controles.find(c=>c.key===hc);tablaHist(panels[0],["Analito","Equipo","No. Serie","Modelo","Marca"],lista.map(a=>{const e=equipos.find(e=>e.id===a.e);return [a.nombre,e?.nombre,e?.serie,e?.modelo,e?.marca];}));nodo("p",hm==="diana"?"Evaluación por límites DIANA":"Establecimiento de parámetros propios y seguimiento",panels[0]);tablaHist(panels[1],["Equipo","Lote","Nivel","Mediciones","Estado"],controles.map(c=>[c.e.nombre,c.lote,nombres[c.nivel],c.valores.length,c.estado]));if(!c){panels.slice(1).forEach(p=>nodo("p","Sin controles de ejemplo para este analito.",p));return;}const sel=entrada(panels[1],"histControl","Consultar conjunto de control","select");opciones(sel,controles.map(c=>[c.key,`${c.e.nombre} · ${c.lote} · ${nombres[c.nivel]} · ${c.estado}`]),hc);sel.addEventListener("change",()=>{hc=sel.value;renderHist();});const [min,media,max]=c.r.valores;const n=c.valores.length;const promedio=c.valores.reduce((s,v)=>s+v,0)/n;const de=Math.sqrt(c.valores.reduce((s,v)=>s+(v-promedio)**2,0)/(n-1));nodo("p",`${c.lote} · ${nombres[c.nivel]} · ${c.estado}`,panels[2]);tablaHist(panels[2],["Fecha","Medición","Valor","Evaluación DIANA"],c.valores.map((v,i)=>[`${String(i+1).padStart(2,"0")}/11/2026`,1,v,v>=min&&v<=max?"Dentro del rango":"Fuera del rango"]));if(hm==="diana"){tablaHist(panels[0],["Mínimo","Media DIANA","Máximo","Caducidad"],[[min,media,max,c.r.fecha]]);nodo("p","Seguimiento DIANA: límites del fabricante, no desviaciones estándar.",panels[3]);graficaHist(panels[3],c.valores,[[min,`${min} Mín.`,"#b91c1c"],[media,`${media} Media`,"#334155"],[max,`${max} Máx.`,"#b91c1c"]]);nodo("p","No aplica Westgard únicamente con límites DIANA.",panels[4]);nodo("p","Grubbs corresponde a la modalidad de parámetros propios.",panels[5]);}else{nodo("p",`Progreso ilustrativo: ${n}/20 mediciones iniciales.`,panels[0]);if(n===20){tablaHist(panels[0],["Media descriptiva","DE muestral","CV (%)"],[[promedio.toFixed(4),de.toFixed(4),(de/Math.abs(promedio)*100).toFixed(4)]]);nodo("p","Vista ilustrativa de límites estadísticos; no son parámetros validados.",panels[3]);graficaHist(panels[3],c.valores,[-3,-2,-1,0,1,2,3].map(k=>[promedio+k*de,k===0?"Media":`${k>0?"+":""}${k} DE`,Math.abs(k)===3?"#b91c1c":Math.abs(k)===2?"#c87512":k===0?"#334155":"#15803d"]));}else nodo("p","Pendiente de completar 20 mediciones válidas.",panels[3]);if(n===20 && de>0){
-      const limites=[-3,-2,-1,0,1,2,3].map(k=>[promedio+k*de,k===0?"Media":`${k>0?"+":""}${k} DE`,Math.abs(k)===3?"#b91c1c":Math.abs(k)===2?"#c87512":k===0?"#334155":"#15803d"]);
-      nodo("h3","Gráficas individuales de Levey-Jennings",panels[3]);
-      nodo("p","Corrida ficticia de seguimiento · 01/12/2026 · solo niveles con parámetros de ejemplo",panels[3]);
-      const grid=nodo("div",undefined,panels[3]);grid.className="cci-hist-tarjetas";
-      const tarjetas=controles.filter(t=>t.a.id===c.a.id&&t.valores.length===20&&t.estado==="Activo");
-      for(const t of tarjetas){const m=t.valores.reduce((a,b)=>a+b,0)/20;const sd=Math.sqrt(t.valores.reduce((a,b)=>a+(b-m)**2,0)/19);if(!sd)continue;const vs=[m+(t.key===c.key?5:0),m+1];const card=nodo("article",undefined,grid);card.className="cci-hist-tarjeta";nodo("h4",`${nombres[t.nivel]} · ${t.lote}`,card);nodo("p","Versión de parámetros: 1 (ejemplo)",card);for(const v of vs){const z=(v-m)/sd;tablaHist(card,["Medición","Media","Z-score"],[[v.toFixed(2),m.toFixed(2),z.toFixed(4)]]);const msg=nodo("p",Math.abs(z)>=3?"Alcanza o supera ±3 DE":Math.abs(z)>=2?"Alcanza o supera ±2 DE":"Dentro de ±2 DE",card);msg.className=Math.abs(z)>=3?"cci-hist-rojo":Math.abs(z)>=2?"cci-hist-ambar":"cci-hist-verde";}graficaHist(card,vs,[-3,-2,-1,0,1,2,3].map(k=>[m+k*sd,k===0?"Media":`${k>0?"+":""}${k} DE`,Math.abs(k)===3?"#b91c1c":Math.abs(k)===2?"#c87512":"#64748b"]));nodo("p","La posición del punto no determina por sí sola la aceptación de la corrida. Consulta Westgard.",card);}
-      if(!tarjetas.length)nodo("p","No hay niveles activos con parámetros de ejemplo.",grid);
-      nodo("p","Maqueta de evaluación de una corrida ficticia; no es un resultado calculado ni almacenado.",panels[4]);
-      const estado=nodo("p","Rechazada (ejemplo visual)",panels[4]);estado.className="cci-hist-rojo";nodo("p","Evaluación incompleta: existen reglas o alcances pendientes.",panels[4]);const wg=nodo("div",undefined,panels[4]);wg.className="cci-hist-tarjetas";const iz=nodo("div",undefined,wg),der=nodo("div",undefined,wg);nodo("h4","Evaluación de reglas",iz);tablaHist(iz,["Regla","Resultado"],[["1-2s","Advertencia"],["1-3s","Rechazo"],["2-2s","Evaluación pendiente"],["2de3-2s","Evaluación pendiente"],["R-4s","Evaluación pendiente"],["3-1s","Evaluación pendiente"],["4-1s","Evaluación pendiente"],["10x","Evaluación pendiente"],["12x","Evaluación pendiente"]]);nodo("h4","Interpretación de resultados",der);for(const [titulo,parrafos] of [["1-3s se presenta",["Ejemplo: un resultado alcanza o supera ±3 DE.","Alcance: intracorrida.","Error asociado: principalmente aleatorio; también puede ser sistemático.","Interpretación: investigar una corrida fuera de control.","Acción: rechazar conforme al procedimiento del laboratorio e investigar antes de liberar resultados."]],["1-2s se presenta",["Ejemplo de señal de advertencia.","Error asociado: no concluyente.","Interpretación: no establece por sí sola la causa del error.","Acción: revisar las reglas detectadas."]]]){const card=nodo("article",undefined,der);card.className="cci-hist-tarjeta";nodo("h4",titulo,card).className=titulo.startsWith("1-3")?"cci-hist-rojo":"cci-hist-ambar";parrafos.forEach(t=>nodo("p",t,card));}nodo("p","El tipo de error asociado orienta la investigación; no confirma su causa.",panels[4]);
-      const minimo=Math.min(...c.valores),maximo=Math.max(...c.valores),di=promedio-minimo,ds=maximo-promedio,dm=Math.max(di,ds),g=dm/de,f=v=>v.toFixed(4),unidad=c.a.unidad;
-      nodo("p","Cálculos descriptivos de ejemplo; decisión de Grubbs pendiente del motor.",panels[5]);tablaHist(panels[5],["Parámetro","Cálculo","Resultado","Unidades"],[["Número de resultados (N)","N/A",n,"S/U"],["X̄","Media",f(promedio),unidad],["DE","Desviación estándar",f(de),unidad],["X mínimo","Resultado más bajo",f(minimo),unidad],["X máximo","Resultado más alto",f(maximo),unidad],["D inferior","X̄ − X mínimo",f(di),unidad],["D superior","X máximo − X̄",f(ds),unidad],["D máximo","Mayor distancia",f(dm),unidad],["G calculado","D máximo / DE",f(g),"S/U"],["G crítico bilateral (α = 0.05; n = 20)","N/A","2.7082 (referencia)","S/U"]]);nodo("p","Conclusión e investigación pendientes de integrar con el motor Grubbs.",panels[5]);nodo("h3","Historial de investigación de valores atípicos",panels[5]);nodo("p",`${c.a.nombre} · ${nombres[c.nivel]} · ${c.lote}`,panels[5]);const resumen=nodo("div",undefined,panels[5]);resumen.className="cci-hist-contadores";for(const [label,v,cl] of [["Registradas",n,""],["Válidas","—","cci-hist-verde"],["Excluidas","—","cci-hist-rojo"],["Pendientes","—",""]]){const card=nodo("div",undefined,resumen);card.className="cci-hist-tarjeta";nodo("p",label,card);nodo("strong",v,card).className=cl;}nodo("p","Estado del análisis: pendiente de integración. Información exclusivamente de consulta.",panels[5]);
-    }else{nodo("p","Westgard pendiente: se requieren parámetros propios válidos.",panels[4]);nodo("p","Grubbs pendiente de completar el conjunto inicial y evaluarlo.",panels[5]);}}}
+  function renderHist(){++turnoGraficasV2;const lista=analitos.filter(a=>a.u===hu.value&&a.d===hd.value&&a.nombre===ha.value);el("histDetalleV2").hidden=!lista.length;el("histAvisoV2").hidden=!!lista.length;if(!lista.length)return;el("histNombreV2").textContent=ha.value;el("histContextoV2").textContent=`${nombreU(hu.value)} · ${departamentos.find(d=>d.id===hd.value)?.nombre}`;document.querySelectorAll("[data-histmodo]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.histmodo===hm)));const root=el("histSeccionesV2");const abiertos=[...root.querySelectorAll("details")].map(d=>d.open);root.replaceChildren();const panels=secciones.map((t,i)=>{const d=nodo("details",undefined,root);d.open=abiertos.length?abiertos[i]:i<2;nodo("summary",t,d);const p=nodo("div",undefined,d);p.className="cci-hist-cuerpo";return p;});
+    tablaHist(panels[0],["Analito","Equipo","No. Serie","Modelo","Marca"],lista.map(a=>{const e=equipos.find(e=>e.id===a.e);return [a.nombre,e?.nombre,e?.serie,e?.modelo,e?.marca];}));
+    for(const i of [1,2,4,5]) nodo("p","Consulta real pendiente de integración.",panels[i]);
+    const fecha = entrada(panels[3],"histFechaRealV2","Fecha de jornada","input");
+    fecha.type = "date";
+    const partes = Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"America/Mexico_City",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(p=>[p.type,p.value]));
+    fecha.value = `${partes.year}-${partes.month}-${partes.day}`;
+    const destino = nodo("div",undefined,panels[3]);
+    panels[3].parentElement.open = true;
+    async function consultar(){
+      const solicitud = ++turnoGraficasV2;
+      destino.replaceChildren();
+      const aviso = nodo("p","Consultando jornada…",destino);
+      try {
+        const r = await window.ControlCalidadAuth.fetchAutenticado(`/api/control/jornadas?departamentoId=${encodeURIComponent(hd.value)}&fecha=${encodeURIComponent(fecha.value)}`);
+        if(solicitud !== turnoGraficasV2 || !destino.isConnected) return;
+        if(r.status===404){aviso.textContent="No hay jornada para esta fecha.";return;}
+        if(!r.ok) throw new Error(`No se pudo consultar la jornada (HTTP ${r.status}).`);
+        const datos = await r.json();
+        if(solicitud !== turnoGraficasV2 || !destino.isConnected) return;
+        const filas = (datos.jornada?.analitos || []).filter(f=>f.estado==="registrado" && lista.some(a=>a.id===String(f.analitoId)));
+        aviso.textContent = filas.length ? "Gráficas de los niveles registrados en la jornada seleccionada." : "Sin mediciones registradas para este analito en la fecha seleccionada.";
+        await Promise.all(filas.map(f=>mostrarGraficasCapturaV2(f,destino)));
+      } catch(e){if(solicitud===turnoGraficasV2) aviso.textContent=e.message;}
+    }
+    fecha.addEventListener("change",consultar);
+    void consultar();
+  }
 
   hu.addEventListener("change",cambiarHistU);hd.addEventListener("change",cambiarHistD);ha.addEventListener("change",()=>{hc="";renderHist();});document.querySelectorAll("[data-histmodo]").forEach(b=>b.addEventListener("click",()=>{hm=b.dataset.histmodo;renderHist();}));el("historialNavV2").addEventListener("click",ev=>{ev.preventDefault();el("registroPanelV2").hidden=true;el("configPanelV2").hidden=true;el("historialPanelV2").hidden=false;el("registroNavV2").removeAttribute("aria-current");el("configNavV2").setAttribute("aria-pressed","false");el("historialNavV2").setAttribute("aria-current","page");const u=hu.value||ubicacionPrincipal.value;const d=hd.value;const a=ha.value;opciones(hu,opcionesU(),u);opciones(hd,opcionesD(hu.value),d);hd.disabled=!hu.value;opciones(ha,[...new Set(analitos.filter(a=>a.u===hu.value&&a.d===hd.value).map(a=>a.nombre))].map(n=>[n,n]),a);ha.disabled=!hd.value;renderHist();});
   selector.addEventListener("change", presentar);
