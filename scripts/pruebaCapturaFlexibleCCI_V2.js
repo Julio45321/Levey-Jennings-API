@@ -27,7 +27,7 @@ const caducidad = new Date(Date.now()+365*86400000).toISOString().slice(0,10);
 const modelos = [Medicion,Corrida,Analisis,Parametro,Diana,Ciclo,Reactivo];
 let total=0, exitos=0, fallos=0, limpiar=false, jornada;
 async function prueba(nombre,fn){total++;try{await fn();exitos++;console.log('CORRECTO:',nombre);}catch(e){fallos++;console.error('ERROR:',nombre,e.name,String(e.message).replace(/mongodb(?:\+srv)?:\/\/\S+/gi,'[uri oculta]'));throw e;}}
-function solicitud(c){return {registroDiarioId:String(jornada._id),analitoId:String(c.a),reactivoIds:[String(c.r)],controles:c.niveles.map(n=>({nivelControl:`Nivel ${n}`,loteControl:`L-${marca}-${n}`,parametrosDiana:{nivelControl:`Nivel ${n}`,minimo:n*100-10,media:n*100,maximo:n*100+10,fechaCaducidad:caducidad}})),mediciones:c.niveles.flatMap((n,i)=>Array.from({length:(c.i+i)%2+1},(_,j)=>({nivelControl:`Nivel ${n}`,numeroMedicion:j+1,valor:n*100+j}))) };}
+function solicitud(c){return {registroDiarioId:String(jornada._id),analitoId:String(c.a),reactivoIds:[String(c.r)],controles:c.niveles.map((n,i)=>({cantidadMediciones:(c.i+i)%2+1,nivelControl:`Nivel ${n}`,loteControl:`L-${marca}-${n}`,parametrosDiana:{nivelControl:`Nivel ${n}`,minimo:n*100-10,media:n*100,maximo:n*100+10,fechaCaducidad:caducidad}})),mediciones:c.niveles.flatMap((n,i)=>Array.from({length:(c.i+i)%2+1},(_,j)=>({nivelControl:`Nivel ${n}`,numeroMedicion:j+1,valor:n*100+j}))) };}
 async function main(){
  if(process.argv.slice(2).join(' ')!=='--confirmar-captura-flexible')throw new Error('Se requiere confirmacion explicita.');
  const base=validarEntornoCCI_V2();assert.equal(base,'cci_v2_integracion_test');assert.ok(process.env.MONGODB_URI_CCI_V2);

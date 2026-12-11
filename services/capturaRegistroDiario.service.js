@@ -27,7 +27,8 @@ function validarSolicitudCaptura(datos) {
         exigir(Array.isArray(datos.controles) && datos.controles.length >= 1 && datos.controles.length <= 3, 'Controles invalidos.');
         const vistos = new Set();
         for (const control of datos.controles) {
-            campos(control, ['nivelControl','loteControl','parametrosDiana']);
+            campos(control, ['nivelControl','loteControl','parametrosDiana','cantidadMediciones']);
+            exigir([1,2].includes(control.cantidadMediciones), 'Cantidad seleccionada por nivel invalida.');
             exigir(['Nivel 1','Nivel 2','Nivel 3'].includes(control.nivelControl) && !vistos.has(control.nivelControl), 'Nivel invalido o duplicado.');
             exigir(typeof control.loteControl === 'string' && control.loteControl.trim().length > 0 && control.loteControl.trim().length <= 100, 'Lote invalido.');
             vistos.add(control.nivelControl);
@@ -51,7 +52,7 @@ function construirNivelesFlexibles(solicitud) {
     const tipos = {'Nivel 1':'bajo','Nivel 2':'normal','Nivel 3':'alto'};
     const niveles = solicitud.controles.map(c => {
         const posiciones = solicitud.mediciones.filter(m => m.nivelControl === c.nivelControl).map(m => m.numeroMedicion).sort();
-        exigir(posiciones.length >= 1 && posiciones.length <= 2 && posiciones.every((n,i) => n === i+1), 'Mediciones incompletas por nivel.');
+        exigir(posiciones.length === c.cantidadMediciones && posiciones.every((n,i) => n === i+1), 'Mediciones incompletas por nivel.');
         return {nombre:c.nivelControl,tipo:tipos[c.nivelControl],cantidadMediciones:posiciones.length};
     });
     exigir(niveles.reduce((s,n)=>s+n.cantidadMediciones,0) === solicitud.mediciones.length, 'Medicion sin control asociado.');
@@ -202,7 +203,7 @@ async function registrarCapturaInicial({datos, uid, session, permitirSeguimiento
 async function registrarPorNivelInicial(c, session, permitirSeguimiento = false) {
     const {registro, fila, solicitud, niveles, fechaCorrida, reactivos} = c;
     exigir(permitirSeguimiento || solicitud.confirmacionSeguimiento === undefined, 'Seguimiento no permitido en captura inicial.', 409);
-    const resultado = await prepararCiclosDianaPorNivel({analitoId: solicitud.analitoId, controles: solicitud.controles, uid:c.uid, session});
+    const resultado = await prepararCiclosDianaPorNivel({analitoId: solicitud.analitoId, controles: solicitud.controles.map(({cantidadMediciones, ...control}) => control), uid:c.uid, session});
     const comun = {departamentoId:registro.departamentoId, analitoId:fila.analitoId, equipoId:fila.equipoId, versionConfiguracion:fila.versionConfiguracion, prueba:fila.nombre, equipo:fila.equipo.nombre};
     const controles = resultado.niveles.map(n=>({nivelControl:n.nivelControl,loteControl:n.ciclo.loteControl,cicloEstadisticoId:n.ciclo._id,claveEstadistica:n.ciclo.claveEstadistica}));
     const identidades = new Map(controles.map(n=>[n.nivelControl,{...comun,nivelControl:n.nivelControl,lote:n.loteControl,cicloEstadisticoId:n.cicloEstadisticoId,claveEstadistica:n.claveEstadistica}]));
