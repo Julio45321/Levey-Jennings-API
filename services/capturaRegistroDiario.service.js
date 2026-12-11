@@ -84,7 +84,7 @@ const { crearAnalisisGrubbsAutomatico } = require('./grubbs.service');
 const { registrarParametrosDesdeGrubbs, validarParametrosControl, activarParametrosControl } = require('./parametrosPropios.service');
 const { calcularZScoreDecimal } = require('../utils/precisionEstadistica');
 function errorSeguimiento(status, mensaje, codigo) { return Object.assign(new Error(mensaje), {status, codigo}); }
-async function prepararInicioSeguimiento({ identificacion, clasificacion, session, responsable, confirmacion }) {
+async function prepararInicioSeguimiento({ identificacion, clasificacion, session, responsable, confirmacion, identidades = null }) {
   validarEntornoCCI_V2();
   const autorizado = mongoose.connection.readyState === 1 && mongoose.connection.name === validarEntornoCCI_V2() && typeof responsable === "string" && !!responsable.trim();
   if (!autorizado) {
@@ -93,7 +93,7 @@ async function prepararInicioSeguimiento({ identificacion, clasificacion, sessio
   }
   const candidatos = [];
   for (const nivel of clasificacion.nivelesIniciales) {
-    const identidad = construirConsultaEstadistica({ ...identificacion, nivelControl: nivel.nombre });
+    const identidad = construirConsultaEstadistica({ ...(identidades ? identidades.get(nivel.nombre) : identificacion), nivelControl: nivel.nombre });
     const pendiente = await Analisis.exists({ ...identidad, estado: { $in: ["en_recopilacion", "pendiente_revision", "requiere_reemplazo", "requiere_revision_empate"] } }).session(session);
     if (pendiente) continue;
     const completos = await Analisis.find({ ...identidad, estado: "completo" }).limit(2).session(session).lean();
@@ -134,7 +134,7 @@ async function prepararInicioSeguimiento({ identificacion, clasificacion, sessio
 async function registrarCapturaInicial({datos, uid, session, permitirSeguimiento = false} = {}) {
     const c = await prepararCapturaRegistroDiario({datos, uid, session});
     const {registro, fila, solicitud, niveles, fechaCorrida, reactivos} = c;
-    if (solicitud.controles !== undefined) return registrarPorNivelInicial(c, session);
+    if (solicitud.controles !== undefined) return registrarPorNivelInicial(c, session, permitirSeguimiento);
     const ciclo = (await prepararCicloDiana({analitoId: solicitud.analitoId, loteControl: solicitud.loteControl, parametrosDiana: solicitud.parametrosDiana, uid: c.uid, session})).ciclo;
     const identidad = {departamentoId: registro.departamentoId, analitoId: fila.analitoId, equipoId: fila.equipoId, cicloEstadisticoId: ciclo._id, claveEstadistica: ciclo.claveEstadistica, versionConfiguracion: fila.versionConfiguracion, lote: solicitud.loteControl, prueba: fila.nombre, equipo: fila.equipo.nombre};
     let clasificacion = await clasificarNivelesControl({...identidad, niveles, fechaCorrida, session});
@@ -181,24 +181,43 @@ async function registrarCapturaInicial({datos, uid, session, permitirSeguimiento
     return {corridaId:String(corrida._id), resumenDiana:diana.resumenDiana, tipoCorrida:clasificacion.tipoCorrida, evaluacionWestgard:corrida.evaluacionWestgard || null, seguimientoIniciado, analisis, totalRegistrados:registro.totalRegistrados};
 }
 
-// registrar exclusivamente corridas iniciales independientes hasta integrar westgard
-async function registrarPorNivelInicial(c, session) {
+// registrar corridas con ciclos independientes por nivel
+async function registrarPorNivelInicial(c, session, permitirSeguimiento = false) {
     const {registro, fila, solicitud, niveles, fechaCorrida, reactivos} = c;
-    exigir(solicitud.confirmacionSeguimiento === undefined, 'Seguimiento por nivel pendiente de integracion.', 409);
+    exigir(permitirSeguimiento || solicitud.confirmacionSeguimiento === undefined, 'Seguimiento no permitido en captura inicial.', 409);
     const resultado = await prepararCiclosDianaPorNivel({analitoId: solicitud.analitoId, controles: solicitud.controles, uid:c.uid, session});
     const comun = {departamentoId:registro.departamentoId, analitoId:fila.analitoId, equipoId:fila.equipoId, versionConfiguracion:fila.versionConfiguracion, prueba:fila.nombre, equipo:fila.equipo.nombre};
     const controles = resultado.niveles.map(n=>({nivelControl:n.nivelControl,loteControl:n.ciclo.loteControl,cicloEstadisticoId:n.ciclo._id,claveEstadistica:n.ciclo.claveEstadistica}));
     const identidades = new Map(controles.map(n=>[n.nivelControl,{...comun,nivelControl:n.nivelControl,lote:n.loteControl,cicloEstadisticoId:n.cicloEstadisticoId,claveEstadistica:n.claveEstadistica}]));
-    for (const nivel of niveles) {
+    const datosClasificacion = {...comun, controles, niveles, fechaCorrida, session};
+    let clasificacion = await clasificarNivelesControl(datosClasificacion);
+    let seguimientoIniciado = [];
+    if (permitirSeguimiento) {
+        seguimientoIniciado = await prepararInicioSeguimiento({identificacion:comun, identidades, clasificacion, session, responsable:c.uid, confirmacion:solicitud.confirmacionSeguimiento});
+        if (seguimientoIniciado.length) clasificacion = await clasificarNivelesControl(datosClasificacion);
+    } else exigir(clasificacion.tipoCorrida === 'inicial', 'Seguimiento no permitido en captura inicial.', 409);
+    for (const nivel of clasificacion.nivelesIniciales) {
         const filtro = construirConsultaEstadistica(identidades.get(nivel.nombre));
-        exigir(!(await Parametro.exists(filtro).session(session)), 'Seguimiento por nivel pendiente de integracion.', 409);
+        exigir(!(await Parametro.exists(filtro).session(session)), 'Existen parametros pendientes o historicos.', 409);
         exigir(!(await Analisis.exists({...filtro,estado:{$in:['en_recopilacion','pendiente_revision','requiere_reemplazo','requiere_revision_empate','completo']}}).session(session)), 'Existe un analisis que requiere resolucion.', 409);
         const cantidad = await Medicion.countDocuments({...filtro,tipoMedicion:'inicial',estado:'valida',analisisId:null,corridaId:{$ne:null}}).session(session);
         exigir(cantidad+nivel.cantidadMediciones<=20,'El conjunto excederia veinte mediciones.',409);
     }
     const fecha = new Date(fechaCorrida+'T12:00:00Z');
-    const corrida = {...comun,controles,registroDiarioId:registro._id,_id:new mongoose.Types.ObjectId(),fechaCorrida:fecha,N:solicitud.mediciones.length,tipoCorrida:'inicial',medicionesPorNivel:fila.medicionesPorNivel,niveles:niveles.map(n=>({...n,tipoMedicion:'inicial'}))};
-    const mediciones = [...solicitud.mediciones].sort((a,b)=>a.nivelControl.localeCompare(b.nivelControl)||a.numeroMedicion-b.numeroMedicion).map((m,i)=>({...identidades.get(m.nivelControl),...m,registroDiarioId:registro._id,_id:new mongoose.Types.ObjectId(),corridaId:corrida._id,fecha,estado:'valida',ordenAnalitico:i+1,tipoMedicion:'inicial'}));
+    const corrida = {...comun,controles,registroDiarioId:registro._id,_id:new mongoose.Types.ObjectId(),fechaCorrida:fecha,N:solicitud.mediciones.length,tipoCorrida:clasificacion.tipoCorrida,medicionesPorNivel:fila.medicionesPorNivel,niveles:clasificacion.niveles};
+    const mediciones = [...solicitud.mediciones].sort((a,b)=>a.nivelControl.localeCompare(b.nivelControl)||a.numeroMedicion-b.numeroMedicion).map((m,i)=>({...identidades.get(m.nivelControl),...m,registroDiarioId:registro._id,_id:new mongoose.Types.ObjectId(),corridaId:corrida._id,fecha,estado:'valida',ordenAnalitico:i+1,tipoMedicion:clasificacion.niveles.find(n=>n.nombre===m.nivelControl).tipoMedicion}));
+    if (clasificacion.aplicaWestgard) {
+        const westgard = await ejecutarEvaluacionWestgard({corridaId:corrida._id, fechaCorrida, clasificacion, medicionesActuales:mediciones, session});
+        corrida.estado = westgard.estadoCorrida;
+        corrida.evaluacionWestgard = westgard.evaluacionParaGuardar;
+        for (const m of mediciones.filter(m=>m.tipoMedicion==='seguimiento')) {
+            const p = clasificacion.parametrosPorNivel.find(p=>p.nivelControl===m.nivelControl);
+            m.parametrosUtilizados = {parametroId:p.parametroId, version:p.version, media:p.media, desviacionEstandar:p.desviacionEstandar};
+            m.zScore = calcularZScoreDecimal(m.valor,p.media,p.desviacionEstandar).toNumber();
+            m.fechaEvaluacion = westgard.evaluacionParaGuardar.fechaEvaluacion;
+            m.versionEvaluacion = westgard.evaluacionParaGuardar.versionEvaluacion;
+        }
+    }
     const diana = await prepararTrazabilidadDiana({corrida,mediciones,session});
     await new Corrida({...corrida,resumenDiana:diana.resumenDiana}).save({session});
     for (const m of mediciones) {
@@ -207,11 +226,11 @@ async function registrarPorNivelInicial(c, session) {
         await new Medicion({...m,evaluacionDiana:evaluacion.evaluacionDiana}).save({session});
     }
     const analisis=[];
-    for (const nivel of niveles) analisis.push(await crearAnalisisGrubbsAutomatico({...identidades.get(nivel.nombre),session}));
+    for (const nivel of clasificacion.nivelesIniciales) analisis.push(await crearAnalisisGrubbsAutomatico({...identidades.get(nivel.nombre),session}));
     Object.assign(fila,{estado:'registrado',controles,corridaId:corrida._id,registradoPor:c.uid,fechaCaptura:new Date(),reactivos:reactivos.map(r=>({reactivoId:r._id,nombre:r.nombre,codigoReactivo:r.codigoReactivo,fechaCaducidad:r.fechaCaducidad,fechaApertura:r.fechaApertura??null}))});
     registro.actualizadoPor=c.uid;
     await registro.save({session});
-    return {corridaId:String(corrida._id),resumenDiana:diana.resumenDiana,tipoCorrida:'inicial',evaluacionWestgard:null,seguimientoIniciado:[],analisis,totalRegistrados:registro.totalRegistrados};
+    return {corridaId:String(corrida._id),resumenDiana:diana.resumenDiana,tipoCorrida:clasificacion.tipoCorrida,evaluacionWestgard:corrida.evaluacionWestgard || null,seguimientoIniciado,analisis,totalRegistrados:registro.totalRegistrados};
 }
 
 async function registrarCapturaInicialTransaccional({datos, uid} = {}) {

@@ -26,6 +26,6 @@ const datos={...comun,controles,niveles,fechaCorrida:'2026-12-10'};
     activos.add('Nivel 2'); r=await clasificarNivelesControl(datos); assert.equal(r.tipoCorrida,'seguimiento'); assert.equal(r.totalMedicionesSeguimiento,4); console.log('CORRECTO: seguimiento');
     assert.ok(llamadas.every(d=>d.claveEstadistica===controles.find(c=>c.nivelControl===d.nivelControl).claveEstadistica)); console.log('CORRECTO: consultas independientes');
     await assert.rejects(()=>clasificarNivelesControl({...datos,controles:[{...controles[0],claveEstadistica:controles[1].claveEstadistica},controles[1]]})); console.log('CORRECTO: clave intercambiada rechazada');
-    await assert.rejects(()=>ejecutarEvaluacionWestgard({clasificacion:r}),e=>e.codigo==='WESTGARD_POR_NIVEL_PENDIENTE'); console.log('CORRECTO: motor anterior bloqueado');
+    await assert.rejects(()=>ejecutarEvaluacionWestgard({clasificacion:r}),e=>e.message==='Se requiere una transaccion activa.'); console.log('CORRECTO: evaluacion sin transaccion rechazada');
     console.log({totalPruebas:6,pruebasExitosas:6,persistenciaRealizada:false});
 })().catch(e=>{console.error(e);process.exitCode=1;});

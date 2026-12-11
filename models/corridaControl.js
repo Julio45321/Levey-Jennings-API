@@ -1407,6 +1407,7 @@ corridaControlSchema.index(
     unique: true,
     partialFilterExpression: {
       claveEstadistica: null,
+      registroDiarioId: null,
       tipoCorrida: {
         $in: ["inicial", "seguimiento", "mixta"],
       },
