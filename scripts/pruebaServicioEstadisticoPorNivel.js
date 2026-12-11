@@ -8,7 +8,7 @@ async function escenario(activos, fallar = false) {
     const ids = ['a','b','c','d','e','f'].map(x=>x.repeat(24));
     const [departamentoId,analitoId,equipoId,registroId,reactivoId] = ids;
     const niveles = ['Nivel 1','Nivel 2'];
-    const controles = niveles.map((nivelControl,i)=>({nivelControl,loteControl:'CTRL-'+i,parametrosDiana:[]}));
+    const controles = niveles.map((nivelControl,i)=>({nivelControl,cantidadMediciones:1,loteControl:'CTRL-'+i,parametrosDiana:[]}));
     const fila = {analitoId,equipoId,estado:'pendiente',nombre:'Glucosa',equipo:{nombre:'Equipo'},versionConfiguracion:1,medicionesPorNivel:1,nivelesControl:niveles.map((nivelControl,i)=>({nivelControl,tipoNivel:i?'normal':'bajo'}))};
     const eventos = [], guardados = [], grubbs = [];
     const cliente = {};

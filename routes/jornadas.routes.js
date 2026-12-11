@@ -64,4 +64,15 @@ router.patch('/:id/cerrar', async (req, res) => {
     } catch (error) { return manejarError(res, error); }
 });
 
+router.get('/graficas/:cicloEstadisticoId', async (req, res) => {
+    const { corridaId } = req.query;
+    if (!idValido(req.params.cicloEstadisticoId) || Object.keys(req.query).some(k=>k!=='corridaId') || (corridaId !== undefined && !idValido(corridaId))) return invalido(res);
+    try {
+        const { generarGraficaCiclo } = require('../services/graficasCCI_V2.service');
+        const {imagen,total} = await generarGraficaCiclo(req.params.cicloEstadisticoId,corridaId);
+        res.set({'Cache-Control':'no-store','Content-Type':'image/png','X-Total-Mediciones':String(total)});
+        return res.send(imagen);
+    } catch (error) { return manejarError(res,error); }
+});
+
 module.exports = router;

@@ -22,6 +22,7 @@ async function generarGraficaLeveyJennings(datos) {
     desviacionEstandar,
     resultados,
     alertas = [],
+    medicionesDestacadas = [],
     etapa = "inicial"
   } = datos;
 
@@ -281,7 +282,7 @@ pointBackgroundColor: medicionUnica
 pointBorderColor: medicionUnica
   ? colores[0]
   : colores,
-          pointRadius: 6,
+          pointRadius: medicionesDestacadas.length ? (medicionUnica ? [0, 10, 0] : resultados.map(r => medicionesDestacadas.includes(String(r.medicionId)) ? 10 : 6)) : 6,
           pointHoverRadius: 9,
           pointBorderWidth: 2,
           borderWidth: 2,
