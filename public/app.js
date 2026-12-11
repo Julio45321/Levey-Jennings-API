@@ -1,15 +1,49 @@
 "use strict";
 (() => {
-  // catálogos ficticios, conservados únicamente durante esta sesión de página
+  // catalogos reales de solo lectura durante la integracion
   const el = id => document.getElementById(id);
   const selector = el("departamentoV2");
   const ubicacionPrincipal = el("ubicacionV2");
-  const ubicaciones = ["LABORATORIO ELI","PUEBLA","XIUTETELCO","H. ANGEL TEZIUTLAN","H ANGEL MTZ"];
-  const departamentos = [{id:"d1",nombre:"Química Clínica",u:ubicaciones[0]},{id:"d2",nombre:"Hematología",u:ubicaciones[0]},{id:"d3",nombre:"Coagulación",u:ubicaciones[0]},{id:"d4",nombre:"Química Clínica",u:ubicaciones[3]},{id:"d5",nombre:"Hematología",u:ubicaciones[3]},{id:"d6",nombre:"Química Clínica",u:ubicaciones[1]}];
-  const equipos = [{id:"e1",nombre:"Analizador 01",serie:"QC-00125",modelo:"BS-240",marca:"Mindray",u:ubicaciones[0],d:"d1"},{id:"e2",nombre:"Analizador 02",serie:"QC-00234",modelo:"BS-240",marca:"Mindray",u:ubicaciones[3],d:"d4"}];
-  const analitos = ["Glucosa","Urea","Creatinina","Colesterol","Triglicéridos"].map((nombre,i)=>({id:`a${i}`,nombre,unidad:"mg/dL",u:ubicaciones[0],d:"d1",e:"e1"}));
-  analitos.push({id:"a5",nombre:"Glucosa",unidad:"mg/dL",u:ubicaciones[3],d:"d4",e:"e2"});
-  let secuencia = 100;
+  const ubicaciones = [], departamentos = [], equipos = [], analitos = [];
+  let estadoCatalogos = "pendiente";
+  async function cargarCatalogos(){
+    if(estadoCatalogos === "cargando" || estadoCatalogos === "listo") return;
+    estadoCatalogos = "cargando";
+    presentar();
+    try {
+      const datos = await Promise.all(["departamentos","equipos","analitos"].map(async nombre=>{
+        const respuesta = await window.ControlCalidadAuth.fetchAutenticado(`/api/${nombre}`);
+        if(!respuesta.ok) throw new Error(`No se pudo consultar ${nombre} (HTTP ${respuesta.status}).`);
+        const cuerpo = await respuesta.json();
+        if(!Array.isArray(cuerpo[nombre])) throw new Error(`Respuesta invalida: ${nombre}.`);
+        return cuerpo[nombre];
+      }));
+      const [ds,es,as] = datos;
+      const id = x=>String(x?._id ?? x ?? "");
+      const eq = es.map(e=>({id:id(e),nombre:e.nombre,serie:e.numeroSerie,modelo:e.modelo,marca:e.marca,u:e.ubicacion||"Sin ubicación",d:id(e.departamentoId)}));
+      const deps = ds.flatMap(d=>{
+        const lugares = [...new Set(eq.filter(e=>e.d===id(d)).map(e=>e.u))];
+        return (lugares.length?lugares:["Sin ubicación"]).map(u=>({id:id(d),nombre:d.nombre,u}));
+      });
+      const ans = as.map(a=>{const e=eq.find(e=>e.id===id(a.equipoId)&&e.d===id(a.departamentoId));return e?{id:id(a),nombre:a.nombre,unidad:a.unidadMedida,u:e.u,d:e.d,e:e.id}:null;}).filter(Boolean);
+      ubicaciones.splice(0,ubicaciones.length,...new Set(deps.map(d=>d.u)));
+      departamentos.splice(0,departamentos.length,...deps);
+      equipos.splice(0,equipos.length,...eq);
+      analitos.splice(0,analitos.length,...ans);
+      estadoCatalogos = "listo";
+      ubicacionForm = ubicaciones[0];
+      actualizarPrincipal();
+      if(!el("configPanelV2").hidden) mostrarCatalogo();
+    } catch(error){
+      estadoCatalogos = "error";
+      presentar();
+      el("mensajeV2").textContent = error.message;
+      const reintentar = document.createElement("button");
+      reintentar.type="button";reintentar.textContent="Reintentar consulta";
+      reintentar.addEventListener("click",cargarCatalogos);
+      el("mensajeV2").append(" ",reintentar);
+    }
+  }
   const normal = v=>v.trim().normalize("NFD").replace(/\p{M}/gu,"").toUpperCase().replace(/\s+/g," ");
   const opciones = (select,items,preferido="",placeholder="Seleccionar")=>{select.replaceChildren(new Option(placeholder,""));for(const [v,t] of items)select.add(new Option(t,v));select.value=items.some(x=>x[0]===preferido)?preferido:"";};
   const opcionesU = ()=>ubicaciones.map(u=>[u,u]);
@@ -21,16 +55,16 @@
     const lista=analitos.filter(a=>a.u===ubicacionPrincipal.value&&a.d===departamento?.id);
     el("fechaV2").textContent=new Intl.DateTimeFormat("es-MX",{timeZone:"America/Mexico_City",day:"2-digit",month:"2-digit",year:"numeric"}).format(new Date());
     el("filasV2").replaceChildren();
-    for(const a of lista){const e=equipos.find(e=>e.id===a.e&&e.d===a.d&&e.u===a.u);if(!e)continue;const fila=document.createElement("tr");for(const v of [a.nombre,e.nombre,e.serie,e.modelo,e.marca,a.u])fila.insertCell().textContent=v;const boton=document.createElement("button");boton.type="button";boton.textContent="Capturar";boton.addEventListener("click",()=>abrirCaptura(a.nombre,departamento.nombre,e.nombre,a.id,a.u));fila.insertCell().append(boton);el("filasV2").append(fila);}
+    for(const a of lista){const e=equipos.find(e=>e.id===a.e&&e.d===a.d&&e.u===a.u);if(!e)continue;const fila=document.createElement("tr");for(const v of [a.nombre,e.nombre,e.serie,e.modelo,e.marca,a.u])fila.insertCell().textContent=v;const boton=document.createElement("button");boton.type="button";boton.textContent="Capturar";boton.disabled=true;boton.title="Captura real pendiente de integración";fila.insertCell().append(boton);el("filasV2").append(fila);}
     if(!lista.length){const fila=el("filasV2").insertRow();const c=fila.insertCell();c.colSpan=7;c.textContent="No hay analitos registrados para esta ubicación y departamento.";}
-    el("progresoV2").textContent=`Analitos registrados: 0 de ${lista.length}`;el("mensajeV2").textContent="Selecciona un analito para ensayar la captura.";
+    el("progresoV2").textContent=`Analitos disponibles: ${lista.length}`;el("mensajeV2").textContent=estadoCatalogos==="cargando"?"Consultando catálogos...":estadoCatalogos==="listo"?"Catálogos reales. Jornada y captura pendientes de integración.":"Catálogos pendientes de consulta.";
   }
   let catalogo="departamentos", ubicacionForm=ubicaciones[0];
   const formCat=el("catalogoFormV2"), modalU=el("ubicacionModalV2");
   function entrada(padre,nombre,titulo,tipo="input"){const l=document.createElement("label");l.textContent=titulo;const x=document.createElement(tipo);x.name=nombre;x.required=true;if(tipo==="input")x.maxLength=100;l.append(x);padre.append(l);return x;}
   function mostrarCatalogo(){
     const singular={departamentos:"departamento",equipos:"equipo",analitos:"analito"}[catalogo];
-    el("catalogoTituloV2").textContent=`Registrar ${singular}`;el("catalogoGuardarV2").textContent=`Guardar ${singular}`;el("catalogoListaV2").textContent=`${catalogo[0].toUpperCase()+catalogo.slice(1)} registrados`;
+    el("catalogoTituloV2").textContent=`Registrar ${singular}`;el("catalogoGuardarV2").textContent=`Guardar ${singular}`;el("catalogoGuardarV2").disabled=true;el("catalogoListaV2").textContent=`${catalogo[0].toUpperCase()+catalogo.slice(1)} registrados`;
     document.querySelectorAll("[data-catalogo]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.catalogo===catalogo)));
     const p=el("catalogoCamposV2");p.replaceChildren();entrada(p,"nombre",`Nombre del ${singular}`);
     if(catalogo==="analitos")entrada(p,"unidad","Unidad de medida");
@@ -44,8 +78,8 @@
     mostrarFiltros();
   }
   function mostrarFiltros(){const p=el("catalogoFiltrosV2");p.replaceChildren();const u=entrada(p,"filtroU","Filtrar por ubicación","select");opciones(u,opcionesU(),ubicacionForm||ubicaciones[0]);const d=catalogo!=="departamentos"?entrada(p,"filtroD","Filtrar por departamento","select"):null;function cambiar(){if(d)opciones(d,opcionesD(u.value),"","Todos los departamentos");tabla();}function tabla(){const t=el("catalogoTablaV2");t.replaceChildren();const h=t.createTHead().insertRow();const titulos=catalogo==="departamentos"?["Departamento","Ubicación"]:catalogo==="equipos"?["Equipo","No. Serie","Modelo","Marca","Departamento","Ubicación"]:["Analito","Unidad","Equipo","Departamento","Ubicación"];for(const titulo of titulos){const th=document.createElement("th");th.textContent=titulo;h.append(th);}const body=t.createTBody();const depNombre=id=>departamentos.find(x=>x.id===id)?.nombre||"";const filas=(catalogo==="departamentos"?departamentos:catalogo==="equipos"?equipos:analitos).filter(x=>x.u===u.value&&(!d?.value||x.d===d.value));for(const x of filas){const r=body.insertRow();const vs=catalogo==="departamentos"?[x.nombre,x.u]:catalogo==="equipos"?[x.nombre,x.serie,x.modelo,x.marca,depNombre(x.d),x.u]:[x.nombre,x.unidad,equipos.find(e=>e.id===x.e)?.nombre,depNombre(x.d),x.u];for(const v of vs)r.insertCell().textContent=v;}if(!filas.length){const c=body.insertRow().insertCell();c.colSpan=titulos.length;c.textContent="No hay registros.";}}u.addEventListener("change",cambiar);if(d)d.addEventListener("change",tabla);cambiar();}
-  formCat.addEventListener("submit",ev=>{ev.preventDefault();const x=Object.fromEntries([...new FormData(formCat)].map(([k,v])=>[k,v.trim()]));const msg=el("catalogoMensajeV2");if(Object.values(x).some(v=>!v)||!ubicaciones.includes(x.u)){msg.textContent="Completa todos los campos.";return;}if(catalogo!=="departamentos"&&!departamentos.some(d=>d.id===x.d&&d.u===x.u)){msg.textContent="Departamento incompatible.";return;}if(catalogo==="analitos"&&!equipos.some(e=>e.id===x.e&&e.d===x.d&&e.u===x.u)){msg.textContent="Equipo incompatible.";return;}const lista=catalogo==="departamentos"?departamentos:catalogo==="equipos"?equipos:analitos;const duplicado=lista.some(a=>catalogo==="departamentos"?a.u===x.u&&normal(a.nombre)===normal(x.nombre):catalogo==="equipos"?normal(a.serie)===normal(x.serie):a.e===x.e&&normal(a.nombre)===normal(x.nombre));if(duplicado){msg.textContent="Registro duplicado.";return;}lista.push({...x,id:`local${++secuencia}`});ubicacionForm=x.u;mostrarCatalogo();actualizarPrincipal();msg.textContent="Registro agregado en esta simulación.";});
-  el("ubicacionFormV2").addEventListener("submit",ev=>{ev.preventDefault();const u=el("ubicacionNuevaV2").value.trim().toUpperCase();if(!u||ubicaciones.some(x=>normal(x)===normal(u))){el("ubicacionErrorV2").textContent="Introduce una ubicación nueva y no duplicada.";return;}ubicaciones.push(u);ubicacionForm=u;const select=formCat.elements.namedItem("u");opciones(select,[...opcionesU(),["__nueva","+ Agregar ubicación"]],u);modalU.close();mostrarFiltros();actualizarPrincipal();});
+  formCat.addEventListener("submit",ev=>{ev.preventDefault();el("catalogoMensajeV2").textContent="Registro de catálogos pendiente de integración.";});
+  el("ubicacionFormV2").addEventListener("submit",ev=>{ev.preventDefault();el("ubicacionErrorV2").textContent="Registro de ubicaciones pendiente de integración.";});
   for(const id of ["ubicacionXV2","ubicacionCancelarV2"])el(id).addEventListener("click",()=>modalU.close());
   document.querySelectorAll("[data-catalogo]").forEach(b=>b.addEventListener("click",()=>{catalogo=b.dataset.catalogo;el("catalogoMensajeV2").textContent="";mostrarCatalogo();}));
   el("catalogoCancelarV2").addEventListener("click",()=>{mostrarCatalogo();el("catalogoMensajeV2").textContent="";});
@@ -260,4 +294,8 @@
   hu.addEventListener("change",cambiarHistU);hd.addEventListener("change",cambiarHistD);ha.addEventListener("change",()=>{hc="";renderHist();});document.querySelectorAll("[data-histmodo]").forEach(b=>b.addEventListener("click",()=>{hm=b.dataset.histmodo;renderHist();}));el("historialNavV2").addEventListener("click",ev=>{ev.preventDefault();el("registroPanelV2").hidden=true;el("configPanelV2").hidden=true;el("historialPanelV2").hidden=false;el("registroNavV2").removeAttribute("aria-current");el("configNavV2").setAttribute("aria-pressed","false");el("historialNavV2").setAttribute("aria-current","page");const u=hu.value||ubicacionPrincipal.value;const d=hd.value;const a=ha.value;opciones(hu,opcionesU(),u);opciones(hd,opcionesD(hu.value),d);hd.disabled=!hu.value;opciones(ha,[...new Set(analitos.filter(a=>a.u===hu.value&&a.d===hd.value).map(a=>a.nombre))].map(n=>[n,n]),a);ha.disabled=!hd.value;renderHist();});
   selector.addEventListener("change", presentar);
   actualizarPrincipal();
+  const contenido = el("qc-contenido");
+  const observar = new MutationObserver(()=>{if(!contenido.hidden) void cargarCatalogos();});
+  observar.observe(contenido,{attributes:true,attributeFilter:["hidden"]});
+  if(!contenido.hidden) void cargarCatalogos();
 })();
