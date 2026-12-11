@@ -35,16 +35,40 @@ function prepararDatos(ciclo, mediciones, corridas, corridaId) {
     else destacados.push(resultados.at(-1).medicionId);
     return {prueba:mediciones[0].prueba,equipo:mediciones[0].equipo,nivelControl:ciclo.nivelControl,lote:ciclo.loteControl,version:p.version,media:p.media,desviacionEstandar:p.desviacionEstandar,resultados,alertas,etapa:'seguimiento',medicionesDestacadas:destacados};
 }
-async function generarGraficaCiclo(cicloId, corridaId) {
+// preparar datos iniciales sin activar parametros ni reglas westgard
+function prepararPreliminar(ciclo, mediciones, corridas, corridaId) {
+    exigir(mediciones.length, 'El ciclo no tiene mediciones iniciales disponibles.',404);
+    const mapa = new Map(corridas.map(c=>[String(c._id),c]));
+    const resultados = [], destacados = [];
+    for (const m of mediciones) {
+        exigir(igual(m.cicloEstadisticoId,ciclo._id) && m.claveEstadistica===ciclo.claveEstadistica && m.nivelControl===ciclo.nivelControl && m.lote===ciclo.loteControl && ['departamentoId','analitoId','equipoId','versionConfiguracion'].every(k=>igual(m[k],ciclo[k])) && m.tipoMedicion==='inicial' && ['valida','pendiente_revision'].includes(m.estado) && Number.isFinite(m.valor) && m.fecha instanceof Date && Number.isFinite(m.fecha.getTime()), 'Medicion inicial inconsistente.');
+        const c=mapa.get(String(m.corridaId));
+        const control=c?.controles?.find(n=>n.nivelControl===ciclo.nivelControl);
+        exigir(control && igual(control.cicloEstadisticoId,ciclo._id) && control.claveEstadistica===ciclo.claveEstadistica && control.loteControl===ciclo.loteControl && ['departamentoId','analitoId','equipoId','versionConfiguracion'].every(k=>igual(c[k],ciclo[k])), 'Corrida inicial inconsistente.');
+        resultados.push({medicionId:String(m._id),fecha:m.fecha,valor:m.valor,estado:m.estado});
+        if (igual(m.corridaId,corridaId)) destacados.push(String(m._id));
+    }
+    if (corridaId) exigir(destacados.length,'La corrida no pertenece al conjunto inicial.',404);
+    else destacados.push(resultados.at(-1).medicionId);
+    const valores=resultados.filter(m=>m.estado==='valida').map(m=>m.valor);
+    let media=0, m2=0;
+    valores.forEach((v,i)=>{const delta=v-media; media+=delta/(i+1); m2+=delta*(v-media);});
+    const de=valores.length>1 ? Math.sqrt(m2/(valores.length-1)) : null;
+    const sinLimites=!(Number.isFinite(media) && Number.isFinite(de) && de>0);
+    const pendientes=resultados.length-valores.length;
+    return {prueba:mediciones[0].prueba,equipo:mediciones[0].equipo,nivelControl:ciclo.nivelControl,lote:ciclo.loteControl,media:valores.length?media:null,desviacionEstandar:de,resultados,alertas:[],etapa:'preliminar',sinLimites,medicionesDestacadas:destacados,notaPreliminar:`${valores.length} validas / 20 requeridas | No usar para aceptacion | ${sinLimites?'Sin limites calculables':'Limites descriptivos'}${pendientes?' | Morado: pendiente de revision':''}`};
+}
+async function generarGraficaCiclo(cicloId, corridaId, etapa = 'seguimiento') {
     exigir(idValido(cicloId) && (corridaId === undefined || idValido(corridaId)), 'Identificador invalido.',400);
+    exigir(['seguimiento','preliminar'].includes(etapa),'Etapa invalida.',400);
     const base = validarEntornoCCI_V2();
     exigir(mongoose.connection.readyState===1 && mongoose.connection.name===base,'Base no autorizada.',403);
     const ciclo = await Ciclo.findById(cicloId).lean();
     exigir(ciclo && ciclo.esquema===ESQUEMA_POR_NIVEL,'Ciclo independiente no encontrado.',404);
     const filtro = construirConsultaEstadistica({...ciclo,cicloEstadisticoId:ciclo._id,lote:ciclo.loteControl});
-    const mediciones = await Medicion.find({...filtro,lote:ciclo.loteControl,tipoMedicion:'seguimiento',estado:'valida'}).sort({fecha:1,ordenAnalitico:1,_id:1}).lean();
+    const mediciones = await Medicion.find({...filtro,lote:ciclo.loteControl,tipoMedicion:etapa==='preliminar'?'inicial':'seguimiento',estado:etapa==='preliminar'?{$in:['valida','pendiente_revision']}:'valida'}).sort({fecha:1,ordenAnalitico:1,_id:1}).lean();
     const corridas = await Corrida.find({_id:{$in:mediciones.map(m=>m.corridaId)}}).lean();
-    const datos = prepararDatos(ciclo,mediciones,corridas,corridaId);
+    const datos = (etapa==='preliminar'?prepararPreliminar:prepararDatos)(ciclo,mediciones,corridas,corridaId);
     return {imagen:await generarGraficaLeveyJennings(datos),total:datos.resultados.length};
 }
-module.exports = {generarGraficaCiclo,prepararDatos};
+module.exports = {generarGraficaCiclo,prepararDatos,prepararPreliminar};

@@ -23,16 +23,19 @@ async function generarGraficaLeveyJennings(datos) {
     resultados,
     alertas = [],
     medicionesDestacadas = [],
-    etapa = "inicial"
+    etapa = "inicial",
+    sinLimites = false,
+    notaPreliminar = ""
   } = datos;
 
   // validar los parametros estadisticos
 
-  if (
+  if (sinLimites && etapa !== "preliminar") throw new Error("Modo sin limites no permitido.");
+  if (!sinLimites && (
     !Number.isFinite(media) ||
     !Number.isFinite(desviacionEstandar) ||
     desviacionEstandar <= 0
-  ) {
+  )) {
     throw new Error(
       "Los parametros estadisticos no son validos."
     );
@@ -105,7 +108,7 @@ const coloresGrafica = medicionUnica
 
   // calcular los limites de control
 
-  const limites = {
+  const limites = sinLimites ? null : {
     menos3DE: calcularLimiteControlDecimal(media, desviacionEstandar, -3).toNumber(),
     menos2DE: calcularLimiteControlDecimal(media, desviacionEstandar, -2).toNumber(),
     menos1DE: calcularLimiteControlDecimal(media, desviacionEstandar, -1).toNumber(),
@@ -115,11 +118,11 @@ const coloresGrafica = medicionUnica
     mas3DE: calcularLimiteControlDecimal(media, desviacionEstandar, 3).toNumber()
   };
 
-  if (
+  if (!sinLimites && (
     Object.values(limites).some(
       limite => !Number.isFinite(limite)
     ) || new Set(Object.values(limites)).size !== 7
-  ) {
+  )) {
     throw new Error(
       "Los limites de control no son validos."
     );
@@ -155,6 +158,7 @@ const coloresGrafica = medicionUnica
 
   const colores = resultados.map(resultado => {
 
+    if (etapa === "preliminar" && resultado.estado === "pendiente_revision") return "#9333ea";
     const id = resultado.medicionId
       ? String(resultado.medicionId)
       : null;
@@ -185,17 +189,17 @@ const coloresGrafica = medicionUnica
   // calcular los limites visibles del eje vertical
 
   const minimo = Math.min(
-    limites.menos3DE,
+    ...(sinLimites ? [] : [limites.menos3DE]),
     ...valores
   );
 
   const maximo = Math.max(
-    limites.mas3DE,
+    ...(sinLimites ? [] : [limites.mas3DE]),
     ...valores
   );
 
   const margen = Math.max(
-    desviacionEstandar * 0.5,
+    sinLimites ? Math.max(Math.abs(maximo), Math.abs(minimo), 1) * 0.05 : desviacionEstandar * 0.5,
     (maximo - minimo) * 0.05
   );
 
@@ -244,7 +248,7 @@ const linea = valor =>
   // preparar la identificacion de la grafica
 
   const titulo = [
-    "Gráfica Levey-Jennings",
+    etapa === "preliminar" ? "Gráfica preliminar - no validada" : "Gráfica Levey-Jennings",
     prueba || "Control",
     nivelControl
   ].filter(Boolean).join(" - ");
@@ -255,7 +259,7 @@ const linea = valor =>
     version ? `Versión: ${version}` : null,
     etapa === "seguimiento"
       ? "Seguimiento"
-      : "Conjunto inicial"
+      : etapa === "preliminar" ? notaPreliminar : "Conjunto inicial"
   ].filter(Boolean).join(" | ");
 
   // configurar la grafica
@@ -292,7 +296,7 @@ pointBorderColor: medicionUnica
           order: 1
         },
 
-        crearLineaControl(
+        ...(!sinLimites ? [crearLineaControl(
           "+3 DE",
           limites.mas3DE,
           "#dc2626"
@@ -333,7 +337,7 @@ pointBorderColor: medicionUnica
           "-3 DE",
           limites.menos3DE,
           "#dc2626"
-        )
+        )] : [])
 
       ]
 
