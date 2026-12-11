@@ -1,4 +1,14 @@
 const mongoose = require("mongoose");
+const { recuperarCronologiaPorNivel } = require("./recuperacionWestgardPorNivel");
+
+// conservar el mapa de lotes sin introducir un lote global
+function identidadLotes(datos) {
+  return datos.lotesPorNivel ? { lotesPorNivel: datos.lotesPorNivel } : { lote: datos.lote };
+}
+
+const { construirConsultaEstadistica } = require("./consultasEstadisticasCCI_V2");
+const { validarIdentidadEstadisticaCCI_V2 } = require("./validarIdentidadEstadisticaCCI_V2");
+const { validarIdentidadesPorNivel } = require("./identidadesCorridaPorNivel");
 
 const Medicion = require("../models/medicion");
 
@@ -23,6 +33,7 @@ async function obtenerHistorialCompatibleWestgard({
   version,
   fechaCorrida,
   limite = 11,
+  identidad = null,
   session = null,
 } = {}) {
   // validar los campos de identificacion
@@ -104,6 +115,15 @@ async function obtenerHistorialCompatibleWestgard({
       $lt: fecha,
     },
   };
+
+  // aislar el historial por identidad cuando se proporciona
+  if (identidad !== null) {
+    const validada = validarIdentidadEstadisticaCCI_V2(identidad);
+    if (validada.nivelControl && validada.nivelControl !== nivelControl.trim() || validada.loteControl !== lote.trim()) throw new Error("Identidad historica incompatible.");
+    Object.assign(filtro, construirConsultaEstadistica({ ...validada, nivelControl }));
+  } else {
+    filtro.claveEstadistica = null;
+  }
 
   // preparar la consulta a mongodb
   const consulta = Medicion.find(filtro)
@@ -237,6 +257,12 @@ function validarMedicionesHistoricasWestgard({ historial, parametros } = {}) {
     // validar la estructura de la medicion
     if (!medicion || typeof medicion !== "object") {
       throw new Error("Se encontro una medicion historica invalida.");
+    }
+
+    if (parametros.claveEstadistica != null) {
+      const esperada = validarIdentidadEstadisticaCCI_V2(parametros);
+      const encontrada = validarIdentidadEstadisticaCCI_V2(medicion);
+      if (esperada.claveEstadistica !== encontrada.claveEstadistica) throw new Error("Medicion de otro ciclo estadistico.");
     }
 
     // validar el identificador de medicion
@@ -512,7 +538,13 @@ async function validarCorridasHistoricasWestgard({
     }
 
     // validar la identidad de la corrida
-    const camposIdentidad = ["prueba", "lote", "equipo"];
+    const independiente = Array.isArray(corrida.controles) && corrida.controles.length > 0;
+    if (independiente) {
+      const mapa = validarIdentidadesPorNivel(corrida, corrida.niveles.map(n => n.nombre));
+      const identidad = validarIdentidadEstadisticaCCI_V2(medicion);
+      if (mapa.get(medicion.nivelControl)?.claveEstadistica !== identidad.claveEstadistica) throw new Error("Corrida de otro ciclo estadistico.");
+    }
+    const camposIdentidad = independiente ? ["prueba", "equipo"] : ["prueba", "lote", "equipo"];
 
     for (const campo of camposIdentidad) {
       if (corrida[campo] !== medicion[campo]) {
@@ -816,6 +848,8 @@ async function prepararHistorialPorNivelWestgard({
 
     version: parametros.version,
 
+    identidad: parametros.claveEstadistica != null ? parametros : null,
+
     fechaCorrida,
 
     limite,
@@ -972,7 +1006,10 @@ async function recuperarHistorialMultinivelWestgard({
   // obtener la identidad de referencia
   const referencia = parametrosPorNivel[0];
 
-  const camposIdentidad = ["prueba", "lote", "equipo"];
+  const identidades = parametrosPorNivel.map(p => p.claveEstadistica != null ? validarIdentidadEstadisticaCCI_V2(p) : null);
+  const independiente = identidades.some(i => i?.esquema === "cci-v2-4");
+  if (independiente && (identidades.some(i => i?.esquema !== "cci-v2-4" || ["departamentoId", "analitoId", "equipoId", "versionConfiguracion"].some(c => i[c] !== identidades[0][c])) || new Set(identidades.map(i => i.cicloEstadisticoId)).size !== identidades.length)) throw new Error("Identidades estadisticas incompatibles.");
+  const camposIdentidad = independiente ? ["prueba", "equipo"] : ["prueba", "lote", "equipo"];
 
   // preparar los conjuntos para detectar duplicados
   const nivelesRegistrados = new Set();
@@ -1070,7 +1107,7 @@ async function recuperarHistorialMultinivelWestgard({
 
     prueba: referencia.prueba,
 
-    lote: referencia.lote,
+    ...(independiente ? { lotesPorNivel: Object.fromEntries(parametrosPorNivel.map(p => [p.nivelControl, p.lote])), identidades } : { lote: referencia.lote }),
 
     equipo: referencia.equipo,
 
@@ -1162,6 +1199,12 @@ async function obtenerCronologiaCorridasWestgard({
   }
 
   // consultar todas las corridas del intervalo
+  if (historialMultinivel.lotesPorNivel) {
+    const ids = historialMultinivel.identidades;
+    const corrida = { ...Object.fromEntries(["departamentoId", "analitoId", "equipoId", "versionConfiguracion"].map(c => [c, ids[0][c]])), fechaCorrida: historialMultinivel.fechaCorrida, niveles: ids.map(i => ({ nombre: i.nivelControl })), controles: ids.map(i => ({ nivelControl: i.nivelControl, loteControl: i.loteControl, cicloEstadisticoId: i.cicloEstadisticoId, claveEstadistica: i.claveEstadistica })) };
+    const resultados = await recuperarCronologiaPorNivel({ corrida, nivelesSeguimiento: historialMultinivel.nivelesControl, session, modeloCorrida: CorridaControl });
+    return { cronologiaRecuperada: true, prueba: historialMultinivel.prueba, equipo: historialMultinivel.equipo, fechaCorridaActual: historialMultinivel.fechaCorrida, ordenEntreCorridasDeterminado: true, corridas: resultados.map(r => r.corrida).reverse(), compatibilidadPorCorrida: new Map(resultados.map(r => [String(r.corrida._id), r])) };
+  }
   const consulta = CorridaControl.find({
     prueba: historialMultinivel.prueba,
 
@@ -1386,13 +1429,13 @@ function verificarContinuidadPorNivelWestgard({
     }
 
     // detectar un cambio de lote
-    if (corrida.lote !== historialPorNivel.lote) {
+    if (cronologia.compatibilidadPorCorrida ? !cronologia.compatibilidadPorCorrida.get(corridaId)?.niveles.find(n => n.nivelControl === nivelControl)?.compatible : corrida.lote !== historialPorNivel.lote) {
       interrupcion = {
         corridaId,
 
         fecha,
 
-        motivo: "cambio_de_lote",
+        motivo: cronologia.compatibilidadPorCorrida?.get(corridaId)?.niveles.find(n => n.nivelControl === nivelControl)?.motivo || "cambio_de_lote",
 
         loteEncontrado: corrida.lote,
 
@@ -1552,7 +1595,7 @@ function verificarContinuidadMultinivelWestgard({
     // validar la identidad del nivel
     if (
       !historialPorNivel ||
-      historialPorNivel.lote !== historialMultinivel.lote ||
+      historialPorNivel.lote !== (historialMultinivel.lotesPorNivel ? historialMultinivel.lotesPorNivel[historialPorNivel.nivelControl] : historialMultinivel.lote) ||
       !["Nivel 1", "Nivel 2", "Nivel 3"].includes(
         historialPorNivel.nivelControl,
       )
@@ -1630,7 +1673,7 @@ function verificarContinuidadMultinivelWestgard({
 
     prueba: historialMultinivel.prueba,
 
-    lote: historialMultinivel.lote,
+    ...identidadLotes(historialMultinivel),
 
     equipo: historialMultinivel.equipo,
 
@@ -1791,7 +1834,7 @@ function prepararHistorialCombinadoWestgard({
   const configuracion = configuraciones[totalNiveles].map((regla) => ({
     ...regla,
     corridasRequeridas:
-      1 + Math.ceil((regla.medicionesRequeridas - 1) / totalMedicionesActuales),
+      Math.ceil(regla.medicionesRequeridas / totalMedicionesActuales),
   }));
 
   // calcular el maximo de corridas anteriores
@@ -1837,7 +1880,7 @@ function prepararHistorialCombinadoWestgard({
     // comprobar la etapa de la corrida
     if (corrida.tipoCorrida !== "seguimiento") {
       motivo = "tipo_corrida_incompatible";
-    } else if (corrida.lote !== continuidadMultinivel.lote) {
+    } else if (cronologia.compatibilidadPorCorrida ? !cronologia.compatibilidadPorCorrida.get(corridaId)?.combinada : corrida.lote !== continuidadMultinivel.lote) {
       motivo = "cambio_de_lote";
     } else if (
       !Array.isArray(corrida.niveles) ||
@@ -1998,7 +2041,7 @@ function prepararHistorialCombinadoWestgard({
 
     prueba: continuidadMultinivel.prueba,
 
-    lote: continuidadMultinivel.lote,
+    ...identidadLotes(continuidadMultinivel),
 
     equipo: continuidadMultinivel.equipo,
 
@@ -2197,6 +2240,21 @@ function prepararMedicionesActualesWestgard({
 
   const referencia = parametrosPorNivel[0];
 
+  // validar el esquema y la identidad de los parametros actuales
+  const identidades = parametrosPorNivel.map(p => p.claveEstadistica != null
+    ? validarIdentidadEstadisticaCCI_V2(p) : null);
+  const independiente = identidades.some(i => i?.esquema === "cci-v2-4");
+  if (independiente && identidades.some(i => i?.esquema !== "cci-v2-4")) {
+    throw new Error("No se permiten esquemas estadisticos mezclados.");
+  }
+  if (independiente && identidades.some(i =>
+    ["departamentoId", "analitoId", "equipoId", "versionConfiguracion"].some(c => i[c] !== identidades[0][c]))) {
+    throw new Error("Identidades estadisticas incompatibles.");
+  }
+  if (independiente && new Set(identidades.map(i => i.cicloEstadisticoId)).size !== identidades.length) {
+    throw new Error("Ciclo compartido entre niveles.");
+  }
+
   // transformar las mediciones actuales
   const mediciones = medicionesActuales.map((medicion) => {
     // validar la estructura de la medicion
@@ -2281,12 +2339,24 @@ function prepararMedicionesActualesWestgard({
         typeof medicion[campo] !== "string" ||
         !medicion[campo].trim() ||
         medicion[campo] !== parametros[campo] ||
-        medicion[campo] !== referencia[campo]
+        (!(independiente && campo === "lote") && medicion[campo] !== referencia[campo])
       ) {
         throw new Error(
           `El campo ${campo} no coincide con los parametros objetivos.`,
         );
       }
+    }
+
+    // verificar la identidad propia de cada medicion
+    if (independiente) {
+      const esperada = validarIdentidadEstadisticaCCI_V2(parametros);
+      const encontrada = validarIdentidadEstadisticaCCI_V2(medicion);
+      if (esperada.claveEstadistica !== encontrada.claveEstadistica ||
+          esperada.nivelControl !== medicion.nivelControl || esperada.loteControl !== medicion.lote) {
+        throw new Error("Medicion de otro ciclo estadistico.");
+      }
+    } else if (medicion.claveEstadistica != null && validarIdentidadEstadisticaCCI_V2(medicion).esquema === "cci-v2-4") {
+      throw new Error("Medicion con esquema estadistico incompatible.");
     }
 
     // comprobar la fecha de la medicion
@@ -2381,7 +2451,7 @@ function prepararMedicionesActualesWestgard({
 
     prueba: referencia.prueba,
 
-    lote: referencia.lote,
+    ...(independiente ? { lotesPorNivel: Object.fromEntries(parametrosPorNivel.map(p => [p.nivelControl, p.lote])) } : { lote: referencia.lote }),
 
     equipo: referencia.equipo,
 
@@ -2456,6 +2526,8 @@ function integrarHistorialesWestgard({
     }
   }
 
+  // comprobar los lotes declarados en las tres estructuras
+  if ([continuidadMultinivel, historialCombinado].some(h => Boolean(h.lotesPorNivel) !== Boolean(actual.lotesPorNivel) || (actual.lotesPorNivel && (Object.keys(h.lotesPorNivel).length !== Object.keys(actual.lotesPorNivel).length || Object.entries(actual.lotesPorNivel).some(([n, lote]) => h.lotesPorNivel[n] !== lote))))) throw new Error("Lotes por nivel incompatibles.");
   // comprobar la cantidad de mediciones actuales
   if (
     ![1, 2, 3].includes(actual.totalNiveles) ||
@@ -2697,7 +2769,7 @@ function integrarHistorialesWestgard({
 
     prueba: actual.prueba,
 
-    lote: actual.lote,
+    ...identidadLotes(actual),
 
     equipo: actual.equipo,
 

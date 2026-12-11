@@ -1,3 +1,4 @@
+const { ESQUEMA_POR_NIVEL } = require('./identidadEstadisticaCCI_V2');
 const { validarIdentidadEstadisticaCCI_V2, tieneIdentidadEstadisticaCCI_V2 } = require('./validarIdentidadEstadisticaCCI_V2');
 
 // construir filtros exclusivos para un conjunto estadistico
@@ -8,6 +9,10 @@ function construirConsultaEstadistica(datos, { porNivel = true } = {}) {
     const filtro = {};
     if (process.env.CCI_V2_ENABLED === 'true' || tieneIdentidadEstadisticaCCI_V2(datos)) {
         const identidad = validarIdentidadEstadisticaCCI_V2(datos);
+        // impedir que una identidad individual se utilice como identidad global
+        if (identidad.esquema === ESQUEMA_POR_NIVEL && !porNivel) {
+            throw Object.assign(new Error('La consulta multinivel requiere identidades independientes.'), { status: 400 });
+        }
         filtro.claveEstadistica = identidad.claveEstadistica;
         filtro.cicloEstadisticoId = identidad.cicloEstadisticoId;
         filtro.departamentoId = identidad.departamentoId;

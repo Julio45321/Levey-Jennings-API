@@ -1,4 +1,4 @@
-const assert = require("node:assert/strict");
+﻿const assert = require("node:assert/strict");
 
 const mongoose = require("mongoose");
 
@@ -275,7 +275,7 @@ ejecutarPrueba(
 
             () => prepararMedicionesActualesWestgard(datos),
 
-            /entre una y tres mediciones/
+            /entre una y seis mediciones/
 
         );
     }

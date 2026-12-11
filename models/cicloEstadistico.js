@@ -1,7 +1,9 @@
 const mongoose = require("mongoose");
 
 const {
-    generarIdentidadEstadistica
+    generarIdentidadEstadistica,
+    ESQUEMA_ANTERIOR,
+    ESQUEMA_POR_NIVEL
 } = require("../utils/identidadEstadisticaCCI_V2");
 
 const { Schema } = mongoose;
@@ -31,6 +33,18 @@ const cicloEstadisticoSchema = new Schema({
         immutable: true
     },
 
+    esquema: {
+        type: String,
+        enum: [ESQUEMA_ANTERIOR, ESQUEMA_POR_NIVEL],
+        immutable: true
+    },
+    nivelControl: {
+        type: String,
+        enum: ["Nivel 1", "Nivel 2", "Nivel 3"],
+        required: function () { return this.esquema === ESQUEMA_POR_NIVEL; },
+        trim: true,
+        immutable: true
+    },
     loteControl: {
         type: String,
         required: true,
@@ -129,7 +143,9 @@ const cicloEstadisticoSchema = new Schema({
     timestamps: true,
     collection: "ciclosEstadisticos",
     strict: "throw",
-    optimisticConcurrency: true
+    optimisticConcurrency: true,
+    autoCreate: false,
+    autoIndex: false
 });
 
 // validar la identidad estadistica del ciclo
@@ -138,7 +154,13 @@ cicloEstadisticoSchema.pre("validate", function () {
 
     try {
 
+        const esquema = this.esquema ?? ESQUEMA_ANTERIOR;
+        if (esquema === ESQUEMA_ANTERIOR && this.nivelControl != null) {
+            throw new Error("El ciclo anterior no debe tener un nivel independiente.");
+        }
         const identidad = generarIdentidadEstadistica({
+            esquema,
+            nivelControl: this.nivelControl,
             departamentoId: String(this.departamentoId),
             analitoId: String(this.analitoId),
             equipoId: String(this.equipoId),
@@ -254,26 +276,27 @@ cicloEstadisticoSchema.index(
     }
 );
 
-// impedir numeros de ciclo duplicados por analito
+// impedir numeros de ciclo duplicados por analito y nivel
 
 cicloEstadisticoSchema.index(
     {
         analitoId: 1,
+        nivelControl: 1,
         numeroCiclo: 1
     },
     {
         unique: true,
-        name: "cci_v2_numero_ciclo_unico"
+        name: "cci_v2_numero_ciclo_nivel_unico"
     }
 );
 
-// permitir un solo ciclo activo por analito
+// permitir un solo ciclo activo por analito y nivel
 
 cicloEstadisticoSchema.index(
-    { analitoId: 1 },
+    { analitoId: 1, nivelControl: 1 },
     {
         unique: true,
-        name: "cci_v2_ciclo_activo_unico",
+        name: "cci_v2_ciclo_activo_nivel_unico",
         partialFilterExpression: {
             activo: true
         }

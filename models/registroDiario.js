@@ -1,4 +1,5 @@
 const { validarIdentidadEstadisticaCCI_V2, tieneIdentidadEstadisticaCCI_V2 } = require("../utils/validarIdentidadEstadisticaCCI_V2");
+const { validarIdentidadesPorNivel } = require("../utils/identidadesCorridaPorNivel");
 const mongoose = require('mongoose');
 const { Schema } = mongoose;
 const id = ref => ({ type: Schema.Types.ObjectId, ref, required: true });
@@ -16,6 +17,11 @@ const reactivoSchema = new Schema({
     reactivoId: id('Reactivo'), nombre: texto(150), codigoReactivo: texto(100),
     fechaCaducidad: { type: Date, required: true },
     fechaApertura: { type: Date, default: null }
+}, opciones);
+const controlSchema = new Schema({
+    nivelControl: { type: String, required: true, enum: ['Nivel 1','Nivel 2','Nivel 3'] },
+    loteControl: texto(100), cicloEstadisticoId: id('CicloEstadistico'),
+    claveEstadistica: { type: String, required: true, match: /^[a-f0-9]{64}$/ }
 }, opciones);
 const filaSchema = new Schema({
     analitoId: id('Analito'), equipoId: id('Equipo'),
@@ -50,6 +56,7 @@ const filaSchema = new Schema({
         validate: v => Array.isArray(v) && v.length >= 1 && v.length <= 3 && v.every(n => n && n.nivelControl && n.tipoNivel) && new Set(v.map(n => n.nivelControl)).size === v.length },
     medicionesPorNivel: { type: Number, required: true, enum: [1,2] },
     estado: { type: String, enum: ['pendiente','registrado'], default: 'pendiente', required: true },
+    controles: { type: [controlSchema], default: [] },
     reactivos: { type: [reactivoSchema], default: [] },
     loteControl: { type: String, trim: true, maxlength: 100, default: null },
     corridaId: { type: Schema.Types.ObjectId, ref: 'CorridaControl', default: null },
@@ -85,7 +92,11 @@ registroSchema.pre('validate', function () {
         if (new Set(reactivos.map(r => String(r?.reactivoId))).size !== reactivos.length) this.invalidate(`analitos.${i}.reactivos`, 'Reactivo duplicado.');
         if (f.estado === 'registrado') {
             // reconstruir la identidad a partir de la jornada y la fila
-            if (f.cicloEstadisticoId != null || f.claveEstadistica != null ||
+            if (f.controles?.length) {
+                try {
+                    validarIdentidadesPorNivel({ ...f.toObject(), departamentoId: this.departamentoId }, f.nivelesControl.map(n => n.nivelControl));
+                } catch (error) { this.invalidate(`analitos.${i}.controles`, error.message); }
+            } else if (f.cicloEstadisticoId != null || f.claveEstadistica != null ||
                 f.versionConfiguracion != null || process.env.CCI_V2_ENABLED === "true") {
                 try {
                     validarIdentidadEstadisticaCCI_V2({
@@ -101,7 +112,7 @@ registroSchema.pre('validate', function () {
                     this.invalidate(`analitos.${i}.claveEstadistica`, error.message);
                 }
             }
-            if (!f.corridaId || !f.registradoPor || !f.fechaCaptura || !f.loteControl || !reactivos.length) this.invalidate(`analitos.${i}.estado`, 'Registro incompleto.');
+            if (!f.corridaId || !f.registradoPor || !f.fechaCaptura || (!f.loteControl && !f.controles?.length) || !reactivos.length) this.invalidate(`analitos.${i}.estado`, 'Registro incompleto.');
             if (f.corridaId && corridas.has(String(f.corridaId))) this.invalidate('analitos', 'Corrida duplicada.');
             if (f.corridaId) corridas.add(String(f.corridaId));
               } else if (
@@ -110,6 +121,7 @@ registroSchema.pre('validate', function () {
             f.fechaCaptura ||
             f.loteControl ||
             reactivos.length ||
+            f.controles?.length ||
             f.claveEstadistica !== null ||
             f.cicloEstadisticoId !== null
         ) {

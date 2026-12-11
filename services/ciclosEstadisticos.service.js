@@ -5,7 +5,9 @@ const CicloEstadistico = require(
 );
 
 const {
-    generarIdentidadEstadistica
+    generarIdentidadEstadistica,
+    ESQUEMA_ANTERIOR,
+    ESQUEMA_POR_NIVEL
 } = require("../utils/identidadEstadisticaCCI_V2");
 
 const {
@@ -81,7 +83,8 @@ function determinarMotivoCambio(actual, identidad) {
         String(actual.analitoId) !==
             identidad.analitoId ||
         String(actual.equipoId) !==
-            identidad.equipoId
+            identidad.equipoId ||
+        (actual.nivelControl ?? null) !== (identidad.nivelControl ?? null)
     ) {
         throw errorServicio(
             409,
@@ -120,6 +123,8 @@ function prepararIdentidad(datos, cicloId) {
     try {
 
         return generarIdentidadEstadistica({
+            esquema: datos.nivelControl == null ? ESQUEMA_ANTERIOR : ESQUEMA_POR_NIVEL,
+            nivelControl: datos.nivelControl,
             departamentoId: datos.departamentoId,
             analitoId: datos.analitoId,
             equipoId: datos.equipoId,
@@ -181,20 +186,19 @@ async function obtenerOCrearCicloEstadistico({
         nuevoId
     );
 
-    // recuperar el ciclo activo
-
-    const actual = await CicloEstadistico.findOne({
+    // delimitar las consultas al nivel correspondiente
+    const filtroCiclo = {
         analitoId: identidad.analitoId,
-        activo: true
+        nivelControl: identidad.nivelControl ?? null
+    };
+    const incompatible = await CicloEstadistico.findOne({
+        analitoId: identidad.analitoId,
+        activo: true,
+        nivelControl: identidad.esquema === ESQUEMA_POR_NIVEL ? null : { $ne: null }
     }).session(session);
-
-    // recuperar el ultimo ciclo registrado
-
-    const ultimo = await CicloEstadistico.findOne({
-        analitoId: identidad.analitoId
-    })
-        .sort({ numeroCiclo: -1 })
-        .session(session);
+    if (incompatible) throw errorServicio(409, "Existe un ciclo activo de otro esquema. Se requiere una transicion controlada.");
+    const actual = await CicloEstadistico.findOne({ ...filtroCiclo, activo: true }).session(session);
+    const ultimo = await CicloEstadistico.findOne(filtroCiclo).sort({ numeroCiclo: -1 }).session(session);
 
     // comprobar la continuidad de los ciclos
 
@@ -299,6 +303,8 @@ async function obtenerOCrearCicloEstadistico({
     const nuevoCiclo = new CicloEstadistico({
 
         _id: nuevoId,
+        esquema: identidad.esquema,
+        nivelControl: identidad.nivelControl,
 
         departamentoId:
             identidad.departamentoId,
@@ -365,7 +371,7 @@ async function consultarCiclosEstadisticos(analitoId) {
     return CicloEstadistico.find({
         analitoId
     })
-        .sort({ numeroCiclo: -1 })
+        .sort({ nivelControl: 1, numeroCiclo: -1 })
         .lean();
 }
 

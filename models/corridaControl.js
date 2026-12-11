@@ -1,3 +1,4 @@
+const { validarIdentidadesPorNivel } = require("../utils/identidadesCorridaPorNivel");
 const { validarIdentidadEstadisticaCCI_V2, tieneIdentidadEstadisticaCCI_V2 } = require("../utils/validarIdentidadEstadisticaCCI_V2");
 const mongoose = require("mongoose");
 // importar la funcion de precision estadistica
@@ -77,10 +78,16 @@ const corridaControlSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    controles: { type: [new mongoose.Schema({
+      nivelControl: { type: String, required: true, enum: ["Nivel 1", "Nivel 2", "Nivel 3"] },
+      loteControl: { type: String, required: true, trim: true, maxlength: 100 },
+      cicloEstadisticoId: { type: mongoose.Schema.Types.ObjectId, required: true, ref: "CicloEstadistico" },
+      claveEstadistica: { type: String, required: true, match: /^[a-f0-9]{64}$/ }
+    }, { _id: false, strict: "throw" })], default: [], immutable: true },
     // lote del material de control
     lote: {
       type: String,
-      required: true,
+      required: function () { return !this.controles?.length; },
       trim: true,
     },
     // equipo utilizado
@@ -1039,7 +1046,7 @@ corridaControlSchema.pre("validate", function () {
       );
     }
     // validar el lote
-    if (parametro.lote !== this.lote) {
+    if (parametro.lote !== (this.controles?.length ? this.controles.find(c => c.nivelControl === parametro.nivelControl)?.loteControl : this.lote)) {
       this.invalidate(
         `${ruta}.lote`,
         "El lote no coincide con el lote de la corrida.",
@@ -1450,7 +1457,10 @@ corridaControlSchema.pre("validate", function () {
     if (!tieneIdentidadEstadisticaCCI_V2(this) &&
         !(this.isNew && process.env.CCI_V2_ENABLED === "true")) return;
     try {
-        validarIdentidadEstadisticaCCI_V2(this);
+        if (this.controles?.length) {
+            if (!this.registroDiarioId) throw new Error("Se requiere jornada para controles independientes.");
+            validarIdentidadesPorNivel(this, this.niveles.map(n => n.nombre));
+        } else validarIdentidadEstadisticaCCI_V2(this);
     } catch (error) {
         this.invalidate("claveEstadistica", error.message);
     }
@@ -1460,7 +1470,7 @@ corridaControlSchema.pre("validate", function () {
 corridaControlSchema.pre("validate", function () {
   const r = this.resumenDiana;
   if (r == null) return;
-  if (!this.claveEstadistica || !this.cicloEstadisticoId) {
+  if (!this.controles?.length && (!this.claveEstadistica || !this.cicloEstadisticoId)) {
     this.invalidate("resumenDiana", "Se requiere identidad estadistica CCI V2.");
   }
   const cantidades = [r.totalMediciones, r.dentroRango, r.debajoRango, r.encimaRango];
@@ -1476,6 +1486,6 @@ corridaControlSchema.pre("validate", function () {
   }
 });
 
-require("../utils/protegerTrazabilidadDiana").protegerTrazabilidadDiana(corridaControlSchema, ["cicloEstadisticoId", "claveEstadistica", "departamentoId", "analitoId", "equipoId", "versionConfiguracion", "registroDiarioId", "lote", "prueba", "equipo", "resumenDiana", "fechaCorrida", "N", "niveles", "numeroNiveles", "medicionesPorNivel"]);
+require("../utils/protegerTrazabilidadDiana").protegerTrazabilidadDiana(corridaControlSchema, ["controles", "cicloEstadisticoId", "claveEstadistica", "departamentoId", "analitoId", "equipoId", "versionConfiguracion", "registroDiarioId", "lote", "prueba", "equipo", "resumenDiana", "fechaCorrida", "N", "niveles", "numeroNiveles", "medicionesPorNivel"]);
 
 module.exports = mongoose.model("CorridaControl", corridaControlSchema);

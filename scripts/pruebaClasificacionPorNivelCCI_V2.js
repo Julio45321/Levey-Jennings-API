@@ -1,0 +1,31 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+const { createRequire } = require('node:module');
+const { generarIdentidadEstadistica, ESQUEMA_POR_NIVEL } = require('../utils/identidadEstadisticaCCI_V2');
+const archivo = path.resolve(__dirname, '../utils/integracionWestgard.js');
+const cargar = createRequire(archivo);
+const comun = { departamentoId:'a'.repeat(24), analitoId:'b'.repeat(24), equipoId:'c'.repeat(24), versionConfiguracion:1 };
+const niveles = [{nombre:'Nivel 1',tipo:'bajo',cantidadMediciones:2},{nombre:'Nivel 2',tipo:'normal',cantidadMediciones:2}];
+const controles = niveles.map((n,i)=>generarIdentidadEstadistica({...comun,esquema:ESQUEMA_POR_NIVEL,nivelControl:n.nombre,loteControl:'CTRL-'+i,cicloEstadisticoId:String(i+1).repeat(24)}));
+const llamadas = [];
+let activos = new Set();
+const modulo = {exports:{}};
+vm.runInNewContext(fs.readFileSync(archivo,'utf8'), {module:modulo, exports:modulo.exports, require:n=>{
+    if(n==='./parametrosControl') return {obtenerParametrosVigentes:async d=>{llamadas.push(d); if(!activos.has(d.nivelControl)) throw Object.assign(new Error('sin parametros'),{codigo:'PARAMETROS_NO_ACTIVOS'}); return {...d,fechaActivacion:new Date('2026-12-01T12:00:00Z')};}};
+    if(n==='./historialWestgard'||n==='./westgard') return {};
+    if(n==='./fechasLaboratorio') return {validarFechaCalendario:()=>true,obtenerFechaLaboratorio:d=>d?'2026-12-01':'2026-12-10'};
+    return cargar(n);
+}}, {filename:archivo});
+const {clasificarNivelesControl,ejecutarEvaluacionWestgard}=modulo.exports;
+const datos={...comun,controles,niveles,fechaCorrida:'2026-12-10'};
+(async()=>{
+    let r=await clasificarNivelesControl(datos); assert.equal(r.tipoCorrida,'inicial'); console.log('CORRECTO: inicial');
+    activos.add('Nivel 1'); r=await clasificarNivelesControl(datos); assert.equal(r.tipoCorrida,'mixta'); assert.equal(r.totalMedicionesSeguimiento,2); console.log('CORRECTO: mixta');
+    activos.add('Nivel 2'); r=await clasificarNivelesControl(datos); assert.equal(r.tipoCorrida,'seguimiento'); assert.equal(r.totalMedicionesSeguimiento,4); console.log('CORRECTO: seguimiento');
+    assert.ok(llamadas.every(d=>d.claveEstadistica===controles.find(c=>c.nivelControl===d.nivelControl).claveEstadistica)); console.log('CORRECTO: consultas independientes');
+    await assert.rejects(()=>clasificarNivelesControl({...datos,controles:[{...controles[0],claveEstadistica:controles[1].claveEstadistica},controles[1]]})); console.log('CORRECTO: clave intercambiada rechazada');
+    await assert.rejects(()=>ejecutarEvaluacionWestgard({clasificacion:r}),e=>e.codigo==='WESTGARD_POR_NIVEL_PENDIENTE'); console.log('CORRECTO: motor anterior bloqueado');
+    console.log({totalPruebas:6,pruebasExitosas:6,persistenciaRealizada:false});
+})().catch(e=>{console.error(e);process.exitCode=1;});

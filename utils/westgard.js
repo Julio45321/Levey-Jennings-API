@@ -2530,6 +2530,7 @@ function validarHistorialIntegradoWestgard(historialIntegrado) {
     prueba,
 
     lote,
+    lotesPorNivel,
 
     equipo,
 
@@ -2555,7 +2556,7 @@ function validarHistorialIntegradoWestgard(historialIntegrado) {
 
     prueba,
 
-    lote,
+    ...(lotesPorNivel === undefined ? { lote } : {}),
 
     equipo,
 
@@ -2607,6 +2608,15 @@ function validarHistorialIntegradoWestgard(historialIntegrado) {
     throw new Error(
       "El historial integrado contiene niveles de control invalidos.",
     );
+  }
+
+  // validar el lote declarado para cada nivel sin admitir identidad global ambigua
+  if (lotesPorNivel !== undefined) {
+    if (lote != null || !lotesPorNivel || typeof lotesPorNivel !== "object" || Array.isArray(lotesPorNivel) ||
+        Object.keys(lotesPorNivel).length !== totalNiveles || nivelesControl.some(nivel =>
+          !Object.hasOwn(lotesPorNivel, nivel) || typeof lotesPorNivel[nivel] !== "string" || !lotesPorNivel[nivel].trim())) {
+      throw new Error("Los lotes independientes no coinciden con los niveles de control.");
+    }
   }
 
   // comprobar que no existan niveles duplicados
@@ -2700,6 +2710,7 @@ function validarHistorialIntegradoWestgard(historialIntegrado) {
     prueba,
 
     lote,
+    lotesPorNivel,
 
     equipo,
 
@@ -2801,7 +2812,7 @@ function validarMedicionesIntracorridaIntegradasWestgard(historialIntegrado) {
     const camposIdentidad = ["prueba", "lote", "equipo"];
 
     for (const campo of camposIdentidad) {
-      if (medicion[campo] !== estructura[campo]) {
+      if (medicion[campo] !== (campo === "lote" && estructura.lotesPorNivel ? estructura.lotesPorNivel[medicion.nivelControl] : estructura[campo])) {
         throw new Error(
           `La medicion actual contiene un valor incompatible para ${campo}.`,
         );

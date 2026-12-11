@@ -37,6 +37,45 @@ async function prepararCicloDiana({ analitoId, loteControl, parametrosDiana = []
     return { ...resultado, parametrosDiana: parametros };
 }
 
+// coordinar ciclos independientes dentro de la transaccion del llamador
+async function prepararCiclosDianaPorNivel({ analitoId, controles, uid, session } = {}) {
+    const base = validarEntornoCCI_V2();
+    if (mongoose.connection.readyState !== 1 || mongoose.connection.name !== base) throw error('Base CCI V2 no disponible.', 503);
+    if (!session || !session.inTransaction() || session.client !== mongoose.connection.getClient()) throw error('Se requiere una transaccion activa de la base CCI V2.', 500);
+    if (typeof uid !== 'string' || !uid.trim() || uid.trim().length > 128) throw error('Usuario invalido.', 401);
+    if (typeof analitoId !== 'string' || !/^[a-f0-9]{24}$/i.test(analitoId)) throw error('Analito invalido.');
+    const analito = await Analito.findById(analitoId).session(session).lean();
+    if (!analito || analito.activo !== true) throw error('Analito no disponible.', 409);
+    const niveles = analito.nivelesControl.map(n => n.nivelControl);
+    if (!niveles.length || niveles.length > 3 || new Set(niveles).size !== niveles.length) throw error('Configuracion de niveles invalida.', 409);
+    if (!Array.isArray(controles) || controles.length !== niveles.length) throw error('Se requieren todos los niveles configurados.');
+    const entradas = new Map();
+    for (const control of controles) {
+        if (!control || typeof control !== 'object' || Array.isArray(control) || Object.keys(control).some(k => !['nivelControl','loteControl','parametrosDiana'].includes(k))) throw error('Control invalido.');
+        const { nivelControl, loteControl, parametrosDiana } = control;
+        if (!niveles.includes(nivelControl) || entradas.has(nivelControl)) throw error('Nivel duplicado o no configurado.');
+        if (typeof loteControl !== 'string' || !loteControl.trim() || loteControl.trim().length > 100) throw error('Lote invalido.');
+        if (parametrosDiana != null && validarDatosDiana(parametrosDiana).nivelControl !== nivelControl) throw error('Nivel DIANA incompatible.');
+        entradas.set(nivelControl, control);
+    }
+    const resultados = [];
+    for (const nivelControl of niveles) {
+        const control = entradas.get(nivelControl);
+        const resultado = await obtenerOCrearCicloEstadistico({ datos: { departamentoId: String(analito.departamentoId), analitoId: String(analito._id), equipoId: String(analito.equipoId), nivelControl, loteControl: control.loteControl.trim(), versionConfiguracion: analito.versionConfiguracion }, uid, session });
+        const cicloId = String(resultado.ciclo._id);
+        let parametroDiana;
+        if (resultado.cicloCreado) {
+            if (control.parametrosDiana == null) throw error('Se requieren valores DIANA del nuevo ciclo.', 409);
+            parametroDiana = await registrarParametrosDiana({ cicloId, datos: control.parametrosDiana, uid, session });
+        } else {
+            if (control.parametrosDiana != null) throw error('No se permite sustituir parametros vigentes.', 409);
+            parametroDiana = await obtenerParametrosDiana({ cicloId, nivelControl, session });
+        }
+        resultados.push({ nivelControl, ...resultado, parametroDiana });
+    }
+    return { niveles: resultados };
+}
+
 // confirmar solo si todas las operaciones terminan correctamente
 async function prepararCicloDianaTransaccional(datos = {}) {
     const base = validarEntornoCCI_V2();
@@ -48,4 +87,4 @@ async function prepararCicloDianaTransaccional(datos = {}) {
         await session.endSession();
     }
 }
-module.exports = { prepararCicloDiana, prepararCicloDianaTransaccional };
+module.exports = { prepararCicloDiana, prepararCicloDianaTransaccional, prepararCiclosDianaPorNivel };

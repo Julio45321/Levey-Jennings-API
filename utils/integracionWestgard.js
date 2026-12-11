@@ -1,3 +1,4 @@
+const { validarIdentidadesPorNivel } = require("./identidadesCorridaPorNivel");
 const { construirConsultaEstadistica } = require("./consultasEstadisticasCCI_V2");
 
 const {
@@ -114,7 +115,8 @@ async function clasificarNivelesControl(datos = {}) {
 
     // validar la identidad antes de consultar cualquier nivel
 
-    construirConsultaEstadistica(datos, { porNivel: false });
+    const identidades = datos.controles === undefined ? null : validarIdentidadesPorNivel(datos, Array.isArray(niveles) ? niveles.map(n => n.nombre) : []);
+    if (!identidades) construirConsultaEstadistica(datos, { porNivel: false });
 
     // validar la fecha de la corrida
 
@@ -207,7 +209,7 @@ const fechaActual = obtenerFechaLaboratorio();
         try {
 
             parametros = await obtenerParametrosVigentes({
-                ...datos,
+                ...(identidades ? identidades.get(nivel.nombre) : datos),
                 nivelControl: nivel.nombre,
                 session
             });
@@ -333,6 +335,7 @@ const fechaActivacion = obtenerFechaLaboratorio(
     return {
 
         clasificacionCompleta: true,
+        ...(identidades ? { identidadPorNivel: true } : {}),
 
         tipoCorrida,
 
@@ -410,6 +413,11 @@ async function ejecutarEvaluacionWestgard({
 
         };
 
+    }
+
+    // exigir transaccion para la evaluacion con identidades independientes
+    if (clasificacion.identidadPorNivel === true && (!session || !session.inTransaction())) {
+        throw Object.assign(new Error("Se requiere una transaccion activa."), { status: 409, codigo: "TRANSACCION_REQUERIDA" });
     }
 
     // validar las mediciones recibidas
@@ -618,9 +626,14 @@ async function ejecutarEvaluacionWestgard({
 
     // preparar las mediciones evaluadas
 
+    // conservar la ventana individual validada como evidencia por nivel
+    const medicionesParaEvidencia = clasificacion.identidadPorNivel === true
+        ? historialIntegrado.medicionesIndividuales
+        : evaluacion.medicionesEvaluadas;
+
     const medicionesEvaluadas =
 
-        evaluacion.medicionesEvaluadas.map(
+        medicionesParaEvidencia.map(
 
             medicion => ({
 

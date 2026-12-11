@@ -3,6 +3,8 @@ const Analisis = require('../models/analisis');
 const Medicion = require('../models/medicion');
 const ParametroControl = require('../models/parametroControl');
 const Ciclo = require('../models/cicloEstadistico');
+const { validarIdentidadEstadisticaCCI_V2 } = require('../utils/validarIdentidadEstadisticaCCI_V2');
+const { ESQUEMA_POR_NIVEL } = require('../utils/identidadEstadisticaCCI_V2');
 const { validarEntornoCCI_V2 } = require('../config/entornoCCI_V2');
 const { construirConsultaEstadistica } = require('../utils/consultasEstadisticasCCI_V2');
 function errorRegistroL4(status, mensaje, codigo = null) { return Object.assign(new Error(mensaje), {status, codigo}); }
@@ -27,7 +29,9 @@ function comprobarEntorno() {
 async function comprobarCiclo(doc, session) {
   comprobarEntorno();
   const i = identidad(doc);
-  const ciclo = await Ciclo.findOne({_id:i.cicloEstadisticoId, claveEstadistica:i.claveEstadistica, activo:true, departamentoId:i.departamentoId, analitoId:i.analitoId, equipoId:i.equipoId, versionConfiguracion:i.versionConfiguracion, loteControl:i.lote}).session(session || null).lean();
+  const identidadValidada = validarIdentidadEstadisticaCCI_V2(doc);
+  const filtroNivel = identidadValidada.esquema === ESQUEMA_POR_NIVEL ? {nivelControl: i.nivelControl} : {};
+  const ciclo = await Ciclo.findOne({...filtroNivel,_id:i.cicloEstadisticoId, claveEstadistica:i.claveEstadistica, activo:true, departamentoId:i.departamentoId, analitoId:i.analitoId, equipoId:i.equipoId, versionConfiguracion:i.versionConfiguracion, loteControl:i.lote}).session(session || null).lean();
   if (!ciclo) throw errorRegistroL4(409,'Ciclo estadistico no vigente.');
 }
 async function validarParametrosControl({
