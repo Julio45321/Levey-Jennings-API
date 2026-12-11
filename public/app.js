@@ -271,6 +271,17 @@
   let guardandoCapturaReal = false;
   let nivelesCaptura = {};
   let cantidadCaptura = 1;
+  const borradores = new Map();
+  let nivelVisible = "";
+  function guardarBorrador() {
+    if (!nivelVisible) return;
+    const d = new FormData(formulario);
+    const lote = el("loteV2").value.trim();
+    const cantidad = d.get("cantidad") || "1";
+    const mediciones = Array.from({length:Number(cantidad)},(_,i)=>d.get(`m${i+1}`)||"");
+    if (!mediciones.some(v=>v.trim()!=="")) { borradores.delete(nivelVisible); return; }
+    borradores.set(nivelVisible,{lote,modo:modoCaptura,cantidad,mediciones,valores:[d.get("min"),d.get("media"),d.get("max")],fecha:d.get("fecha")});
+  }
   let nivelPredeterminado = "1";
   let modoCaptura = "nuevo";
   let contexto = "";
@@ -295,6 +306,7 @@
   }
   function mostrarNivel() {
     const nivel = nivelSelect.value;
+    nivelVisible = nivel;
     const registro = modoCaptura === "buscar" ? registroActual() : null;
     botonFinalizar.hidden = true;
     botonFinalizar.disabled = !registro;
@@ -346,13 +358,21 @@
     }
     cantidad.addEventListener("change",mostrarMediciones);
     mostrarMediciones();
+    const b = borradores.get(nivel);
+    if (b && b.modo === modoCaptura && b.lote === el("loteV2").value.trim()) {
+      cantidad.value=b.cantidad; mostrarMediciones();
+      if (!registro) ["min","media","max","fecha"].forEach((k,i)=>formulario.elements.namedItem(k).value=i===3?b.fecha:b.valores[i]);
+      b.mediciones.forEach((v,i)=>formulario.elements.namedItem(`m${i+1}`).value=v);
+    }
+    actualizarTotal();
   }
   function cambiarModo(modo) {
+    guardarBorrador();
     modoCaptura = modo;
     el("modoNuevoV2").setAttribute("aria-pressed",String(modo === "nuevo"));
     el("modoBuscarV2").setAttribute("aria-pressed",String(modo === "buscar"));
     const reactivo = el("reactivoV2");
-    reactivo.value = reactivosReales.find(r=>r.activo && String(r.fechaCaducidad).slice(0,10)>el("fechaV2").textContent.split("/").reverse().join("-"))?.codigoReactivo || "";
+    reactivo.value = reactivo.value || reactivosReales.find(r=>r.activo && String(r.fechaCaducidad).slice(0,10)>el("fechaV2").textContent.split("/").reverse().join("-"))?.codigoReactivo || "";
     reactivo.readOnly = false;
     reactivo.placeholder = modo === "buscar" ? "Asignación automática" : "Introducir código de reactivo";
     const lote = document.createElement(modo === "buscar" ? "select" : "input");
@@ -366,15 +386,22 @@
     } else {
       lote.maxLength = 100;
       lote.placeholder = "Introducir nuevo lote";
-      lote.addEventListener("change",mostrarNivel);
+      
     }
     el("loteV2").replaceWith(lote);
     actualizarNiveles();
   }
-  nivelSelect.addEventListener("change",mostrarNivel);
+  nivelSelect.addEventListener("change",()=>{
+    guardarBorrador();
+    const b=borradores.get(nivelSelect.value);
+    if (b && b.modo===modoCaptura) el("loteV2").value=b.lote;
+    else if (modoCaptura==="nuevo") el("loteV2").value="";
+    mostrarNivel();
+  });
   el("modoNuevoV2").addEventListener("click",()=>cambiarModo("nuevo"));
   el("modoBuscarV2").addEventListener("click",()=>cambiarModo("buscar"));
   async function abrirCaptura(a,departamento,j) {
+    borradores.clear(); nivelVisible="";
     capturaReal = {a, departamento, j};
     nivelesCaptura = {...nombres, ...Object.fromEntries(a.nivelesControl.map(n=>[String(n.nivelControl).replace("Nivel ",""),`${n.nivelControl} - ${n.tipoNivel.toUpperCase()}`]))};
     nivelPredeterminado = String(a.nivelesControl[0]?.nivelControl || "Nivel 1").replace("Nivel ","");
@@ -383,6 +410,7 @@
     el("modoBuscarV2").disabled = true;
     lotesReales = new Map(); reactivosReales = [];
     formulario.reset();
+    nivelVisible="";
     cambiarModo("nuevo");
     el("tituloCapturaV2").textContent = `Captura de mediciones — ${a.nombre}`;
     el("contextoCapturaV2").textContent = `${nombreU(departamento.u)} · ${departamento.nombre} · ${a.equipo.nombre} · ${el("fechaV2").textContent}`;
@@ -400,7 +428,8 @@
     } catch(e) {el("errorCapturaV2").textContent=e.message+". Cierra y vuelve a abrir la captura.";}
   }
   function actualizarTotal() {
-    el("totalMedicionesV2").textContent = `Total de mediciones: ${formulario.elements.namedItem("cantidad")?.value || 0}`;
+    const otros=[...borradores].filter(([n])=>n!==nivelVisible);
+    el("totalMedicionesV2").textContent = `Total de mediciones: ${otros.reduce((a,[,b])=>a+Number(b.cantidad),0)+Number(formulario.elements.namedItem("cantidad")?.value||0)}${otros.length ? " · niveles conservados: "+otros.map(([n])=>n).join(", "):""}`;
   }
   el("cancelarCapturaV2").addEventListener("click",()=>dialogo.close());
   el("cerrarCapturaV2").addEventListener("click",()=>dialogo.close());
@@ -424,29 +453,23 @@
     el("avisoLoteV2").textContent = `Lote ${p.lote} finalizado en esta simulación. Introduce los nuevos parámetros DIANA.`;
     el("loteV2").focus();
   });
+  formulario.noValidate = true;
   formulario.addEventListener("submit",async evento=>{
     evento.preventDefault();
     const error = el("errorCapturaV2");
     error.textContent = "";
-    const nivel = nivelSelect.value;
-    const lote = el("loteV2").value.trim();
+    guardarBorrador();
     const reactivo = el("reactivoV2").value.trim();
-    if (!lote || !reactivo || !Object.hasOwn(nivelesCaptura,nivel)) { error.textContent = "Selecciona un lote, código y nivel válidos."; return; }
-    const datos = new FormData(formulario);
-    const valores = ["min","media","max"].map(k=>datos.get(k));
-    const fecha = datos.get("fecha");
-    if (modoCaptura === "buscar") {
-      const registro = registroActual();
-      if (!registro || registro.fecha !== fecha || valores.some((v,i)=>v !== String(registro.valores[i]))) { error.textContent = "El lote, nivel y parámetros DIANA no coinciden."; return; }
+    if (!reactivo || !borradores.size) {error.textContent="Introduce el código de reactivo y al menos una medición.";return;}
+    const controles=[], mediciones=[];
+    const valido=v=>typeof v==="string" && v.trim()!=="" && Number.isFinite(Number(v));
+    for (const [nivel,b] of borradores) {
+      const nivelControl=`Nivel ${nivel}`;
+      const [minimo,media,maximo]=b.valores.map(Number);
+      if (!b.lote || !b.valores.every(valido) || !(minimo<media && media<maximo) || !b.fecha || !["1","2"].includes(b.cantidad) || !b.mediciones.every(valido)) {error.textContent=`Revisa los datos incompletos de ${nivelControl}.`;return;}
+      controles.push({nivelControl,loteControl:b.lote,cantidadMediciones:Number(b.cantidad),...(b.modo==="nuevo"?{parametrosDiana:{nivelControl,minimo,media,maximo,fechaCaducidad:b.fecha}}:{})});
+      b.mediciones.forEach((v,i)=>mediciones.push({nivelControl,numeroMedicion:i+1,valor:Number(v)}));
     }
-    const cantidad = datos.get("cantidad");
-    const valido = v=>typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v));
-    if (!["1","2"].includes(cantidad) || !Array.from({length:Number(cantidad)},(_,i)=>datos.get(`m${i+1}`)).every(valido)) { error.textContent = "Revisa las mediciones."; return; }
-    const [min,media,max] = valores.map(Number);
-    if (!valores.every(valido) || !(min < media && media < max)) { error.textContent = "El mínimo debe ser menor que la media y la media menor que el máximo."; return; }
-    const partes = new Intl.DateTimeFormat("en-CA",{timeZone:"America/Mexico_City",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
-    const parte = tipo=>partes.find(p=>p.type===tipo).value;
-    if (!fecha || fecha < `${parte("year")}-${parte("month")}-${parte("day")}`) { error.textContent = "Caducidad DIANA inválida."; return; }
     if (guardandoCapturaReal || !capturaReal || formulario.querySelector('[type="submit"]').disabled) return;
     const {a,j} = capturaReal;
     guardandoCapturaReal = true;
@@ -461,8 +484,7 @@
     try {
       const estado = await api("/api/sistema/estado");
       if (!estado.modoPruebas || estado.baseDatos !== "cci_v2_integracion_test") throw new Error("Esta captura provisional solo admite la base de pruebas.");
-      const nivelControl = `Nivel ${nivel}`;
-      const solicitud = {analitoId:String(a.analitoId),codigoReactivo:reactivo,controles:[{nivelControl,loteControl:lote,cantidadMediciones:Number(cantidad),...(modoCaptura === "nuevo" ? {parametrosDiana:{nivelControl,minimo:min,media,maximo:max,fechaCaducidad:fecha}} : {})}],mediciones:Array.from({length:Number(cantidad)},(_,i)=>({nivelControl,numeroMedicion:i+1,valor:Number(datos.get(`m${i+1}`))}))};
+      const solicitud = {analitoId:String(a.analitoId),codigoReactivo:reactivo,controles,mediciones};
       const resultado = await api(`/api/control/jornadas/${j._id}/capturar`,"POST",solicitud);
       dialogo.close();
       presentar();
