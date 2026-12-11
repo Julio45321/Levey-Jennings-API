@@ -62,6 +62,7 @@ const filaSchema = new Schema({
         cantidadMediciones: { type: Number, required: true, enum: [1,2] }
     }, opciones)], default: [] },
     controles: { type: [controlSchema], default: [] },
+    codigoReactivo: { type: String, trim: true, maxlength: 100, default: null, minlength: 1 },
     reactivos: { type: [reactivoSchema], default: [] },
     loteControl: { type: String, trim: true, maxlength: 100, default: null },
     corridaId: { type: Schema.Types.ObjectId, ref: 'CorridaControl', default: null },
@@ -117,7 +118,7 @@ registroSchema.pre('validate', function () {
                     this.invalidate(`analitos.${i}.claveEstadistica`, error.message);
                 }
             }
-            if (!f.corridaId || !f.registradoPor || !f.fechaCaptura || (!f.loteControl && !f.controles?.length) || !reactivos.length) this.invalidate(`analitos.${i}.estado`, 'Registro incompleto.');
+            if (!f.corridaId || !f.registradoPor || !f.fechaCaptura || (!f.loteControl && !f.controles?.length) || (!reactivos.length && !f.codigoReactivo)) this.invalidate(`analitos.${i}.estado`, 'Registro incompleto.');
             if (f.corridaId && corridas.has(String(f.corridaId))) this.invalidate('analitos', 'Corrida duplicada.');
             if (f.corridaId) corridas.add(String(f.corridaId));
               } else if (
@@ -126,6 +127,7 @@ registroSchema.pre('validate', function () {
             f.fechaCaptura ||
             f.loteControl ||
             reactivos.length ||
+            f.codigoReactivo ||
             f.controles?.length ||
             f.nivelesCapturados?.length ||
             f.claveEstadistica !== null ||

@@ -46,7 +46,7 @@
       </section>
       <section class="tarjeta" id="registroPanelV2">
         <h2>Registro diario de mediciones</h2>
-        <p class="cci-aviso">Vista preliminar · Datos ficticios · Sin registro en MongoDB</p>
+        <p class="cci-aviso">Entorno de pruebas · Datos ficticios · Registro en MongoDB</p>
         <div class="cci-meta"><div class="cci-filtros-principales"><select id="ubicacionV2" aria-label="Ubicación"></select>
           <select id="departamentoV2" aria-label="Departamento"><option>Química Clínica</option><option>Hematología</option></select></div><div>Fecha de la jornada: <strong id="fechaV2"></strong></div></div>
         <div class="tabla-contenedor"><table class="cci-tabla"><thead><tr><th>Analito</th><th>Equipo</th><th>No. Serie</th><th>Modelo</th><th>Marca</th><th>Ubicación</th><th>Medición</th></tr></thead><tbody id="filasV2"></tbody></table></div>
@@ -77,7 +77,7 @@
           <button type="button" id="cerrarCapturaV2" aria-label="Cerrar ventana de captura" title="Cerrar ventana">&times;</button>
         </div>
         <p id="contextoCapturaV2"></p>
-        <p class="cci-aviso">Ensayo visual con datos ficticios. No guarda en MongoDB.</p>
+        <p class="cci-aviso">Captura en entorno de pruebas con datos ficticios.</p>
         <div class="cci-modos" role="group" aria-label="Modalidad de captura">
           <button type="button" id="modoNuevoV2" aria-pressed="true">Parámetros DIANA nuevos</button>
           <button type="button" id="modoBuscarV2" aria-pressed="false">Buscar lote registrado</button>
@@ -96,7 +96,7 @@
         <div id="nivelesCapturaV2"></div>
         <p id="totalMedicionesV2" role="status">Total de mediciones: 0</p>
         <p id="errorCapturaV2" role="alert"></p>
-        <div class="cci-meta"><button type="button" id="cancelarCapturaV2">Cancelar</button><button type="button" id="finalizarLoteV2" hidden disabled>LOTE FINALIZADO</button><button type="submit">Validar captura de prueba</button></div>
+        <div class="cci-meta"><button type="button" id="cancelarCapturaV2">Cancelar</button><button type="button" id="finalizarLoteV2" hidden disabled>LOTE FINALIZADO</button><button type="submit">Guardar medición</button></div>
       </form>
     </dialog>
     <dialog id="confirmarLoteV2" class="cci-confirmar-lote" aria-labelledby="tituloFinalizarV2" aria-describedby="preguntaFinalizarV2">

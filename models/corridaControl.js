@@ -66,6 +66,7 @@ const corridaControlSchema = new mongoose.Schema(
       }
     },
 
+    codigoReactivo: { type: String, trim: true, maxlength: 100, minlength: 1, default: null, immutable: true },
     registroDiarioId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "RegistroDiario",
