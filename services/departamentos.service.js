@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const Departamento = require("../models/departamento");
+const Ubicacion = require("../models/ubicacion");
 
 function errorServicio(status, mensaje) {
     return Object.assign(new Error(mensaje), { status });
@@ -31,6 +32,7 @@ function validarDatos(datos, nuevo = false) {
         throw errorServicio(400, "Datos invalidos.");
     }
     const permitidos = ["nombre", "codigo", "descripcion", "orden"];
+    if (nuevo) permitidos.push("ubicacionId");
     const claves = Object.keys(datos);
     if (!claves.length || claves.some(c => !permitidos.includes(c))) {
         throw errorServicio(400, "Campos no permitidos o vacios.");
@@ -50,6 +52,7 @@ function validarDatos(datos, nuevo = false) {
             resultado[campo] = valor.trim();
         }
     }
+    if (nuevo) validarId(resultado.ubicacionId);
     if (nuevo && (!resultado.nombre || !resultado.codigo)) {
         throw errorServicio(400, "Nombre y codigo obligatorios.");
     }
@@ -70,6 +73,9 @@ async function registrarDepartamento(datos, uid) {
     verificarEntorno();
     const responsable = validarResponsable(uid);
     const campos = validarDatos(datos, true);
+    if (!await Ubicacion.exists({ _id: campos.ubicacionId, activo: true })) {
+        throw errorServicio(404, "Ubicacion activa no encontrada.");
+    }
     try {
         return await Departamento.create({
             ...campos,

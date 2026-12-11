@@ -6,32 +6,33 @@
   const ubicacionPrincipal = el("ubicacionV2");
   const ubicaciones = [], departamentos = [], equipos = [], analitos = [];
   let estadoCatalogos = "pendiente";
-  async function cargarCatalogos(){
-    if(estadoCatalogos === "cargando" || estadoCatalogos === "listo") return;
+  const nombresUbicacion = new Map();
+  const nombreU = u => nombresUbicacion.get(u) || u;
+  async function cargarCatalogos(preferido){
+    if(estadoCatalogos === "cargando" || estadoCatalogos === "listo" && !preferido) return;
     estadoCatalogos = "cargando";
     presentar();
     try {
-      const datos = await Promise.all(["departamentos","equipos","analitos"].map(async nombre=>{
+      const datos = await Promise.all(["ubicaciones","departamentos","equipos","analitos"].map(async nombre=>{
         const respuesta = await window.ControlCalidadAuth.fetchAutenticado(`/api/${nombre}`);
         if(!respuesta.ok) throw new Error(`No se pudo consultar ${nombre} (HTTP ${respuesta.status}).`);
         const cuerpo = await respuesta.json();
         if(!Array.isArray(cuerpo[nombre])) throw new Error(`Respuesta invalida: ${nombre}.`);
         return cuerpo[nombre];
       }));
-      const [ds,es,as] = datos;
+      const [us,ds,es,as] = datos;
       const id = x=>String(x?._id ?? x ?? "");
-      const eq = es.map(e=>({id:id(e),nombre:e.nombre,serie:e.numeroSerie,modelo:e.modelo,marca:e.marca,u:e.ubicacion||"Sin ubicación",d:id(e.departamentoId)}));
-      const deps = ds.flatMap(d=>{
-        const lugares = [...new Set(eq.filter(e=>e.d===id(d)).map(e=>e.u))];
-        return (lugares.length?lugares:["Sin ubicación"]).map(u=>({id:id(d),nombre:d.nombre,u}));
-      });
-      const ans = as.map(a=>{const e=eq.find(e=>e.id===id(a.equipoId)&&e.d===id(a.departamentoId));return e?{id:id(a),nombre:a.nombre,unidad:a.unidadMedida,u:e.u,d:e.d,e:e.id}:null;}).filter(Boolean);
-      ubicaciones.splice(0,ubicaciones.length,...new Set(deps.map(d=>d.u)));
+      nombresUbicacion.clear();
+      for(const u of us) nombresUbicacion.set(id(u),u.nombre);
+      const deps = ds.filter(d=>nombresUbicacion.has(id(d.ubicacionId))).map(d=>({id:id(d),nombre:d.nombre,u:id(d.ubicacionId)}));
+      const eq = es.map(e=>({id:id(e),nombre:e.nombre,serie:e.numeroSerie,modelo:e.modelo,marca:e.marca,u:deps.find(d=>d.id===id(e.departamentoId))?.u,d:id(e.departamentoId)})).filter(e=>e.u);
+      const ans = as.map(a=>{const e=eq.find(e=>e.id===id(a.equipoId)&&e.d===id(a.departamentoId));return e?{id:id(a),nombre:a.nombre,unidad:a.unidadMedida,niveles:a.nivelesControl,mediciones:a.medicionesPorNivel,u:e.u,d:e.d,e:e.id}:null;}).filter(Boolean);
+      ubicaciones.splice(0,ubicaciones.length,...nombresUbicacion.keys());
       departamentos.splice(0,departamentos.length,...deps);
       equipos.splice(0,equipos.length,...eq);
       analitos.splice(0,analitos.length,...ans);
       estadoCatalogos = "listo";
-      ubicacionForm = ubicaciones[0];
+      ubicacionForm = ubicaciones.includes(preferido)?preferido:ubicaciones.includes(ubicacionForm)?ubicacionForm:ubicaciones[0];
       actualizarPrincipal();
       if(!el("configPanelV2").hidden) mostrarCatalogo();
     } catch(error){
@@ -46,7 +47,7 @@
   }
   const normal = v=>v.trim().normalize("NFD").replace(/\p{M}/gu,"").toUpperCase().replace(/\s+/g," ");
   const opciones = (select,items,preferido="",placeholder="Seleccionar")=>{select.replaceChildren(new Option(placeholder,""));for(const [v,t] of items)select.add(new Option(t,v));select.value=items.some(x=>x[0]===preferido)?preferido:"";};
-  const opcionesU = ()=>ubicaciones.map(u=>[u,u]);
+  const opcionesU = ()=>ubicaciones.map(u=>[u,nombreU(u)]);
   const opcionesD = u=>departamentos.filter(d=>d.u===u).map(d=>[d.id,d.nombre]);
   const opcionesE = (u,d)=>equipos.filter(e=>e.u===u&&e.d===d).map(e=>[e.id,`${e.nombre} · ${e.serie}`]);
   function actualizarPrincipal(){const u=ubicacionPrincipal.value||ubicaciones[0];const d=selector.value;opciones(ubicacionPrincipal,opcionesU(),u);opciones(selector,opcionesD(u),opcionesD(u).some(x=>x[0]===d)?d:opcionesD(u)[0]?.[0]);presentar();}
@@ -55,19 +56,28 @@
     const lista=analitos.filter(a=>a.u===ubicacionPrincipal.value&&a.d===departamento?.id);
     el("fechaV2").textContent=new Intl.DateTimeFormat("es-MX",{timeZone:"America/Mexico_City",day:"2-digit",month:"2-digit",year:"numeric"}).format(new Date());
     el("filasV2").replaceChildren();
-    for(const a of lista){const e=equipos.find(e=>e.id===a.e&&e.d===a.d&&e.u===a.u);if(!e)continue;const fila=document.createElement("tr");for(const v of [a.nombre,e.nombre,e.serie,e.modelo,e.marca,a.u])fila.insertCell().textContent=v;const boton=document.createElement("button");boton.type="button";boton.textContent="Capturar";boton.disabled=true;boton.title="Captura real pendiente de integración";fila.insertCell().append(boton);el("filasV2").append(fila);}
+    for(const a of lista){const e=equipos.find(e=>e.id===a.e&&e.d===a.d&&e.u===a.u);if(!e)continue;const fila=document.createElement("tr");for(const v of [a.nombre,e.nombre,e.serie,e.modelo,e.marca,nombreU(a.u)])fila.insertCell().textContent=v;const boton=document.createElement("button");boton.type="button";boton.textContent="Capturar";boton.disabled=true;boton.title="Captura real pendiente de integración";fila.insertCell().append(boton);el("filasV2").append(fila);}
     if(!lista.length){const fila=el("filasV2").insertRow();const c=fila.insertCell();c.colSpan=7;c.textContent="No hay analitos registrados para esta ubicación y departamento.";}
     el("progresoV2").textContent=`Analitos disponibles: ${lista.length}`;el("mensajeV2").textContent=estadoCatalogos==="cargando"?"Consultando catálogos...":estadoCatalogos==="listo"?"Catálogos reales. Jornada y captura pendientes de integración.":"Catálogos pendientes de consulta.";
   }
-  let catalogo="departamentos", ubicacionForm=ubicaciones[0];
+  let catalogo="departamentos", ubicacionForm=ubicaciones[0], guardandoDepartamento=false;
   const formCat=el("catalogoFormV2"), modalU=el("ubicacionModalV2");
   function entrada(padre,nombre,titulo,tipo="input"){const l=document.createElement("label");l.textContent=titulo;const x=document.createElement(tipo);x.name=nombre;x.required=true;if(tipo==="input")x.maxLength=100;l.append(x);padre.append(l);return x;}
   function mostrarCatalogo(){
     const singular={departamentos:"departamento",equipos:"equipo",analitos:"analito"}[catalogo];
-    el("catalogoTituloV2").textContent=`Registrar ${singular}`;el("catalogoGuardarV2").textContent=`Guardar ${singular}`;el("catalogoGuardarV2").disabled=true;el("catalogoListaV2").textContent=`${catalogo[0].toUpperCase()+catalogo.slice(1)} registrados`;
+    el("catalogoTituloV2").textContent=`Registrar ${singular}`;el("catalogoGuardarV2").textContent=`Guardar ${singular}`;el("catalogoGuardarV2").disabled=guardandoDepartamento||estadoCatalogos!=="listo"||!ubicaciones.length;el("catalogoListaV2").textContent=`${catalogo[0].toUpperCase()+catalogo.slice(1)} registrados`;
     document.querySelectorAll("[data-catalogo]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.catalogo===catalogo)));
     const p=el("catalogoCamposV2");p.replaceChildren();entrada(p,"nombre",`Nombre del ${singular}`);
-    if(catalogo==="analitos")entrada(p,"unidad","Unidad de medida");
+    {const codigo=entrada(p,"codigo",`Código único del ${singular}`);codigo.maxLength=30;codigo.pattern="[A-Za-z0-9_\\-]+";}
+    if(catalogo==="analitos"){
+      entrada(p,"unidad","Unidad de medida").maxLength=50;
+      const metodo=entrada(p,"metodo","Método (opcional)");metodo.required=false;metodo.maxLength=200;
+      for(let i=1;i<=3;i++){
+        const nivel=entrada(p,`nivel${i}`,`Nivel ${i}`,"select");nivel.required=false;
+        opciones(nivel,[["bajo","Bajo"],["normal","Normal"],["alto","Alto"]],i===1?"bajo":i===2?"alto":"","No utilizar");
+      }
+      const cantidad=entrada(p,"cantidad","Mediciones por nivel","select");opciones(cantidad,[["1","1"],["2","2"]],"2");
+    }
     if(catalogo==="equipos")for(const [n,t] of [["serie","Número de serie"],["modelo","Modelo"],["marca","Marca"]])entrada(p,n,t);
     const u=entrada(p,"u","Ubicación","select");const listaU=()=>catalogo==="departamentos"?[...opcionesU(),["__nueva","+ Agregar ubicación"]]:opcionesU();opciones(u,listaU(),ubicacionForm);
     const d=catalogo!=="departamentos"?entrada(p,"d","Departamento","select"):null;
@@ -77,9 +87,59 @@
     u.addEventListener("change",()=>{if(u.value==="__nueva"){u.value=ubicacionForm;el("ubicacionNuevaV2").value="";el("ubicacionErrorV2").textContent="";modalU.showModal();return;}ubicacionForm=u.value;actualizarD();});if(d)d.addEventListener("change",actualizarE);actualizarD();
     mostrarFiltros();
   }
-  function mostrarFiltros(){const p=el("catalogoFiltrosV2");p.replaceChildren();const u=entrada(p,"filtroU","Filtrar por ubicación","select");opciones(u,opcionesU(),ubicacionForm||ubicaciones[0]);const d=catalogo!=="departamentos"?entrada(p,"filtroD","Filtrar por departamento","select"):null;function cambiar(){if(d)opciones(d,opcionesD(u.value),"","Todos los departamentos");tabla();}function tabla(){const t=el("catalogoTablaV2");t.replaceChildren();const h=t.createTHead().insertRow();const titulos=catalogo==="departamentos"?["Departamento","Ubicación"]:catalogo==="equipos"?["Equipo","No. Serie","Modelo","Marca","Departamento","Ubicación"]:["Analito","Unidad","Equipo","Departamento","Ubicación"];for(const titulo of titulos){const th=document.createElement("th");th.textContent=titulo;h.append(th);}const body=t.createTBody();const depNombre=id=>departamentos.find(x=>x.id===id)?.nombre||"";const filas=(catalogo==="departamentos"?departamentos:catalogo==="equipos"?equipos:analitos).filter(x=>x.u===u.value&&(!d?.value||x.d===d.value));for(const x of filas){const r=body.insertRow();const vs=catalogo==="departamentos"?[x.nombre,x.u]:catalogo==="equipos"?[x.nombre,x.serie,x.modelo,x.marca,depNombre(x.d),x.u]:[x.nombre,x.unidad,equipos.find(e=>e.id===x.e)?.nombre,depNombre(x.d),x.u];for(const v of vs)r.insertCell().textContent=v;}if(!filas.length){const c=body.insertRow().insertCell();c.colSpan=titulos.length;c.textContent="No hay registros.";}}u.addEventListener("change",cambiar);if(d)d.addEventListener("change",tabla);cambiar();}
-  formCat.addEventListener("submit",ev=>{ev.preventDefault();el("catalogoMensajeV2").textContent="Registro de catálogos pendiente de integración.";});
-  el("ubicacionFormV2").addEventListener("submit",ev=>{ev.preventDefault();el("ubicacionErrorV2").textContent="Registro de ubicaciones pendiente de integración.";});
+  function mostrarFiltros(){const p=el("catalogoFiltrosV2");p.replaceChildren();const u=entrada(p,"filtroU","Filtrar por ubicación","select");opciones(u,opcionesU(),ubicacionForm||ubicaciones[0]);const d=catalogo!=="departamentos"?entrada(p,"filtroD","Filtrar por departamento","select"):null;function cambiar(){if(d)opciones(d,opcionesD(u.value),"","Todos los departamentos");tabla();}function tabla(){const t=el("catalogoTablaV2");t.replaceChildren();const h=t.createTHead().insertRow();const titulos=catalogo==="departamentos"?["Departamento","Ubicación"]:catalogo==="equipos"?["Equipo","No. Serie","Modelo","Marca","Departamento","Ubicación"]:["Analito","Unidad","Equipo","Departamento","Ubicación"];for(const titulo of titulos){const th=document.createElement("th");th.textContent=titulo;h.append(th);}const body=t.createTBody();const depNombre=id=>departamentos.find(x=>x.id===id)?.nombre||"";const filas=(catalogo==="departamentos"?departamentos:catalogo==="equipos"?equipos:analitos).filter(x=>x.u===u.value&&(!d?.value||x.d===d.value));for(const x of filas){const r=body.insertRow();const vs=catalogo==="departamentos"?[x.nombre,nombreU(x.u)]:catalogo==="equipos"?[x.nombre,x.serie,x.modelo,x.marca,depNombre(x.d),nombreU(x.u)]:[x.nombre,x.unidad,equipos.find(e=>e.id===x.e)?.nombre,depNombre(x.d),nombreU(x.u)];for(const v of vs)r.insertCell().textContent=v;}if(!filas.length){const c=body.insertRow().insertCell();c.colSpan=titulos.length;c.textContent="No hay registros.";}}u.addEventListener("change",cambiar);if(d)d.addEventListener("change",tabla);cambiar();}
+  formCat.addEventListener("submit",async ev=>{
+    ev.preventDefault();
+    if(guardandoDepartamento)return;
+    const datos=new FormData(formCat), mensaje=el("catalogoMensajeV2");
+    const nombre=String(datos.get("nombre")||"").trim(), codigo=String(datos.get("codigo")||"").trim().toUpperCase(), ubicacionId=String(datos.get("u")||"");
+    if(nombre.length<2||nombre.length>100||!/^[A-Z0-9_-]{1,30}$/.test(codigo)||!ubicaciones.includes(ubicacionId)){mensaje.textContent="Introduce nombre, código y ubicación válidos.";return;}
+    const tipo=catalogo;
+    const singular=tipo==="equipos"?"Equipo":tipo==="analitos"?"Analito":"Departamento";
+    let solicitud={nombre,codigo,ubicacionId};
+    if(tipo==="equipos"){
+      const departamentoId=String(datos.get("d")||"");
+      const numeroSerie=String(datos.get("serie")||"").trim(), modelo=String(datos.get("modelo")||"").trim(), marca=String(datos.get("marca")||"").trim();
+      if(!departamentos.some(d=>d.id===departamentoId&&d.u===ubicacionId)||![numeroSerie,modelo,marca].every(v=>v.length>0&&v.length<=100)){mensaje.textContent="Selecciona un departamento válido y completa los datos del equipo.";return;}
+      solicitud={nombre,codigo,departamentoId,numeroSerie,modelo,marca,ubicacion:nombreU(ubicacionId)};
+    }
+    if(tipo==="analitos"){
+      const departamentoId=String(datos.get("d")||""), equipoId=String(datos.get("e")||"");
+      const unidadMedida=String(datos.get("unidad")||"").trim(), metodo=String(datos.get("metodo")||"").trim();
+      const nivelesControl=[1,2,3].map(i=>({nivelControl:`Nivel ${i}`,tipoNivel:String(datos.get(`nivel${i}`)||"")})).filter(n=>n.tipoNivel);
+      const medicionesPorNivel=Number(datos.get("cantidad"));
+      if(!equipos.some(e=>e.id===equipoId&&e.d===departamentoId&&e.u===ubicacionId)||!unidadMedida||unidadMedida.length>50||metodo.length>200||!nivelesControl.length||nivelesControl.some(n=>!["bajo","normal","alto"].includes(n.tipoNivel))||![1,2].includes(medicionesPorNivel)){mensaje.textContent="Completa el equipo, unidad y configuración de control válidos.";return;}
+      solicitud={nombre,codigo,departamentoId,equipoId,unidadMedida,metodo,nivelesControl,medicionesPorNivel};
+    }
+    guardandoDepartamento=true;el("catalogoGuardarV2").disabled=true;mensaje.textContent=`Guardando ${singular.toLowerCase()}...`;
+    try{
+      const respuesta=await window.ControlCalidadAuth.fetchAutenticado(`/api/${tipo}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(solicitud)});
+      const cuerpo=await respuesta.json();
+      if(respuesta.status!==201)throw new Error(cuerpo.mensaje||`HTTP ${respuesta.status}`);
+      await cargarCatalogos(ubicacionId);
+      mensaje.textContent=estadoCatalogos==="listo"?`${singular} guardado correctamente.`:`${singular} guardado; recarga la página para consultar el catálogo.`;
+    }catch(error){mensaje.textContent=error.message;}
+    finally{guardandoDepartamento=false;el("catalogoGuardarV2").disabled=estadoCatalogos!=="listo"||!ubicaciones.length;}
+  });
+  el("ubicacionFormV2").addEventListener("submit",async ev=>{
+    ev.preventDefault();
+    const form=ev.currentTarget, boton=form.querySelector('button[type="submit"]'), mensaje=el("ubicacionErrorV2");
+    if(boton.disabled)return;
+    const nombre=el("ubicacionNuevaV2").value.trim();
+    if(nombre.length<2||nombre.length>100){mensaje.textContent="Introduce un nombre de 2 a 100 caracteres.";return;}
+    boton.disabled=true; mensaje.textContent="Guardando ubicación...";
+    try{
+      const respuesta=await window.ControlCalidadAuth.fetchAutenticado("/api/ubicaciones",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({nombre})});
+      const cuerpo=await respuesta.json();
+      if(respuesta.status!==201)throw new Error(cuerpo.mensaje||`HTTP ${respuesta.status}`);
+      const id=String(cuerpo.ubicacion?._id||"");
+      if(!id)throw new Error("Respuesta sin identificador. Consulta el catálogo antes de reintentar.");
+      modalU.close();
+      await cargarCatalogos(id);
+      el("catalogoMensajeV2").textContent=estadoCatalogos==="listo"?"Ubicación guardada correctamente.":"Ubicación guardada; recarga la página para consultar el catálogo.";
+    }catch(error){mensaje.textContent=error.message;}
+    finally{boton.disabled=false;}
+  });
   for(const id of ["ubicacionXV2","ubicacionCancelarV2"])el(id).addEventListener("click",()=>modalU.close());
   document.querySelectorAll("[data-catalogo]").forEach(b=>b.addEventListener("click",()=>{catalogo=b.dataset.catalogo;el("catalogoMensajeV2").textContent="";mostrarCatalogo();}));
   el("catalogoCancelarV2").addEventListener("click",()=>{mostrarCatalogo();el("catalogoMensajeV2").textContent="";});

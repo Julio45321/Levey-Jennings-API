@@ -2,6 +2,14 @@ const mongoose = require("mongoose");
 
 const departamentoSchema = new mongoose.Schema({
 
+    // referencia a la ubicacion; admite registros anteriores durante la transicion
+    ubicacionId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Ubicacion",
+        default: null,
+        immutable: true
+    },
+
     // nombre del departamento
     nombre: {
         type: String,
@@ -72,10 +80,11 @@ departamentoSchema.index(
     { unique: true }
 );
 
-// impedir nombres duplicados sin distinguir mayusculas
+// impedir nombres duplicados dentro de la misma ubicacion
 departamentoSchema.index(
-    { nombre: 1 },
+    { ubicacionId: 1, nombre: 1 },
     {
+        name: "cci_v2_departamento_nombre_ubicacion_unico",
         unique: true,
         collation: {
             locale: "es",

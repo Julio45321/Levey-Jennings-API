@@ -59,6 +59,10 @@ app.use((req, res, next) => {
 app.use(express.json());
 // los recursos estaticos se sirven exclusivamente desde la lista autorizada
 
+// rutas del catalogo de ubicaciones cci v2
+const ubicacionesRoutes = require("./routes/ubicaciones.routes");
+app.use("/api/ubicaciones", ubicacionesRoutes);
+
 // rutas del catalogo de departamentos cci v2
 const departamentosRoutes = require("./routes/departamentos.routes");
 app.use("/api/departamentos", departamentosRoutes);
