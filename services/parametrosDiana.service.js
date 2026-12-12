@@ -59,6 +59,7 @@ async function registrarParametrosDiana({cicloId, datos, uid, session} = {}) {
     if (typeof uid !== 'string' || !uid.trim() || uid.trim().length>128) throw error(401,'Usuario no autenticado.');
     verificarSesion(session);
     const campos = validarDatosDiana(datos);
+    if (!Number.isFinite(campos.desviacionEstandarDiana) || campos.desviacionEstandarDiana <= 0) throw error(400, 'La DE DIANA es obligatoria para nuevos ciclos y debe ser positiva y finita.');
     if (datos.fechaCaducidad < fechaLaboratorio()) throw error(409,'Material de control caducado.');
     const { identidad, analito } = await contexto(cicloId,session);
     if (identidad.nivelControl != null && identidad.nivelControl !== campos.nivelControl) throw error(409, "El nivel DIANA no corresponde al ciclo estadistico.");

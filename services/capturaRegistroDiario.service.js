@@ -33,10 +33,12 @@ function validarSolicitudCaptura(datos) {
             exigir([1,2].includes(control.cantidadMediciones), 'Cantidad seleccionada por nivel invalida.');
             exigir(['Nivel 1','Nivel 2','Nivel 3'].includes(control.nivelControl) && !vistos.has(control.nivelControl), 'Nivel invalido o duplicado.');
             exigir(typeof control.loteControl === 'string' && control.loteControl.trim().length > 0 && control.loteControl.trim().length <= 100, 'Lote invalido.');
+            if (control.parametrosDiana !== undefined) exigir(Number.isFinite(control.parametrosDiana?.desviacionEstandarDiana) && control.parametrosDiana.desviacionEstandarDiana > 0, "La DE DIANA es obligatoria y debe ser positiva y finita.");
             vistos.add(control.nivelControl);
         }
     } else exigir(typeof datos.loteControl === 'string' && datos.loteControl.trim().length > 0 && datos.loteControl.trim().length <= 100, 'Lote invalido.');
     exigir(datos.parametrosDiana === undefined || Array.isArray(datos.parametrosDiana), 'Parametros DIANA invalidos.');
+    for (const p of datos.parametrosDiana || []) exigir(Number.isFinite(p?.desviacionEstandarDiana) && p.desviacionEstandarDiana > 0, 'La DE DIANA es obligatoria y debe ser positiva y finita.');
     exigir(Array.isArray(datos.mediciones) && datos.mediciones.length >= 1 && datos.mediciones.length <= 6, 'Cantidad de mediciones invalida.');
     const posiciones = new Set();
     for (const m of datos.mediciones) {

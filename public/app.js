@@ -280,7 +280,7 @@
     const cantidad = d.get("cantidad") || "1";
     const mediciones = Array.from({length:Number(cantidad)},(_,i)=>d.get(`m${i+1}`)||"");
     if (!mediciones.some(v=>v.trim()!=="")) { borradores.delete(nivelVisible); return; }
-    borradores.set(nivelVisible,{lote,modo:modoCaptura,cantidad,mediciones,valores:[d.get("min"),d.get("media"),d.get("max")],fecha:d.get("fecha")});
+    borradores.set(nivelVisible,{lote,modo:modoCaptura,cantidad,mediciones,valores:[d.get("min"),d.get("media"),d.get("max")],fecha:d.get("fecha"),de:d.get("deDiana"),deInvalida:formulario.elements.namedItem("deDiana")?.validity.badInput === true});
   }
   let nivelPredeterminado = "1";
   let modoCaptura = "nuevo";
@@ -324,10 +324,16 @@
     const referencias = document.createElement("div");
     referencias.className = "cci-diana-campos";
     for (const [texto,nombre] of [["Mínimo DIANA","min"],["Media DIANA","media"],["Máximo DIANA","max"]]) campo(referencias,texto,nombre,"number");
+    campo(referencias,"Desviación estándar DIANA","deDiana","number");
+    const entradaDe = referencias.querySelector('[name="deDiana"]');
+    entradaDe.required = !registro;
     diana.append(referencias);
     campo(diana,"Fecha de caducidad","fecha","date");
     panel.append(diana);
     if (registro) {
+      entradaDe.value = registro.de ?? "";
+      entradaDe.readOnly = true;
+      entradaDe.placeholder = "No registrada";
       for (const [i,nombre] of ["min","media","max","fecha"].entries()) {
         const entrada = formulario.elements.namedItem(nombre);
         entrada.value = i === 3 ? registro.fecha : registro.valores[i];
@@ -362,6 +368,7 @@
     if (b && b.modo === modoCaptura && b.lote === el("loteV2").value.trim()) {
       cantidad.value=b.cantidad; mostrarMediciones();
       if (!registro) ["min","media","max","fecha"].forEach((k,i)=>formulario.elements.namedItem(k).value=i===3?b.fecha:b.valores[i]);
+      if (!registro) entradaDe.value = b.de ?? "";
       b.mediciones.forEach((v,i)=>formulario.elements.namedItem(`m${i+1}`).value=v);
     }
     actualizarTotal();
@@ -421,7 +428,7 @@
       const [r,d] = await Promise.all([apiCaptura(`/api/reactivos?analitoId=${encodeURIComponent(a.analitoId)}&incluirInactivos=true`),apiCaptura(`/api/control/jornadas/${j._id}/contexto/${a.analitoId}`)]);
       if (!dialogo.open || capturaReal?.a !== a) return;
       reactivosReales = r.reactivos;
-      for(const x of d.controles) { if(!lotesReales.has(x.loteControl)) lotesReales.set(x.loteControl,{}); lotesReales.get(x.loteControl)[x.nivelControl.replace("Nivel ","")]={valores:[x.minimo,x.media,x.maximo],fecha:x.fechaCaducidad.slice(0,10)}; }
+      for(const x of d.controles) { if(!lotesReales.has(x.loteControl)) lotesReales.set(x.loteControl,{}); lotesReales.get(x.loteControl)[x.nivelControl.replace("Nivel ","")]={valores:[x.minimo,x.media,x.maximo],de:x.desviacionEstandarDiana,fecha:x.fechaCaducidad.slice(0,10)}; }
       el("modoBuscarV2").disabled = !lotesReales.size;
       cambiarModo(lotesReales.size ? "buscar" : "nuevo");
       boton.disabled = false;
@@ -458,6 +465,8 @@
     evento.preventDefault();
     const error = el("errorCapturaV2");
     error.textContent = "";
+    const deActual = formulario.elements.namedItem("deDiana");
+    if (modoCaptura === "nuevo" && deActual && (!deActual.value.trim() || !Number.isFinite(Number(deActual.value)) || Number(deActual.value) <= 0)) { error.textContent = "La desviación estándar DIANA es obligatoria y debe ser positiva."; deActual.focus(); return; }
     guardarBorrador();
     const reactivo = el("reactivoV2").value.trim();
     if (!reactivo || !borradores.size) {error.textContent="Introduce el código de reactivo y al menos una medición.";return;}
@@ -467,7 +476,8 @@
       const nivelControl=`Nivel ${nivel}`;
       const [minimo,media,maximo]=b.valores.map(Number);
       if (!b.lote || !b.valores.every(valido) || !(minimo<media && media<maximo) || !b.fecha || !["1","2"].includes(b.cantidad) || !b.mediciones.every(valido)) {error.textContent=`Revisa los datos incompletos de ${nivelControl}.`;return;}
-      controles.push({nivelControl,loteControl:b.lote,cantidadMediciones:Number(b.cantidad),...(b.modo==="nuevo"?{parametrosDiana:{nivelControl,minimo,media,maximo,fechaCaducidad:b.fecha}}:{})});
+      if (b.modo === "nuevo" && (b.deInvalida || !valido(b.de) || Number(b.de) <= 0)) {error.textContent=`La DE DIANA de ${nivelControl} es obligatoria y debe ser positiva y finita.`;return;}
+      controles.push({nivelControl,loteControl:b.lote,cantidadMediciones:Number(b.cantidad),...(b.modo==="nuevo"?{parametrosDiana:{nivelControl,minimo,media,maximo,fechaCaducidad:b.fecha,desviacionEstandarDiana:Number(b.de)}}:{})});
       b.mediciones.forEach((v,i)=>mediciones.push({nivelControl,numeroMedicion:i+1,valor:Number(v)}));
     }
     if (guardandoCapturaReal || !capturaReal || formulario.querySelector('[type="submit"]').disabled) return;
