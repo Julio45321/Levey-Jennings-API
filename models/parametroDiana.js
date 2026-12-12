@@ -17,6 +17,7 @@ const schema = new mongoose.Schema({
     minimo: numero(),
     media: numero(),
     maximo: numero(),
+    desviacionEstandarDiana: { type: Number, immutable: true, validate: v => Number.isFinite(v) && v > 0 },
     unidadMedida: texto(100),
     fechaCaducidad: { type: Date, required: true, immutable: true },
     version: entero(),
@@ -35,6 +36,6 @@ schema.pre('validate', function () {
 schema.index({ claveEstadistica: 1, nivelControl: 1, version: 1 }, { unique: true, name: 'diana_version_unica' });
 schema.index({ claveEstadistica: 1, nivelControl: 1 }, { unique: true, partialFilterExpression: { activo: true }, name: 'diana_activo_unico' });
 schema.index({ analitoId: 1, cicloEstadisticoId: 1, nivelControl: 1 }, { name: 'diana_historial_ciclo' });
-require("../utils/protegerTrazabilidadDiana").protegerTrazabilidadDiana(schema, ["departamentoId", "analitoId", "equipoId", "cicloEstadisticoId", "claveEstadistica", "loteControl", "versionConfiguracion", "nivelControl", "minimo", "media", "maximo", "unidadMedida", "fechaCaducidad", "version", "creadoPor"]);
+require("../utils/protegerTrazabilidadDiana").protegerTrazabilidadDiana(schema, ["departamentoId", "analitoId", "equipoId", "cicloEstadisticoId", "claveEstadistica", "loteControl", "versionConfiguracion", "nivelControl", "minimo", "media", "maximo", "desviacionEstandarDiana", "unidadMedida", "fechaCaducidad", "version", "creadoPor"]);
 
 module.exports = mongoose.model('ParametroDiana', schema);

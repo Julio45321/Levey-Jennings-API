@@ -16,6 +16,7 @@ const evaluacionDianaSchema = new mongoose.Schema({
   minimo: { type: Number, required: true, validate: Number.isFinite },
   media: { type: Number, required: true, validate: Number.isFinite },
   maximo: { type: Number, required: true, validate: Number.isFinite },
+  desviacionEstandarDiana: { type: Number, validate: v => Number.isFinite(v) && v > 0 },
   estado: { type: String, required: true, enum: ["debajo_rango", "dentro_rango", "encima_rango"] },
   dentroRango: { type: Boolean, required: true },
   fechaEvaluacion: { type: Date, required: true }

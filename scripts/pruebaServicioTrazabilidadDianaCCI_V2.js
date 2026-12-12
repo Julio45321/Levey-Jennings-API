@@ -22,6 +22,7 @@ const archivo = path.join(__dirname,'../services/trazabilidadDiana.service.js');
 const modulo = {exports:{}};
 vm.runInThisContext('(function(require,module,exports){'+fs.readFileSync(archivo,'utf8')+'\n})',{filename:archivo})(nombre=>{
     if(nombre==='./parametrosDiana.service') return {evaluarMedicionDiana:evaluar};
+    if(nombre==='../utils/identidadesCorridaPorNivel') return require('../utils/identidadesCorridaPorNivel');
     if(nombre==='../utils/validarIdentidadEstadisticaCCI_V2') return {validarIdentidadEstadisticaCCI_V2};
     throw new Error('Dependencia inesperada: '+nombre);
 },modulo,modulo.exports);

@@ -55,7 +55,7 @@ router.get('/:id/contexto/:analitoId', async (req,res) => {
         const fila = jornada?.analitos.find(a=>String(a.analitoId)===req.params.analitoId);
         if (!fila || jornada.estado !== 'abierto' || fila.estado !== 'pendiente') return res.status(409).json({mensaje:'Captura no disponible.'});
         const ciclos = await require('../models/cicloEstadistico').find({departamentoId:jornada.departamentoId,analitoId:fila.analitoId,equipoId:fila.equipoId,versionConfiguracion:fila.versionConfiguracion,activo:true,nivelControl:{$in:['Nivel 1','Nivel 2','Nivel 3']}}).select('_id').lean();
-        const controles = await require('../models/parametroDiana').find({cicloEstadisticoId:{$in:ciclos.map(c=>c._id)},activo:true}).select('loteControl nivelControl minimo media maximo fechaCaducidad -_id').lean();
+        const controles = await require('../models/parametroDiana').find({cicloEstadisticoId:{$in:ciclos.map(c=>c._id)},activo:true}).select('loteControl nivelControl minimo media maximo desviacionEstandarDiana fechaCaducidad -_id').lean();
         return res.json({controles});
     } catch(error) {return manejarError(res,error);}
 });

@@ -23,7 +23,7 @@ function validarNivel(nivel) {
 }
 function validarDatosDiana(datos) {
     const campos = ['nivelControl', 'minimo', 'media', 'maximo', 'fechaCaducidad'];
-    if (!datos || typeof datos !== 'object' || Array.isArray(datos) || Object.keys(datos).length !== campos.length || campos.some(c => !Object.hasOwn(datos,c))) throw error(400, 'Campos DIANA invalidos.');
+    if (!datos || typeof datos !== 'object' || Array.isArray(datos) || Object.keys(datos).some(c => ![...campos, 'desviacionEstandarDiana'].includes(c)) || campos.some(c => !Object.hasOwn(datos,c))) throw error(400, 'Campos DIANA invalidos.');
     const nivelControl = validarNivel(datos.nivelControl);
     let limites;
     try { limites = validarLimitesDiana(datos); } catch (e) { throw error(400,e.message); }
