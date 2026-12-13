@@ -211,6 +211,7 @@ numeroNiveles: {
     },
     // evaluaciÃƒÆ’Ã‚Â³n de westgard
     resumenDiana: { type: resumenDianaSchema, default: null, immutable: true },
+    evaluacionWestgardInicial: { type: mongoose.Schema.Types.Mixed, default: null, immutable: true },
     evaluacionWestgard: {
       fechaEvaluacion: {
         type: Date,
@@ -1488,6 +1489,6 @@ corridaControlSchema.pre("validate", function () {
   }
 });
 
-require("../utils/protegerTrazabilidadDiana").protegerTrazabilidadDiana(corridaControlSchema, ["controles", "cicloEstadisticoId", "claveEstadistica", "departamentoId", "analitoId", "equipoId", "versionConfiguracion", "registroDiarioId", "lote", "prueba", "equipo", "resumenDiana", "fechaCorrida", "N", "niveles", "numeroNiveles", "medicionesPorNivel"]);
+require("../utils/protegerTrazabilidadDiana").protegerTrazabilidadDiana(corridaControlSchema, ["controles", "cicloEstadisticoId", "claveEstadistica", "departamentoId", "analitoId", "equipoId", "versionConfiguracion", "registroDiarioId", "lote", "prueba", "equipo", "resumenDiana", "evaluacionWestgardInicial", "fechaCorrida", "N", "niveles", "numeroNiveles", "medicionesPorNivel"]);
 
 module.exports = mongoose.model("CorridaControl", corridaControlSchema);

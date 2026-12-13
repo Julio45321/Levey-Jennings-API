@@ -98,6 +98,7 @@ const Medicion = require('../models/medicion');
 const Analisis = require('../models/analisis');
 const Parametro = require('../models/parametroControl');
 const { prepararCicloDiana, prepararCiclosDianaPorNivel } = require('./integracionDiana.service');
+const { evaluarCapturaWestgardInicial } = require('./westgardInicialDiana.service');
 const { prepararTrazabilidadDiana } = require('./trazabilidadDiana.service');
 const { clasificarNivelesControl, ejecutarEvaluacionWestgard } = require('../utils/integracionWestgard');
 const { construirConsultaEstadistica } = require('../utils/consultasEstadisticasCCI_V2');
@@ -189,6 +190,7 @@ async function registrarCapturaInicial({datos, uid, session, permitirSeguimiento
         }
     }
     const diana = await prepararTrazabilidadDiana({corrida, mediciones, session});
+    corrida.evaluacionWestgardInicial = await evaluarCapturaWestgardInicial({corrida,mediciones,diana,session});
     await new Corrida({...corrida, resumenDiana:diana.resumenDiana}).save({session});
     for (const m of mediciones) {
         const evaluacion = diana.evaluaciones.find(e=>e.medicionId===String(m._id));
@@ -200,7 +202,7 @@ async function registrarCapturaInicial({datos, uid, session, permitirSeguimiento
     Object.assign(fila,{estado:'registrado', cicloEstadisticoId:ciclo._id, claveEstadistica:ciclo.claveEstadistica, loteControl:solicitud.loteControl, corridaId:corrida._id, registradoPor:c.uid, fechaCaptura:new Date(), ...(solicitud.codigoReactivo ? {codigoReactivo:solicitud.codigoReactivo} : {}), reactivos:reactivos.map(r=>({reactivoId:r._id,nombre:r.nombre,codigoReactivo:r.codigoReactivo,fechaCaducidad:r.fechaCaducidad,fechaApertura:r.fechaApertura??null}))});
     registro.actualizadoPor=c.uid;
     await registro.save({session});
-    return {corridaId:String(corrida._id), resumenDiana:diana.resumenDiana, tipoCorrida:clasificacion.tipoCorrida, evaluacionWestgard:corrida.evaluacionWestgard || null, seguimientoIniciado, analisis, totalRegistrados:registro.totalRegistrados};
+    return {corridaId:String(corrida._id), resumenDiana:diana.resumenDiana, tipoCorrida:clasificacion.tipoCorrida, evaluacionWestgardInicial:corrida.evaluacionWestgardInicial, evaluacionWestgard:corrida.evaluacionWestgard || null, seguimientoIniciado, analisis, totalRegistrados:registro.totalRegistrados};
 }
 
 // registrar corridas con ciclos independientes por nivel
@@ -241,6 +243,7 @@ async function registrarPorNivelInicial(c, session, permitirSeguimiento = false)
         }
     }
     const diana = await prepararTrazabilidadDiana({corrida,mediciones,session});
+    corrida.evaluacionWestgardInicial = await evaluarCapturaWestgardInicial({corrida,mediciones,diana,session});
     await new Corrida({...corrida,resumenDiana:diana.resumenDiana}).save({session});
     for (const m of mediciones) {
         const evaluacion = diana.evaluaciones.find(e=>e.medicionId===String(m._id));
@@ -252,7 +255,7 @@ async function registrarPorNivelInicial(c, session, permitirSeguimiento = false)
     Object.assign(fila,{estado:'registrado',controles,nivelesCapturados:niveles.map(n=>({nivelControl:n.nombre,tipoNivel:n.tipo,cantidadMediciones:n.cantidadMediciones})),corridaId:corrida._id,registradoPor:c.uid,fechaCaptura:new Date(),...(solicitud.codigoReactivo ? {codigoReactivo:solicitud.codigoReactivo} : {}),reactivos:reactivos.map(r=>({reactivoId:r._id,nombre:r.nombre,codigoReactivo:r.codigoReactivo,fechaCaducidad:r.fechaCaducidad,fechaApertura:r.fechaApertura??null}))});
     registro.actualizadoPor=c.uid;
     await registro.save({session});
-    return {corridaId:String(corrida._id),resumenDiana:diana.resumenDiana,tipoCorrida:clasificacion.tipoCorrida,evaluacionWestgard:corrida.evaluacionWestgard || null,seguimientoIniciado,analisis,totalRegistrados:registro.totalRegistrados};
+    return {corridaId:String(corrida._id),resumenDiana:diana.resumenDiana,tipoCorrida:clasificacion.tipoCorrida,evaluacionWestgardInicial:corrida.evaluacionWestgardInicial, evaluacionWestgard:corrida.evaluacionWestgard || null,seguimientoIniciado,analisis,totalRegistrados:registro.totalRegistrados};
 }
 
 async function registrarCapturaInicialTransaccional({datos, uid} = {}) {

@@ -95,7 +95,7 @@ router.get('/:id/historial/:analitoId', async (req,res) => {
             const analisis = await require('../models/analisis').find(filtro).select('estado media desviacionEstandar coeficienteVariacion totalMedicionesValidas medicionesRequeridas analisisGrubbs').sort({createdAt:-1}).lean();
             return {nivel:c.nivelControl,lote:c.loteControl,mediciones,analisis};
         }));
-        return res.json({corridaId:String(corrida._id),tipoCorrida:corrida.tipoCorrida,codigoReactivo:corrida.codigoReactivo || fila.codigoReactivo || null,westgard:corrida.evaluacionWestgard,controles});
+        return res.json({corridaId:String(corrida._id),tipoCorrida:corrida.tipoCorrida,codigoReactivo:corrida.codigoReactivo || fila.codigoReactivo || null,westgardInicial:corrida.evaluacionWestgardInicial ?? null,westgard:corrida.evaluacionWestgard,controles});
     } catch(error) {return manejarError(res,error);}
 });
 

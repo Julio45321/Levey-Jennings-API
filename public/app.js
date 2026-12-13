@@ -541,12 +541,85 @@
           tablaHist(grubbs,["Parámetro","Resultado"],[["Número de mediciones",g.numeroMediciones],["Media",g.media],["Desviación estándar",g.desviacionEstandar],["Mínimo",g.valorMinimo],["Máximo",g.valorMaximo],["Distancia inferior",g.distanciaInferior],["Distancia superior",g.distanciaSuperior],["Distancia máxima",g.distanciaMaxima],["Valor sospechoso",g.valorSospechoso],["G calculado",g.estadisticoG],["G crítico",g.valorCritico],["Significancia",g.nivelSignificancia],["Atípico",g.esAtipico],["Resultado",g.resultado]].map(([k,v])=>[k,mostrar(v)]));
         }
       }
-      const w=datos.westgard;
-      if(!w?.estado) nodo("p","Westgard no evaluado en esta corrida.",westgard);
-      else {
-        tablaHist(westgard,["Parámetro","Resultado"],[["Estado",w.estado],["Evaluación completa",mostrar(w.evaluacionCompleta)],["Reglas evaluadas",(w.reglasEvaluadas||[]).join(", ")||"—"],["Reglas pendientes",(w.reglasPendientes||[]).join(", ")||"—"],["Alertas",mostrar(w.totalAlertas)],["Reglas detectadas",(w.reglasDetectadas||[]).join(", ")||"—"]]);
-        if(w.alertas?.length) tablaHist(westgard,["Regla","Tipo"],w.alertas.map(a=>[mostrar(a.regla),mostrar(a.tipo)]));
+      const bloque=nodo("section",undefined,westgard); bloque.className="wg-panel";
+      const barra=nodo("div",undefined,bloque); barra.className="wg-tabs";
+      const botones=["Evaluación inicial","Evaluación definitiva"].map(t=>{const b=nodo("button",t,barra);b.type="button";return b;});
+      const panelInicial=nodo("div",undefined,bloque),panelDefinitivo=nodo("div",undefined,bloque);
+      const paneles=[panelInicial,panelDefinitivo];
+      function elegir(i){paneles.forEach((p,j)=>p.hidden=i!==j);botones.forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)));}
+      botones.forEach((b,i)=>b.addEventListener("click",()=>elegir(i))); elegir(datos.westgardInicial?.estado||!datos.westgard?.estado?0:1);
+      const criterios={"1-2s":"Límite de 2 DE","1-3s":"Límite de 3 DE","2-2s":"Dos resultados del mismo lado de 2 DE","R-4s":"Diferencia intracorrida","4-1s":"Cuatro resultados del mismo lado de 1 DE","7T":"Tendencia consecutiva","8x":"Desplazamiento de ocho resultados","10x":"Desplazamiento de diez resultados"};
+      function resumen(p,estado,alertas,fecha,clave){
+        const caja=nodo("div",undefined,p);caja.className="wg-resumen";
+        nodo("p","Estado del control",caja);const h=nodo("h3",estado,caja);h.className=clave==="rechazo"?"wg-rojo":clave==="advertencia"?"wg-amarillo":"";
+        nodo("p",`Fecha de evaluación: ${fecha}`,caja);
+        const g=nodo("div",undefined,caja);g.className="wg-grid";
+        for(const [tipo,titulo,clase] of [["rechazo","Rechazos","wg-rojo"],["advertencia","Advertencias","wg-amarillo"]]){const c=nodo("div",undefined,g);nodo("strong",String(alertas.filter(a=>a.tipo===tipo).length),c).className=clase;nodo("span",titulo,c);}
       }
+      function interpretar(p,alertas){
+        if(!alertas.length)return;
+        nodo("h4","Interpretación de resultados",p);
+        for(const a of [...alertas].sort((a,b)=>Number(b.tipo==="rechazo")-Number(a.tipo==="rechazo"))){
+          const c=nodo("div",undefined,p);c.className="wg-alerta "+(a.tipo==="rechazo"?"wg-rechazo":"wg-aviso");
+          nodo("h4",`${a.regla} — ${a.tipo==="rechazo"?"Rechazo":"Advertencia"}`,c);
+          nodo("p",`Criterio: ${criterios[a.regla]||"Consultar el criterio configurado."}`,c);
+          nodo("p",`Evidencia: ${(a.mediciones||[]).map(m=>`${m.nivelControl}: Z ${mostrar(m.zScore)}`).join(" · ")||"Consultar evaluación almacenada"}`,c);
+          nodo("p",`Error asociado: ${a.regla==="1-2s"?"No concluyente":a.regla==="R-4s"||a.regla==="1-3s"?"Posible error aleatorio; investigar la causa":"Posible error sistemático; investigar la causa"}.`,c);
+          nodo("p",a.tipo==="rechazo"?"Acción: rechazar la corrida e investigar antes de liberar resultados, según el procedimiento del laboratorio.":"Acción: revisar las demás reglas y mantener cualquier rechazo detectado.",c);
+        }
+      }
+      nodo("h4","Evaluación inicial — Parámetros DIANA",panelInicial);
+      for(const c of datos.controles) {
+        const validas=c.mediciones.filter(m=>m.tipoMedicion==="inicial"&&m.estado==="valida").length;
+        nodo("p",`${c.nivel} · ${c.lote}: ${validas}/20 mediciones iniciales válidas del ciclo (actualizado al consultar).`,panelInicial);
+      }
+      const wi=datos.westgardInicial;
+      if(!wi?.estado) nodo("p","Sin evaluación inicial registrada.",panelInicial);
+      else {
+        const estados={sin_alertas:"Sin alertas",advertencia:"Advertencia",rechazo:"Rechazo",sin_referencia:"Sin referencia"};
+        resumen(panelInicial,estados[wi.estado]||mostrar(wi.estado),wi.alertas||[],fechaTexto(wi.fechaEvaluacion),wi.estado);
+
+        const actuales=datos.controles.flatMap(c=>c.mediciones).filter(m=>String(m.corridaId)===datos.corridaId);
+        tablaHist(panelInicial,["Nivel","Medición","Media DIANA","DE DIANA","Z-score"],(wi.medicionesEvaluadas||[]).map(m=>[m.nivelControl,mostrar(actuales.find(a=>String(a._id)===String(m.medicionId))?.valor),mostrar(m.media),mostrar(m.desviacionEstandarDiana),mostrar(m.zScore)]));
+        if(wi.alertas?.length) tablaHist(panelInicial,["Regla","Tipo","Niveles","Z-score"],wi.alertas.map(a=>[mostrar(a.regla),mostrar(a.tipo),(a.mediciones||[]).map(m=>m.nivelControl).join(", "),(a.mediciones||[]).map(m=>mostrar(m.zScore)).join(", ")]));
+        for(const n of wi.evaluacionPorNivel||[]) {
+          nodo("h4",n.nivelControl,panelInicial);
+          const alertas=(wi.alertas||[]).filter(a=>a.mediciones?.length&&a.mediciones.every(m=>m.nivelControl===n.nivelControl&&String(m.cicloEstadisticoId)===String(n.cicloEstadisticoId)));
+          const tieneReferencia=(wi.medicionesEvaluadas||[]).some(m=>m.nivelControl===n.nivelControl&&String(m.cicloEstadisticoId)===String(n.cicloEstadisticoId)&&String(m.corridaId)===datos.corridaId);
+          tablaHist(panelInicial,["Regla","Criterio","Estado"],["1-2s","1-3s","2-2s","4-1s","7T","8x","10x"].map(regla=>{
+            const alerta=alertas.find(a=>a.regla===regla);
+            const evaluada=(n.evaluadas||[]).includes(regla)|| (tieneReferencia&&["1-2s","1-3s"].includes(regla));
+            return [regla,criterios[regla],alerta?(alerta.tipo==="rechazo"?"Rechazo":"Advertencia"):evaluada?"Sin alerta":(n.pendientes||[]).includes(regla)||(wi.reglasIntracorridaPendientes||[]).includes(regla)?"Pendiente de mediciones":"Sin evidencia de evaluación"];
+          }));
+        }
+        nodo("h4","Reglas combinadas entre niveles",panelInicial);
+        const combinada=wi.evaluacionCombinada;
+        tablaHist(panelInicial,["Regla","Criterio","Estado"],["2-2s","4-1s","8x","10x"].map(regla=>{
+          const alerta=(wi.alertas||[]).find(a=>a.regla===regla&&new Set((a.mediciones||[]).map(m=>m.nivelControl)).size>1);
+          return [regla,criterios[regla],alerta?"Rechazo":combinada?.evaluadas?.includes(regla)?"Sin alerta":combinada?.pendientes?.includes(regla)?"Pendiente de mediciones compatibles":"Sin evidencia de evaluación"];
+        }));
+        nodo("h4","Regla intracorrida",panelInicial);
+        const r4=(wi.alertas||[]).some(a=>a.regla==="R-4s");
+        const r4estado=r4?"Rechazo":wi.reglasIntracorridaPendientes?.includes("R-4s")?"Pendiente de mediciones":Array.isArray(wi.reglasIntracorridaPendientes)&&wi.medicionesEvaluadas?.length>=2?"Sin alerta":"Sin evidencia de evaluación";
+        tablaHist(panelInicial,["Regla","Criterio","Estado"],[["R-4s",criterios["R-4s"],r4estado]]);
+        interpretar(panelInicial,wi.alertas||[]);
+        if(wi.sinReferencia?.length) nodo("p","Existen mediciones sin DE DIANA válida; no se interpretan como aprobadas.",panelInicial);
+      }
+      nodo("h4","Evaluación definitiva — Parámetros propios",panelDefinitivo);
+      for(const c of datos.controles) {
+        const validas=c.mediciones.filter(m=>m.tipoMedicion==="inicial"&&m.estado==="valida").length;
+        nodo("p",`${c.nivel} · ${c.lote}: ${validas}/20 mediciones iniciales válidas.`,panelDefinitivo);
+      }
+      const w=datos.westgard;
+      if(!w?.estado) nodo("p","Westgard no evaluado en esta corrida.",panelDefinitivo);
+      else {
+        tablaHist(panelDefinitivo,["Parámetro","Resultado"],[["Estado",w.estado],["Evaluación completa",mostrar(w.evaluacionCompleta)],["Reglas evaluadas",(w.reglasEvaluadas||[]).join(", ")||"—"],["Reglas pendientes",(w.reglasPendientes||[]).join(", ")||"—"],["Alertas",mostrar(w.totalAlertas)],["Reglas detectadas",(w.reglasDetectadas||[]).join(", ")||"—"]]);
+        if(w.alertas?.length) tablaHist(panelDefinitivo,["Regla","Tipo"],w.alertas.map(a=>[mostrar(a.regla),mostrar(a.tipo)]));
+      }
+      if(w?.estado) interpretar(panelDefinitivo,w.alertas||[]);
+      for(const p of paneles){for(const td of p.querySelectorAll("td")){const t=td.textContent;if(t==="Rechazo")td.classList.add("wg-rojo");else if(t==="Advertencia")td.classList.add("wg-amarillo");else if(t==="Sin alerta")td.classList.add("wg-verde");}}
+      nodo("p","Evaluación almacenada de la corrida; no recalculada al consultar.",bloque).className="wg-nota";
+
     }
     const fecha = entrada(panels[3],"histFechaRealV2","Fecha de jornada","input");
     fecha.type = "date";
