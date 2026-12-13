@@ -91,7 +91,7 @@ router.get('/:id/historial/:analitoId', async (req,res) => {
         if (!corrida) return res.status(409).json({mensaje:'Corrida no encontrada.'});
         const controles = await Promise.all((fila.controles || []).map(async c=>{
             const filtro = {...identidad,cicloEstadisticoId:c.cicloEstadisticoId,claveEstadistica:c.claveEstadistica,nivelControl:c.nivelControl,lote:c.loteControl};
-            const mediciones = await require('../models/medicion').find(filtro).select('fecha valor estado tipoMedicion numeroMedicion corridaId evaluacionDiana parametrosUtilizados zScore').sort({fecha:1,ordenAnalitico:1,_id:1}).lean();
+            const mediciones = await require('../models/medicion').find(filtro).select('fecha valor estado tipoMedicion numeroMedicion corridaId evaluacionDiana parametrosUtilizados zScore analisisId exclusion reemplazaMedicionId').sort({fecha:1,ordenAnalitico:1,_id:1}).lean();
             const analisis = await require('../models/analisis').find(filtro).select('estado media desviacionEstandar coeficienteVariacion totalMedicionesValidas medicionesRequeridas analisisGrubbs').sort({createdAt:-1}).lean();
             return {nivel:c.nivelControl,lote:c.loteControl,mediciones,analisis};
         }));

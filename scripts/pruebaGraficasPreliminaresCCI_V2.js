@@ -30,6 +30,7 @@ const c = {...comun,_id:m.corridaId,controles:[control],evaluacionWestgard:{esta
  const inicial=preparar([md]);
  prueba('diana desde primer punto',()=>{assert.equal(inicial.media,100);assert.equal(inicial.desviacionEstandar,2);assert.equal(inicial.sinLimites,false);});
  prueba('referencia fija al agregar punto',()=>{const d=preparar([md,sd]);assert.equal(d.media,100);assert.equal(d.desviacionEstandar,2);assert.deepEqual(d.resultados.map(x=>x.valor),[101,103]);});
+ prueba('leyenda pendiente solo con punto pendiente',()=>{assert.match(preparar([md,{...sd,estado:'pendiente_revision'}]).notaPreliminar,/Morado: pendiente/);assert.doesNotMatch(preparar([md,sd]).notaPreliminar,/pendiente de revision/);});
  prueba('referencia incompatible rechazada',()=>assert.throws(()=>preparar([md,{...sd,evaluacionDiana:{...ref,media:101}}]),{status:409}));
  prueba('alerta inicial persistida',()=>{const d=preparar([md],[{...c,evaluacionWestgardInicial:{alertas:[{tipo:'rechazo',regla:'1-3s',mediciones:[{medicionId:md._id}]}]}}]);assert.equal(d.alertas[0].tipo,'rechazo');});
  for(const [nombre,d] of [['png diana primer punto',inicial],['png diana dos puntos',preparar([md,sd])],['png sin limites',uno],['png con limites preliminares',dos]]) {const png=await generarGraficaLeveyJennings(d);prueba(nombre,()=>assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a'));}

@@ -7,7 +7,7 @@ const {
 } = require("../utils/grubbs");
 
 const {
-    calcularEstadisticas
+    calcularEstadisticasPrecisas: calcularEstadisticas
 } = require("../utils/estadisticas");
 
 const {
@@ -665,7 +665,7 @@ probar(
 );
 
 probar(
-    "Documentar perdida de precision por redondeo",
+    "Conservar desviacion positiva sin redondeo prematuro",
     () => {
 
         const resultado =
@@ -683,23 +683,8 @@ probar(
             undefined
         );
 
-        assert.equal(
-            resultado.desviacionEstandar,
-            0
-        );
-
-        observaciones.push({
-
-            codigo: "DE_POSITIVA_REDONDEADA_A_CERO",
-
-            descripcion:
-                "Una variacion positiva puede convertirse en cero al redondear a cuatro decimales.",
-
-            desviacionReportada:
-                resultado.desviacionEstandar,
-
-            requiereCorreccion: true
-        });
+        assert.ok(resultado.desviacionEstandar > 0);
+        assert.ok(Number.isFinite(resultado.desviacionEstandar));
     }
 );
 

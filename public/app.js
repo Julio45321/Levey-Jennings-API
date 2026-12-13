@@ -521,6 +521,53 @@
     const cuerpos = [1,2,4,5].map(i=>nodo("div",undefined,panels[i]));
     const mostrar = v=>v == null ? "—" : typeof v === "number" ? String(Number(v.toPrecision(8))) : typeof v === "boolean" ? (v?"Sí":"No") : String(v);
     const fechaTexto = v=>v ? String(v).slice(0,10) : "—";
+    let operacionGrubbs = false;
+    function accionesGrubbs(p,c,a){
+      const sospechosa=a.analisisGrubbs?.medicionSospechosa;
+      const pendientes=c.mediciones.filter(m=>
+        m.estado==="pendiente_revision" && m.tipoMedicion==="inicial" &&
+        sospechosa?.id && a._id && String(m._id)===String(sospechosa.id) &&
+        sospechosa.nivelControl===c.nivel && m.valor===sospechosa.valor &&
+        String(m.fecha)===String(sospechosa.fecha) &&
+        (m.analisisId===undefined || String(m.analisisId)===String(a._id))
+      );
+      const revision=a.estado==="pendiente_revision";
+      const reemplazo=a.estado==="requiere_reemplazo";
+      if(!revision&&!reemplazo)return;
+      const caja=nodo("div",undefined,p);caja.className="wg-alerta wg-aviso";
+      nodo("h4",revision?"Revisión de medición sospechosa":"Medición de reemplazo obligatoria",caja);
+      if(revision&&pendientes.length!==1){nodo("p","No se encontró una única medición pendiente vinculada. Consulta el análisis.",caja);return;}
+      const form=nodo("form",undefined,caja);
+      const campo=(titulo,tipo)=>{const l=nodo("label",titulo,form);const i=nodo(tipo==="textarea"?"textarea":"input",undefined,l);if(tipo!=="textarea")i.type=tipo;i.required=true;return i;};
+      let decision,obs,motivo,valor,fechaReemplazo;
+      if(revision){
+        nodo("p",`Valor: ${mostrar(pendientes[0].valor)} · Fecha: ${fechaTexto(pendientes[0].fecha)}`,form);
+        decision=nodo("select",undefined,nodo("label","Decisión",form));
+        for(const [v,t] of [["","Selecciona"],["conservar","Conservar"],["excluir","Excluir"]]){const o=nodo("option",t,decision);o.value=v;}decision.required=true;
+        obs=campo("Observaciones de la investigación","textarea");motivo=campo("Motivo técnico de exclusión","textarea");motivo.required=false;
+        decision.addEventListener("change",()=>{motivo.required=decision.value==="excluir";});
+      }else{valor=campo("Valor del reemplazo","number");valor.step="any";fechaReemplazo=campo("Fecha del reemplazo","date");const f=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Mexico_City",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const d=Object.fromEntries(f.map(x=>[x.type,x.value]));fechaReemplazo.value=fechaReemplazo.max=`${d.year}-${d.month}-${d.day}`;}
+      const boton=nodo("button",revision?"Guardar revisión":"Registrar reemplazo",form);boton.type="submit";
+      const aviso=nodo("p","",form);aviso.setAttribute("role","status");
+      let clave, cuerpoAnterior;
+      form.addEventListener("submit",async ev=>{
+        ev.preventDefault();if(operacionGrubbs)return;
+        const body=revision?{decision:decision.value,observaciones:obs.value.trim(),motivo:motivo.value.trim()}:{fecha:fechaReemplazo.value,valor:Number(valor.value)};
+        if(revision&&(!body.observaciones||(body.decision==="excluir"&&!body.motivo))){aviso.textContent="Documenta la investigación y el motivo cuando corresponda.";return;}
+        if(!revision&&(!valor.value||!Number.isFinite(body.valor)))return;
+        if(!window.confirm(revision?"¿Confirmas guardar esta revisión documentada?":"¿Confirmas registrar esta medición de reemplazo?"))return;
+        operacionGrubbs=true;boton.disabled=true;
+        try{
+          const headers={"Content-Type":"application/json"};
+          if(!revision){const serial=JSON.stringify(body);if(serial!==cuerpoAnterior){clave=crypto.randomUUID();cuerpoAnterior=serial;}headers["Idempotency-Key"]=clave;}
+          const url=revision?`/api/control/revisar-medicion/${encodeURIComponent(pendientes[0]._id)}`:`/api/control/agregar-reemplazo/${encodeURIComponent(a._id)}`;
+          const r=await window.ControlCalidadAuth.fetchAutenticado(url,{method:revision?"PATCH":"POST",headers,body:JSON.stringify(body)});
+          const datos=await r.json();if(!r.ok)throw new Error(datos.mensaje||`HTTP ${r.status}`);
+          if(caja.isConnected)await consultar();
+        }catch(e){aviso.textContent=e.message+" Consulta el historial antes de repetir si hubo un fallo de conexión.";}
+        finally{operacionGrubbs=false;boton.disabled=false;}
+      });
+    }
     function evidencia(datos,fila){
       const [controles,mediciones,westgard,grubbs]=cuerpos;
       for(const p of cuerpos) nodo("h4",`${fila.nombre} · ${fila.equipo?.nombre || ""}`,p);
@@ -535,9 +582,10 @@
         tablaHist(controles,["Parámetro","Valor"],[["Mediciones iniciales válidas del ciclo",`${validas.length}/20`],...[ ["Mínimo DIANA",d?.minimo],["Media DIANA",d?.media],["Máximo DIANA",d?.maximo],["Caducidad del control",fechaTexto(d?.fechaCaducidad)],["Media objetivo utilizada",objetivo?.media],["DE objetivo utilizada",objetivo?.desviacionEstandar]].map(([k,v])=>[k,mostrar(v)])]);
         nodo("p","Historial completo del ciclo seleccionado; incluye fechas posteriores si existen.",mediciones);
         tablaHist(mediciones,["Fecha","Medición","Tipo","Estado","DIANA","Z","Corrida seleccionada"],c.mediciones.map(m=>[fechaTexto(m.fecha),mostrar(m.valor),mostrar(m.tipoMedicion),mostrar(m.estado),mostrar(m.evaluacionDiana?.estado),mostrar(m.zScore),String(m.corridaId)===datos.corridaId?"Sí":"No"]));
-        if(!c.analisis.length) nodo("p","No existe análisis de Grubbs guardado para este ciclo.",grubbs);
+        if(!c.analisis.length) nodo("p",`Recolección inicial: ${validas.length}/20 mediciones válidas. Sin análisis guardado.`,grubbs);
         for(const a of c.analisis){
           nodo("p",`Estado: ${a.estado} · ${a.totalMedicionesValidas ?? 0}/${a.medicionesRequeridas ?? 20} válidas`,grubbs);
+          accionesGrubbs(grubbs,c,a);
           const g=a.analisisGrubbs;
           if(!g){nodo("p","Sin resultado de Grubbs guardado; no se interpreta como aprobado.",grubbs);continue;}
           tablaHist(grubbs,["Parámetro","Resultado"],[["Número de mediciones",g.numeroMediciones],["Media",g.media],["Desviación estándar",g.desviacionEstandar],["Mínimo",g.valorMinimo],["Máximo",g.valorMaximo],["Distancia inferior",g.distanciaInferior],["Distancia superior",g.distanciaSuperior],["Distancia máxima",g.distanciaMaxima],["Valor sospechoso",g.valorSospechoso],["G calculado",g.estadisticoG],["G crítico",g.valorCritico],["Significancia",g.nivelSignificancia],["Atípico",g.esAtipico],["Resultado",g.resultado]].map(([k,v])=>[k,mostrar(v)]));

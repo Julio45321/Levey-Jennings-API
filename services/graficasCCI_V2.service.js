@@ -62,7 +62,7 @@ function prepararPreliminar(ciclo, mediciones, corridas, corridaId) {
                 if (a.mediciones?.some(v=>igual(v.medicionId,m._id))) alertas.push({tipo:a.tipo,regla:a.regla,medicionId:String(m._id)});
             }
         }
-        return {prueba:mediciones[0].prueba,equipo:mediciones[0].equipo,nivelControl:ciclo.nivelControl,lote:ciclo.loteControl,media:referencia.media,desviacionEstandar:referencia.desviacionEstandarDiana,resultados,alertas,etapa:'preliminar',referencia:'diana',sinLimites:false,medicionesDestacadas:destacados,notaPreliminar:`${resultados.filter(m=>m.estado==='valida').length} validas / 20 requeridas | Media y DE DIANA | Morado: pendiente de revision`};
+        return {prueba:mediciones[0].prueba,equipo:mediciones[0].equipo,nivelControl:ciclo.nivelControl,lote:ciclo.loteControl,media:referencia.media,desviacionEstandar:referencia.desviacionEstandarDiana,resultados,alertas,etapa:'preliminar',referencia:'diana',sinLimites:false,medicionesDestacadas:destacados,notaPreliminar:`${resultados.filter(m=>m.estado==='valida').length} validas / 20 requeridas | Media y DE DIANA${resultados.some(m=>m.estado==='pendiente_revision')?' | Morado: pendiente de revision':''}`};
     }
     const valores=resultados.filter(m=>m.estado==='valida').map(m=>m.valor);
     let media=0, m2=0;
