@@ -25,7 +25,8 @@ async function generarGraficaLeveyJennings(datos) {
     medicionesDestacadas = [],
     etapa = "inicial",
     sinLimites = false,
-    notaPreliminar = ""
+    notaPreliminar = "",
+    referencia = null
   } = datos;
 
   // validar los parametros estadisticos
@@ -248,7 +249,7 @@ const linea = valor =>
   // preparar la identificacion de la grafica
 
   const titulo = [
-    etapa === "preliminar" ? "Gráfica preliminar - no validada" : "Gráfica Levey-Jennings",
+    etapa === "preliminar" ? (referencia === "diana" ? "Levey-Jennings inicial - DIANA" : "Gráfica preliminar - no validada") : etapa === "seguimiento" ? "Levey-Jennings definitiva" : "Gráfica Levey-Jennings",
     prueba || "Control",
     nivelControl
   ].filter(Boolean).join(" - ");
@@ -438,6 +439,33 @@ pointBorderColor: medicionUnica
 
 }
 
+// representar el intervalo del fabricante y no los limites westgard
+async function generarGraficaDiana(datos) {
+  const {minimo,media,maximo,resultados,medicionesDestacadas=[]}=datos;
+  if (![minimo,media,maximo].every(Number.isFinite) || minimo>=maximo || media<minimo || media>maximo || !Array.isArray(resultados) || !resultados.length || resultados.some(r=>!Number.isFinite(r.valor)||!r.fecha||!Number.isFinite(new Date(r.fecha).getTime()))) throw new Error('Datos DIANA invalidos.');
+  const fechas=resultados.map(r=>new Date(r.fecha).toLocaleDateString('es-MX',{timeZone:'UTC'}));
+  const unica=resultados.length===1;
+  const labels=unica?['',fechas[0],'']:fechas;
+  const valores=resultados.map(r=>r.valor);
+  const colores=resultados.map(r=>r.valor>=minimo&&r.valor<=maximo?'#16a34a':'#dc2626');
+  const inferior=Math.min(minimo,...valores), superior=Math.max(maximo,...valores);
+  const margen=(superior-inferior)*0.12;
+  if(!Number.isFinite(inferior-margen)||!Number.isFinite(superior+margen)) throw new Error('Rango DIANA invalido.');
+  const banda={id:'bandaDiana',beforeDraw(chart){
+    const {ctx,chartArea,scales}=chart;
+    if(!chartArea)return;
+    ctx.save();
+    ctx.fillStyle='rgba(220,38,38,0.07)';ctx.fillRect(chartArea.left,chartArea.top,chartArea.width,chartArea.height);
+    ctx.fillStyle='#e1f3e5';ctx.fillRect(chartArea.left,scales.y.getPixelForValue(maximo),chartArea.width,scales.y.getPixelForValue(minimo)-scales.y.getPixelForValue(maximo));
+    ctx.restore();
+  }};
+  const linea=(label,v,color)=>({label:`${label} (${v})`,data:labels.map(()=>v),borderColor:color,borderWidth:1.5,pointRadius:0,borderDash:[5,3],order:2});
+  return chartJSNodeCanvas.renderToBuffer({type:'line',plugins:[banda],data:{labels,datasets:[
+    {label:'Resultados DIANA',data:unica?[null,valores[0],null]:valores,borderColor:'#64748b',pointBackgroundColor:unica?colores[0]:colores,pointBorderColor:unica?colores[0]:colores,pointRadius:unica?[0,8,0]:resultados.map(r=>medicionesDestacadas.includes(String(r.medicionId))?9:5),tension:0,showLine:true,order:1},
+    linea('Maximo',maximo,'#16a34a'),linea('Media',media,'#15803d'),linea('Minimo',minimo,'#16a34a')
+  ]},options:{responsive:false,animation:false,plugins:{title:{display:true,text:`DIANA - ${datos.prueba||'Control'} - ${datos.nivelControl||''}`,font:{size:20}},subtitle:{display:true,text:[`Lote: ${datos.lote||''} | Equipo: ${datos.equipo||''}`,'Verde: dentro del intervalo | Rojo: fuera del intervalo | No equivale a Westgard'],padding:{bottom:15}},legend:{position:'bottom'}},scales:{x:{title:{display:true,text:'Fecha de procesamiento'},ticks:{maxTicksLimit:30}},y:{min:inferior-margen,max:superior+margen,title:{display:true,text:datos.unidadMedida||'Valor del control'}}}}});
+}
+
 module.exports = {
-  generarGraficaLeveyJennings
+  generarGraficaLeveyJennings, generarGraficaDiana
 };

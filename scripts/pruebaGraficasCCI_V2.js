@@ -17,6 +17,17 @@ const c = {...comun,_id:m.corridaId,controles:[control],evaluacionWestgard:{esta
  for(const [campo,valor] of [['nivelControl','Nivel 2'],['cicloEstadisticoId',id(8)],['lote','OTRO'],['claveEstadistica','b'.repeat(64)]]) prueba('rechazar '+campo,()=>assert.throws(()=>prepararDatos(ciclo,[{...m,[campo]:valor}],[c]),{status:409}));
  prueba('rechazar corrida ajena',()=>assert.throws(()=>prepararDatos(ciclo,[m],[c],id(9)),{status:404}));
  prueba('rechazar evidencia ausente',()=>assert.throws(()=>prepararDatos(ciclo,[m],[{...c,evaluacionWestgard:{...c.evaluacionWestgard,medicionesEvaluadas:[]}}]),{status:409}));
+ const m2={...m,_id:id(10),corridaId:id(11),fecha:new Date('2026-12-12'),valor:105};
+ const c2={...c,_id:m2.corridaId,evaluacionWestgard:{...c.evaluacionWestgard,estado:'advertencia',alertas:[{tipo:'advertencia',regla:'1-2s'}],medicionesEvaluadas:[{...c.evaluacionWestgard.medicionesEvaluadas[0],medicionId:m2._id,corridaId:m2.corridaId,valor:m2.valor}]}};
+ const progresiva=prepararDatos(ciclo,[m,m2],[c,c2]);
+ prueba('dos puntos consecutivos',()=>assert.deepEqual(progresiva.resultados.map(r=>r.valor),[101,105]));
+ prueba('referencia definitiva fija',()=>assert.deepEqual([progresiva.media,progresiva.desviacionEstandar],[100,2]));
+ prueba('destacar ultimo punto',()=>assert.deepEqual(progresiva.medicionesDestacadas,[m2._id]));
+ prueba('rechazar mezcla inicial',()=>assert.throws(()=>prepararDatos(ciclo,[m,{...m2,tipoMedicion:'inicial'}],[c,c2]),{status:409}));
+ prueba('rechazar cambio de referencia',()=>assert.throws(()=>prepararDatos(ciclo,[m,{...m2,parametrosUtilizados:{...p,media:101}}],[c,c2]),{status:409}));
+ prueba('alerta de corrida posterior',()=>assert.deepEqual(progresiva.alertas.map(a=>a.medicionId),[m2._id]));
+ const pngDos=await generarGraficaLeveyJennings(progresiva);
+ prueba('png definitivo dos puntos',()=>assert.equal(pngDos.subarray(0,8).toString('hex'),'89504e470d0a1a0a'));
  const png=await generarGraficaLeveyJennings(datos);
  prueba('imagen png real',()=>assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a'));
  console.log({totalPruebas:total,pruebasExitosas:total,persistenciaRealizada:false});

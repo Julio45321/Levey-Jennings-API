@@ -24,6 +24,14 @@ const c = {...comun,_id:m.corridaId,controles:[control],evaluacionWestgard:{esta
  prueba('corrida ajena rechazada',()=>assert.throws(()=>preparar([m],[c],id(9)),{status:404}));
  prueba('sin mediciones',()=>assert.throws(()=>preparar([]),{status:404}));
  prueba('destacar corrida sin westgard',()=>{const d=preparar([m,segundo],[c],c._id);assert.equal(d.medicionesDestacadas.length,2);assert.deepEqual(d.alertas,[]);});
- for(const [nombre,d] of [['png sin limites',uno],['png con limites preliminares',dos]]) {const png=await generarGraficaLeveyJennings(d);prueba(nombre,()=>assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a'));}
+ const ref={parametroDianaId:id(20),version:1,media:100,desviacionEstandarDiana:2};
+ const md={...m,evaluacionDiana:ref};
+ const sd={...segundo,evaluacionDiana:ref};
+ const inicial=preparar([md]);
+ prueba('diana desde primer punto',()=>{assert.equal(inicial.media,100);assert.equal(inicial.desviacionEstandar,2);assert.equal(inicial.sinLimites,false);});
+ prueba('referencia fija al agregar punto',()=>{const d=preparar([md,sd]);assert.equal(d.media,100);assert.equal(d.desviacionEstandar,2);assert.deepEqual(d.resultados.map(x=>x.valor),[101,103]);});
+ prueba('referencia incompatible rechazada',()=>assert.throws(()=>preparar([md,{...sd,evaluacionDiana:{...ref,media:101}}]),{status:409}));
+ prueba('alerta inicial persistida',()=>{const d=preparar([md],[{...c,evaluacionWestgardInicial:{alertas:[{tipo:'rechazo',regla:'1-3s',mediciones:[{medicionId:md._id}]}]}}]);assert.equal(d.alertas[0].tipo,'rechazo');});
+ for(const [nombre,d] of [['png diana primer punto',inicial],['png diana dos puntos',preparar([md,sd])],['png sin limites',uno],['png con limites preliminares',dos]]) {const png=await generarGraficaLeveyJennings(d);prueba(nombre,()=>assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a'));}
  console.log({totalPruebas:total,pruebasExitosas:total,persistenciaRealizada:false});
 })().catch(e=>{console.error(e);process.exitCode=1;});

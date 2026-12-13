@@ -60,7 +60,7 @@
     const panel = document.createElement("section");
     panel.className = "graficasCapturaRealV2";
     const titulo = document.createElement("h3");
-    titulo.textContent = `Levey-Jennings — ${fila.nombre}`;
+    titulo.textContent = `Gráficas de control — ${fila.nombre}`;
     panel.append(titulo);
     const grid = document.createElement("div");
     grid.className = "cci-hist-tarjetas";
@@ -71,32 +71,34 @@
       card.className = "cci-hist-tarjeta";
       const h = document.createElement("h4");
       h.textContent = `${control.nivelControl} · ${control.loteControl}`;
-      const estado = document.createElement("p");
-      estado.textContent = "Consultando gráfica…";
-      card.append(h,estado); grid.append(card);
-      try {
-        let etapa = "preliminar";
-        const url = `/api/control/jornadas/graficas/${encodeURIComponent(control.cicloEstadisticoId)}?corridaId=${encodeURIComponent(fila.corridaId)}`;
-        let r = await window.ControlCalidadAuth.fetchAutenticado(`${url}&etapa=${etapa}`);
-        if (r.status === 404) {
-          etapa = "seguimiento";
-          r = await window.ControlCalidadAuth.fetchAutenticado(`${url}&etapa=${etapa}`);
-        }
-        if (!r.ok || !r.headers.get("Content-Type")?.includes("image/png")) throw new Error(`Gráfica no disponible (HTTP ${r.status}).`);
-        const blob = await r.blob();
+      card.append(h); grid.append(card);
+      const base = `/api/control/jornadas/graficas/${encodeURIComponent(control.cicloEstadisticoId)}`;
+      for (const [etapa,nombre] of [["diana","Intervalo DIANA"],["preliminar","Levey-Jennings inicial"],["seguimiento","Levey-Jennings definitiva"]]) {
         if (turno !== turnoGraficasV2 || !panel.isConnected) return;
-        const src = URL.createObjectURL(blob);
-        const img = document.createElement("img");
-        img.alt = `Levey-Jennings ${fila.nombre} ${control.nivelControl}`;
-        img.style.width = "100%";
-        img.style.height = "auto";
-        img.addEventListener("load",()=>URL.revokeObjectURL(src),{once:true});
-        img.addEventListener("error",()=>{URL.revokeObjectURL(src);estado.textContent="No se pudo mostrar la gráfica.";},{once:true});
-        img.src = src;
-        estado.textContent = etapa === "preliminar" ? "Preliminar: no utilizar para aceptación de corridas." : "Seguimiento con parámetros establecidos.";
-        card.append(img);
-      } catch (e) {
-        if (turno === turnoGraficasV2) estado.textContent = e.message;
+        const bloque = document.createElement("section");
+        const encabezado = document.createElement("h4"); encabezado.textContent = nombre;
+        const estado = document.createElement("p"); estado.textContent = "Consultando gráfica…";
+        bloque.append(encabezado,estado); card.append(bloque);
+        try {
+          const url = `${base}?etapa=${etapa}`;
+          let r = await window.ControlCalidadAuth.fetchAutenticado(`${url}&corridaId=${encodeURIComponent(fila.corridaId)}`);
+          // consultar el ciclo completo cuando la corrida pertenece a otra etapa
+          if (r.status === 404) r = await window.ControlCalidadAuth.fetchAutenticado(url);
+          if (turno !== turnoGraficasV2 || !panel.isConnected) return;
+          if (r.status === 404) { estado.textContent = "Sin mediciones disponibles para esta gráfica."; continue; }
+          if (!r.ok || !r.headers.get("Content-Type")?.includes("image/png")) throw new Error(`Gráfica no disponible (HTTP ${r.status}).`);
+          const blob = await r.blob();
+          if (turno !== turnoGraficasV2 || !panel.isConnected) return;
+          const src = URL.createObjectURL(blob);
+          const img = document.createElement("img");
+          img.alt = `${nombre} — ${fila.nombre} ${control.nivelControl}`;
+          img.style.width = "100%"; img.style.height = "auto";
+          img.addEventListener("load",()=>URL.revokeObjectURL(src),{once:true});
+          img.addEventListener("error",()=>{URL.revokeObjectURL(src);estado.textContent="No se pudo mostrar la gráfica.";},{once:true});
+          img.src = src;
+          estado.textContent = etapa === "diana" ? "Intervalo del fabricante durante el ciclo." : etapa === "preliminar" ? "Etapa inicial: consultar la referencia indicada en la gráfica." : "Seguimiento con parámetros propios establecidos.";
+          bloque.append(img);
+        } catch(e) { if (turno === turnoGraficasV2 && panel.isConnected) estado.textContent = e.message; }
       }
     }));
   }

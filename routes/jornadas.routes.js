@@ -101,7 +101,7 @@ router.get('/:id/historial/:analitoId', async (req,res) => {
 
 router.get('/graficas/:cicloEstadisticoId', async (req, res) => {
     const { corridaId, etapa } = req.query;
-    if (!idValido(req.params.cicloEstadisticoId) || Object.keys(req.query).some(k=>!['corridaId','etapa'].includes(k)) || (etapa !== undefined && !['preliminar','seguimiento'].includes(etapa)) || (corridaId !== undefined && !idValido(corridaId))) return invalido(res);
+    if (!idValido(req.params.cicloEstadisticoId) || Object.keys(req.query).some(k=>!['corridaId','etapa'].includes(k)) || (etapa !== undefined && !['preliminar','seguimiento','diana'].includes(etapa)) || (corridaId !== undefined && !idValido(corridaId))) return invalido(res);
     try {
         const { generarGraficaCiclo } = require('../services/graficasCCI_V2.service');
         const {imagen,total} = await generarGraficaCiclo(req.params.cicloEstadisticoId,corridaId,etapa);
