@@ -115,6 +115,8 @@ const cicloEstadisticoSchema = new Schema({
         immutable: true
     },
 
+    motivoCierre: { type: String, enum: ["finalizacion_lote"], default: null },
+
     fechaCierre: {
         type: Date,
         default: null
@@ -235,7 +237,7 @@ cicloEstadisticoSchema.pre("validate", function () {
 
     if (this.activo) {
 
-        if (this.fechaCierre !== null || this.cerradoPor !== null) {
+        if (this.fechaCierre !== null || this.cerradoPor !== null || this.motivoCierre != null) {
             this.invalidate(
                 "activo",
                 "Un ciclo activo no debe contener datos de cierre."

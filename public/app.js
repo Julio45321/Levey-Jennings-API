@@ -287,8 +287,6 @@
   let nivelPredeterminado = "1";
   let modoCaptura = "nuevo";
   let contexto = "";
-  const finalizados = new Set();
-  const claveLote = (lote,nivel) => JSON.stringify([contexto,lote,nivel]);
   const nivelesDisponibles = lote => Object.keys(lotesReales.get(lote) || {});
   const confirmacion = el("confirmarLoteV2");
   const botonFinalizar = el("finalizarLoteV2");
@@ -310,7 +308,7 @@
     const nivel = nivelSelect.value;
     nivelVisible = nivel;
     const registro = modoCaptura === "buscar" ? registroActual() : null;
-    botonFinalizar.hidden = true;
+    botonFinalizar.hidden = !registro;
     botonFinalizar.disabled = !registro;
     const panel = el("parametrosDianaV2");
     const contenedor = el("nivelesCapturaV2");
@@ -430,7 +428,7 @@
       const [r,d] = await Promise.all([apiCaptura(`/api/reactivos?analitoId=${encodeURIComponent(a.analitoId)}&incluirInactivos=true`),apiCaptura(`/api/control/jornadas/${j._id}/contexto/${a.analitoId}`)]);
       if (!dialogo.open || capturaReal?.a !== a) return;
       reactivosReales = r.reactivos;
-      for(const x of d.controles) { if(!lotesReales.has(x.loteControl)) lotesReales.set(x.loteControl,{}); lotesReales.get(x.loteControl)[x.nivelControl.replace("Nivel ","")]={valores:[x.minimo,x.media,x.maximo],de:x.desviacionEstandarDiana,fecha:x.fechaCaducidad.slice(0,10)}; }
+      for(const x of d.controles) { if(!lotesReales.has(x.loteControl)) lotesReales.set(x.loteControl,{}); lotesReales.get(x.loteControl)[x.nivelControl.replace("Nivel ","")]={cicloId:x.cicloEstadisticoId,valores:[x.minimo,x.media,x.maximo],de:x.desviacionEstandarDiana,fecha:x.fechaCaducidad.slice(0,10)}; }
       el("modoBuscarV2").disabled = !lotesReales.size;
       cambiarModo(lotesReales.size ? "buscar" : "nuevo");
       boton.disabled = false;
@@ -450,17 +448,29 @@
   });
   el("noFinalizarV2").addEventListener("click",()=>{pendiente=null;confirmacion.close();});
   confirmacion.addEventListener("cancel",()=>{pendiente=null;});
-  el("siFinalizarV2").addEventListener("click",()=>{
+  el("siFinalizarV2").addEventListener("click",async()=>{
     const p = pendiente;
     pendiente = null;
     if (!p || p.contexto !== contexto || modoCaptura !== "buscar" || p.lote !== el("loteV2").value || p.nivel !== nivelSelect.value || !registroActual()) {confirmacion.close();return;}
-    finalizados.add(claveLote(p.lote,p.nivel));
-    confirmacion.close();
-    cambiarModo("nuevo");
-    nivelSelect.value = p.nivel;
-    mostrarNivel();
-    el("avisoLoteV2").textContent = `Lote ${p.lote} finalizado en esta simulación. Introduce los nuevos parámetros DIANA.`;
-    el("loteV2").focus();
+    const boton = el("siFinalizarV2");
+    boton.disabled = true;
+    try {
+      await apiCaptura(`/api/control/jornadas/${capturaReal.j._id}/finalizar-lote`,"PATCH",{analitoId:capturaReal.a.analitoId,cicloId:registroActual().cicloId});
+      delete lotesReales.get(p.lote)[p.nivel];
+      if (!nivelesDisponibles(p.lote).length) lotesReales.delete(p.lote);
+      borradores.delete(p.nivel);
+      nivelVisible = "";
+      confirmacion.close();
+      el("modoBuscarV2").disabled = !lotesReales.size;
+      cambiarModo("nuevo");
+      nivelSelect.value = p.nivel;
+      mostrarNivel();
+      el("avisoLoteV2").textContent = `Lote ${p.lote} finalizado. Introduce los nuevos parámetros DIANA.`;
+      el("loteV2").focus();
+    } catch(e) {
+      confirmacion.close();
+      el("errorCapturaV2").textContent = e.message;
+    } finally { boton.disabled = false; }
   });
   formulario.noValidate = true;
   formulario.addEventListener("submit",async evento=>{

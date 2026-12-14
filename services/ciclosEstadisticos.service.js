@@ -215,11 +215,15 @@ async function obtenerOCrearCicloEstadistico({
         );
     }
 
-    if (!actual && ultimo) {
+    if (!actual && ultimo && ultimo.motivoCierre !== "finalizacion_lote") {
         throw errorServicio(
             409,
             "Existe un historial sin ciclo activo. Se requiere revision."
         );
+    }
+
+    if (!actual && ultimo && (ultimo.loteControl === identidad.loteControl || identidad.versionConfiguracion < ultimo.versionConfiguracion || String(ultimo.departamentoId) !== identidad.departamentoId || String(ultimo.equipoId) !== identidad.equipoId)) {
+        throw errorServicio(409, "Se requiere un lote nuevo y una configuracion compatible.");
     }
 
     // impedir el regreso a una configuracion anterior
@@ -238,7 +242,7 @@ async function obtenerOCrearCicloEstadistico({
     // determinar si es necesario cambiar de ciclo
 
     const motivo = determinarMotivoCambio(
-        actual,
+        actual || ultimo,
         identidad
     );
 
@@ -272,8 +276,8 @@ async function obtenerOCrearCicloEstadistico({
 
     // determinar el numero del nuevo ciclo
 
-    const numeroCiclo = actual
-        ? actual.numeroCiclo + 1
+    const numeroCiclo = ultimo
+        ? ultimo.numeroCiclo + 1
         : 1;
 
     if (!Number.isSafeInteger(numeroCiclo)) {
@@ -327,7 +331,7 @@ async function obtenerOCrearCicloEstadistico({
         numeroCiclo,
 
         cicloAnteriorId:
-            actual ? actual._id : null,
+            ultimo ? ultimo._id : null,
 
         motivoInicio: motivo,
 
@@ -345,11 +349,39 @@ async function obtenerOCrearCicloEstadistico({
     return {
         ciclo: nuevoCiclo.toObject(),
         cicloCreado: true,
-        cambioCiclo: Boolean(actual),
+        cambioCiclo: Boolean(ultimo),
         motivo,
         cicloAnteriorId:
-            actual ? String(actual._id) : null
+            ultimo ? String(ultimo._id) : null
     };
+}
+
+// finalizar exclusivamente el ciclo seleccionado en una jornada vigente
+async function finalizarLote({ jornadaId, analitoId, cicloId, uid }) {
+    verificarEntorno();
+    uid = validarResponsable(uid);
+    if (![jornadaId, analitoId, cicloId].every(v => typeof v === "string" && /^[a-f0-9]{24}$/i.test(v))) throw errorServicio(400, "Identificador invalido.");
+    const session = await mongoose.startSession();
+    try {
+        let resultado;
+        await session.withTransaction(async () => {
+            const jornada = await require('../models/registroDiario').findById(jornadaId).session(session);
+            const fila = jornada?.analitos.find(a => String(a.analitoId) === analitoId);
+            if (!fila || jornada.estado !== 'abierto' || fila.estado !== 'pendiente' || jornada.fechaRegistro.toISOString().slice(0,10) !== require('../utils/fechasLaboratorio').obtenerFechaLaboratorio()) throw errorServicio(409, "Captura no disponible.");
+            const ciclo = await CicloEstadistico.findOne({_id:cicloId, analitoId, departamentoId:jornada.departamentoId, equipoId:fila.equipoId, versionConfiguracion:fila.versionConfiguracion, nivelControl:{$in:['Nivel 1','Nivel 2','Nivel 3']}}).session(session);
+            if (!ciclo || !fila.nivelesControl.some(n=>n.nivelControl===ciclo.nivelControl)) throw errorServicio(404, "Ciclo no encontrado.");
+            if (!ciclo.activo) throw errorServicio(409, "El ciclo ya no esta activo.");
+            const pendiente = await require('../models/analisis').findOne({cicloEstadisticoId:ciclo._id,estado:{$in:['pendiente_revision','requiere_reemplazo','requiere_revision_empate']}}).session(session);
+            if (pendiente) throw errorServicio(409, "Resuelva la revision de Grubbs antes de finalizar el lote.");
+            ciclo.activo = false;
+            ciclo.fechaCierre = new Date();
+            ciclo.cerradoPor = uid;
+            ciclo.motivoCierre = 'finalizacion_lote';
+            await ciclo.save({session});
+            resultado = ciclo.toObject();
+        });
+        return resultado;
+    } finally { await session.endSession(); }
 }
 
 // consultar el historial de ciclos de un analito
@@ -380,5 +412,6 @@ async function consultarCiclosEstadisticos(analitoId) {
 module.exports = {
     obtenerOCrearCicloEstadistico,
     consultarCiclosEstadisticos,
+    finalizarLote,
     determinarMotivoCambio
 };
