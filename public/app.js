@@ -72,13 +72,16 @@
       const h = document.createElement("h4");
       h.textContent = `${control.nivelControl} · ${control.loteControl}`;
       card.append(h); grid.append(card);
+      const graficas = document.createElement("div");
+      graficas.className = "cci-hist-graficas-nivel";
+      card.append(graficas);
       const base = `/api/control/jornadas/graficas/${encodeURIComponent(control.cicloEstadisticoId)}`;
       for (const [etapa,nombre] of [["diana","Intervalo DIANA"],["preliminar","Levey-Jennings inicial"],["seguimiento","Levey-Jennings definitiva"]]) {
         if (turno !== turnoGraficasV2 || !panel.isConnected) return;
         const bloque = document.createElement("section");
         const encabezado = document.createElement("h4"); encabezado.textContent = nombre;
         const estado = document.createElement("p"); estado.textContent = "Consultando gráfica…";
-        bloque.append(encabezado,estado); card.append(bloque);
+        bloque.append(encabezado,estado); graficas.append(bloque);
         try {
           const url = `${base}?etapa=${etapa}`;
           let r = await window.ControlCalidadAuth.fetchAutenticado(`${url}&corridaId=${encodeURIComponent(fila.corridaId)}`);
@@ -519,6 +522,10 @@
   });
   // historial gráfico con catálogos compartidos y ejemplos aislados por analito
   const hu=el("histUV2"), hd=el("histDV2"), ha=el("histAV2");
+  const fechaHistorial = el("histFechaRealV2");
+    const partes = Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"America/Mexico_City",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(p=>[p.type,p.value]));
+    fechaHistorial.value = `${partes.year}-${partes.month}-${partes.day}`;
+  fechaHistorial.addEventListener("change",renderHist);
   let hm="diana", hc="";
   const secciones=["Resumen de control de calidad","Conjunto de controles encontrados","Mediciones de parámetros DIANA","20 mediciones del analito","Gráfica de Levey-Jennings","Reglas de Westgard","Prueba de Grubbs"];
   function nodo(tag,texto,padre){const n=document.createElement(tag);if(texto!==undefined)n.textContent=texto;if(padre)padre.append(n);return n;}
@@ -693,10 +700,7 @@
       nodo("p","Evaluación almacenada de la corrida; no recalculada al consultar.",bloque).className="wg-nota";
 
     }
-    const fecha = entrada(panels[4],"histFechaRealV2","Fecha de jornada","input");
-    fecha.type = "date";
-    const partes = Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"America/Mexico_City",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(p=>[p.type,p.value]));
-    fecha.value = `${partes.year}-${partes.month}-${partes.day}`;
+    const fecha = fechaHistorial;
     const destino = nodo("div",undefined,panels[4]);
     panels[4].parentElement.open = true;
     async function consultar(){
@@ -704,6 +708,7 @@
       destino.replaceChildren();
       cuerpos.forEach(p=>{p.replaceChildren();nodo("p","Consultando evidencia…",p);});
       const aviso = nodo("p","Consultando jornada…",destino);
+      if(!fecha.value){aviso.textContent="Selecciona una fecha de jornada.";cuerpos.forEach(p=>p.textContent=aviso.textContent);return;}
       try {
         const r = await window.ControlCalidadAuth.fetchAutenticado(`/api/control/jornadas?departamentoId=${encodeURIComponent(hd.value)}&fecha=${encodeURIComponent(fecha.value)}`);
         if(solicitud !== turnoGraficasV2 || !destino.isConnected) return;
@@ -725,7 +730,6 @@
         })]);
       } catch(e){if(solicitud===turnoGraficasV2){aviso.textContent=e.message;cuerpos.forEach(p=>p.textContent=e.message);}}
     }
-    fecha.addEventListener("change",consultar);
     void consultar();
   }
 

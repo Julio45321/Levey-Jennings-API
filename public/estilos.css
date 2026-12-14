@@ -1324,3 +1324,12 @@ td input {
 .graficasCapturaRealV2 .cci-hist-tarjeta {width:100%;max-width:none;box-sizing:border-box;}
 .graficasCapturaRealV2 .cci-hist-tarjeta > section {min-width:0;}
 .graficasCapturaRealV2 img {display:block;width:100%;max-width:100%;height:auto;}
+
+/* calendario general y graficas compactas por nivel del historial */
+.cci-historial .cci-hist-filtros {grid-template-columns:repeat(4,minmax(0,1fr));}
+.cci-historial .cci-hist-filtros input {width:100%;min-width:0;box-sizing:border-box;}
+.cci-historial .cci-hist-graficas-nivel {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start;}
+.cci-historial .cci-hist-graficas-nivel > section {min-width:0;border:1px solid #dce5ed;border-radius:8px;padding:10px;background:white;}
+@media(max-width:900px){.cci-historial .cci-hist-filtros {grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:700px){.cci-historial .cci-hist-graficas-nivel {grid-template-columns:minmax(0,1fr);}}
+@media(max-width:480px){.cci-historial .cci-hist-filtros {grid-template-columns:minmax(0,1fr);}}
