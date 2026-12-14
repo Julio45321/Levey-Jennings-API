@@ -1,3 +1,4 @@
+const { materialesCorridaSchema } = require("./materialesCorrida");
 const { validarIdentidadesPorNivel } = require("../utils/identidadesCorridaPorNivel");
 const { validarIdentidadEstadisticaCCI_V2, tieneIdentidadEstadisticaCCI_V2 } = require("../utils/validarIdentidadEstadisticaCCI_V2");
 const mongoose = require("mongoose");
@@ -66,6 +67,7 @@ const corridaControlSchema = new mongoose.Schema(
       }
     },
 
+    materialesPorNivel: { type: [materialesCorridaSchema], default: undefined, immutable: true, validate: { validator: filas => !filas || (filas.length >= 1 && filas.length <= 3 && new Set(filas.map(f => f.control?.nivelControl)).size === filas.length), message: "Materiales por nivel invalidos." } },
     codigoReactivo: { type: String, trim: true, maxlength: 100, minlength: 1, default: null, immutable: true },
     registroDiarioId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -1489,6 +1491,6 @@ corridaControlSchema.pre("validate", function () {
   }
 });
 
-require("../utils/protegerTrazabilidadDiana").protegerTrazabilidadDiana(corridaControlSchema, ["controles", "cicloEstadisticoId", "claveEstadistica", "departamentoId", "analitoId", "equipoId", "versionConfiguracion", "registroDiarioId", "lote", "prueba", "equipo", "resumenDiana", "evaluacionWestgardInicial", "fechaCorrida", "N", "niveles", "numeroNiveles", "medicionesPorNivel"]);
+require("../utils/protegerTrazabilidadDiana").protegerTrazabilidadDiana(corridaControlSchema, ["materialesPorNivel", "controles", "cicloEstadisticoId", "claveEstadistica", "departamentoId", "analitoId", "equipoId", "versionConfiguracion", "registroDiarioId", "lote", "prueba", "equipo", "resumenDiana", "evaluacionWestgardInicial", "fechaCorrida", "N", "niveles", "numeroNiveles", "medicionesPorNivel"]);
 
 module.exports = mongoose.model("CorridaControl", corridaControlSchema);
