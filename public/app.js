@@ -14,7 +14,7 @@
     presentar();
     try {
       const datos = await Promise.all(["ubicaciones","departamentos","equipos","analitos"].map(async nombre=>{
-        const respuesta = await window.ControlCalidadAuth.fetchAutenticado(`/api/${nombre}`);
+        const respuesta = await window.ControlCalidadAuth.fetchAutenticado(`/api/${nombre}${nombre==="analitos"?"?incluirInactivos=true":""}`);
         if(!respuesta.ok) throw new Error(`No se pudo consultar ${nombre} (HTTP ${respuesta.status}).`);
         const cuerpo = await respuesta.json();
         if(!Array.isArray(cuerpo[nombre])) throw new Error(`Respuesta invalida: ${nombre}.`);
@@ -26,7 +26,7 @@
       for(const u of us) nombresUbicacion.set(id(u),u.nombre);
       const deps = ds.filter(d=>nombresUbicacion.has(id(d.ubicacionId))).map(d=>({id:id(d),nombre:d.nombre,u:id(d.ubicacionId)}));
       const eq = es.map(e=>({id:id(e),nombre:e.nombre,serie:e.numeroSerie,modelo:e.modelo,marca:e.marca,u:deps.find(d=>d.id===id(e.departamentoId))?.u,d:id(e.departamentoId)})).filter(e=>e.u);
-      const ans = as.map(a=>{const e=eq.find(e=>e.id===id(a.equipoId)&&e.d===id(a.departamentoId));return e?{id:id(a),nombre:a.nombre,unidad:a.unidadMedida,niveles:a.nivelesControl,mediciones:a.medicionesPorNivel,u:e.u,d:e.d,e:e.id}:null;}).filter(Boolean);
+      const ans = as.map(a=>{const e=eq.find(e=>e.id===id(a.equipoId)&&e.d===id(a.departamentoId));return e?{id:id(a),nombre:a.nombre,activo:a.activo,codigo:a.codigo,metodo:a.metodo,unidad:a.unidadMedida,niveles:a.nivelesControl,mediciones:a.medicionesPorNivel,u:e.u,d:e.d,e:e.id}:null;}).filter(Boolean);
       ubicaciones.splice(0,ubicaciones.length,...nombresUbicacion.keys());
       departamentos.splice(0,departamentos.length,...deps);
       equipos.splice(0,equipos.length,...eq);
@@ -131,7 +131,7 @@
         if(!j || String(j.departamentoId)!==departamento.id || !Array.isArray(j.analitos))throw new Error("Respuesta de jornada inválida.");
         el("fechaV2").textContent=String(j.fechaRegistro).slice(0,10).split("-").reverse().join("/");
         cuerpo.replaceChildren();
-        for(const a of j.analitos){const e=a.equipo;const fila=cuerpo.insertRow();for(const v of [a.nombre,e.nombre,e.numeroSerie,e.modelo,e.marca,e.ubicacion])fila.insertCell().textContent=v;const b=document.createElement("button");b.type="button";b.disabled=j.estado!=="abierto"||a.estado!=="pendiente";b.addEventListener("click",()=>{if(turno===consultaJornada&&!b.disabled)abrirCaptura(a,departamento,j);});b.textContent=a.estado==="registrado"?"Registrado":"Capturar";fila.insertCell().append(b);}
+        for(const a of j.analitos){const e=a.equipo;const fila=cuerpo.insertRow();for(const v of [a.nombre,e.nombre,e.numeroSerie,e.modelo,e.marca,e.ubicacion])fila.insertCell().textContent=v;const b=document.createElement("button");b.type="button";b.disabled=j.estado!=="abierto"||a.estado!=="pendiente"||!analitos.some(x=>x.id===String(a.analitoId)&&x.activo);b.addEventListener("click",()=>{if(turno===consultaJornada&&!b.disabled)abrirCaptura(a,departamento,j);});b.textContent=a.estado==="registrado"?"Registrado":b.disabled&&!analitos.some(x=>x.id===String(a.analitoId)&&x.activo)?"No disponible":"Capturar";fila.insertCell().append(b);}
         el("progresoV2").textContent=`Registrados: ${j.totalRegistrados}/${j.totalAnalitos}`;
         mensaje.textContent=`Jornada ${j.estado} · ID: ${j._id}`;
 
@@ -185,7 +185,48 @@
     u.addEventListener("change",()=>{if(u.value==="__nueva"){u.value=ubicacionForm;el("ubicacionNuevaV2").value="";el("ubicacionErrorV2").textContent="";modalU.showModal();return;}ubicacionForm=u.value;actualizarD();});if(d)d.addEventListener("change",actualizarE);actualizarD();
     mostrarFiltros();
   }
-  function mostrarFiltros(){const p=el("catalogoFiltrosV2");p.replaceChildren();const u=entrada(p,"filtroU","Filtrar por ubicación","select");opciones(u,opcionesU(),ubicacionForm||ubicaciones[0]);const d=catalogo!=="departamentos"?entrada(p,"filtroD","Filtrar por departamento","select"):null;function cambiar(){if(d)opciones(d,opcionesD(u.value),"","Todos los departamentos");tabla();}function tabla(){const t=el("catalogoTablaV2");t.replaceChildren();const h=t.createTHead().insertRow();const titulos=catalogo==="departamentos"?["Departamento","Ubicación"]:catalogo==="equipos"?["Equipo","No. Serie","Modelo","Marca","Departamento","Ubicación"]:["Analito","Unidad","Equipo","Departamento","Ubicación"];for(const titulo of titulos){const th=document.createElement("th");th.textContent=titulo;h.append(th);}const body=t.createTBody();const depNombre=id=>departamentos.find(x=>x.id===id)?.nombre||"";const filas=(catalogo==="departamentos"?departamentos:catalogo==="equipos"?equipos:analitos).filter(x=>x.u===u.value&&(!d?.value||x.d===d.value));for(const x of filas){const r=body.insertRow();const vs=catalogo==="departamentos"?[x.nombre,nombreU(x.u)]:catalogo==="equipos"?[x.nombre,x.serie,x.modelo,x.marca,depNombre(x.d),nombreU(x.u)]:[x.nombre,x.unidad,equipos.find(e=>e.id===x.e)?.nombre,depNombre(x.d),nombreU(x.u)];for(const v of vs)r.insertCell().textContent=v;}if(!filas.length){const c=body.insertRow().insertCell();c.colSpan=titulos.length;c.textContent="No hay registros.";}}u.addEventListener("change",cambiar);if(d)d.addEventListener("change",tabla);cambiar();}
+  function mostrarFiltros(){const p=el("catalogoFiltrosV2");p.replaceChildren();const u=entrada(p,"filtroU","Filtrar por ubicación","select");opciones(u,opcionesU(),ubicacionForm||ubicaciones[0]);const d=catalogo!=="departamentos"?entrada(p,"filtroD","Filtrar por departamento","select"):null;function cambiar(){if(d)opciones(d,opcionesD(u.value),"","Todos los departamentos");tabla();}function tabla(){const t=el("catalogoTablaV2");t.replaceChildren();const h=t.createTHead().insertRow();const titulos=catalogo==="departamentos"?["Departamento","Ubicación"]:catalogo==="equipos"?["Equipo","No. Serie","Modelo","Marca","Departamento","Ubicación"]:["Analito","Unidad","Equipo","Departamento","Ubicación","Acciones"];for(const titulo of titulos){const th=document.createElement("th");th.textContent=titulo;h.append(th);}const body=t.createTBody();const depNombre=id=>departamentos.find(x=>x.id===id)?.nombre||"";const filas=(catalogo==="departamentos"?departamentos:catalogo==="equipos"?equipos:analitos.filter(a=>a.activo)).filter(x=>x.u===u.value&&(!d?.value||x.d===d.value));for(const x of filas){const r=body.insertRow();const vs=catalogo==="departamentos"?[x.nombre,nombreU(x.u)]:catalogo==="equipos"?[x.nombre,x.serie,x.modelo,x.marca,depNombre(x.d),nombreU(x.u)]:[x.nombre,x.unidad,equipos.find(e=>e.id===x.e)?.nombre,depNombre(x.d),nombreU(x.u)];for(const v of vs)r.insertCell().textContent=v;if(catalogo==="analitos"){const c=r.insertCell();c.className="cci-analito-acciones";for(const [texto,accion] of [["Editar",()=>editarAnalito(x)],["Eliminar",()=>eliminarAnalito(x)]]){const b=document.createElement("button");b.type="button";b.textContent=texto;if(texto==="Eliminar")b.className="cci-analito-eliminar";b.addEventListener("click",accion);c.append(b);}}}if(!filas.length){const c=body.insertRow().insertCell();c.colSpan=titulos.length;c.textContent="No hay registros.";}}u.addEventListener("change",cambiar);if(d)d.addEventListener("change",tabla);cambiar();}
+  // editar o desactivar sin eliminar evidencia historica
+  const modalAnalito=el("analitoModalV2"), formAnalito=el("analitoFormV2");
+  let accionAnalito=null;
+  function prepararModalAnalito(x, eliminar){
+    const campos=el("analitoCamposV2"), aviso=el("analitoAvisoV2"), guardar=el("analitoGuardarV2");
+    campos.replaceChildren();el("analitoErrorV2").textContent="";
+    el("analitoTituloV2").textContent=eliminar?"Confirmar eliminación del analito":"Editar analito";
+    guardar.textContent=eliminar?"Sí, eliminar analito":"Guardar cambios";
+    guardar.classList.toggle("cci-analito-eliminar",eliminar);
+    aviso.textContent=eliminar?`¿Estás seguro de que deseas eliminar ${x.nombre}? Su historial se conservará.`:"El código, ubicación, departamento y equipo están protegidos para conservar la identidad histórica. Los cambios estadísticos aplican a nuevas configuraciones.";
+    accionAnalito={x,eliminar};
+    if(!eliminar){
+      for(const [n,t,v,max] of [["nombre","Nombre del analito",x.nombre,100],["codigo","Código único",x.codigo,30],["unidad","Unidad de medida",x.unidad,50],["metodo","Método (opcional)",x.metodo||"",200]]){
+        const i=entrada(campos,n,t);i.value=v;i.maxLength=max;i.required=n!=="metodo";if(n==="codigo")i.readOnly=true;if(n==="nombre")i.minLength=2;
+      }
+      for(let i=1;i<=3;i++){const n=entrada(campos,`nivel${i}`,`Nivel ${i}`,"select");n.required=false;opciones(n,[["bajo","Bajo"],["normal","Normal"],["alto","Alto"]],x.niveles.find(n=>n.nivelControl===`Nivel ${i}`)?.tipoNivel||"","No utilizar");}
+      const cantidad=entrada(campos,"cantidad","Mediciones por nivel","select");opciones(cantidad,[["1","1"],["2","2"]],String(x.mediciones));
+      for(const [n,t,v] of [["u","Ubicación",nombreU(x.u)],["d","Departamento",departamentos.find(d=>d.id===x.d)?.nombre],["e","Equipo asignado",equipos.find(e=>e.id===x.e)?.nombre]]){const i=entrada(campos,n,t);i.value=v||"";i.readOnly=true;}
+    }
+    modalAnalito.showModal();
+  }
+  function editarAnalito(x){prepararModalAnalito(x,false);}
+  function eliminarAnalito(x){prepararModalAnalito(x,true);}
+  el("analitoCancelarV2").addEventListener("click",()=>modalAnalito.close());
+  modalAnalito.addEventListener("cancel",ev=>{if(el("analitoGuardarV2").disabled)ev.preventDefault();});
+  formAnalito.addEventListener("submit",async ev=>{
+    ev.preventDefault();const guardar=el("analitoGuardarV2"), cancelar=el("analitoCancelarV2"), error=el("analitoErrorV2");
+    if(guardar.disabled||!accionAnalito)return;
+    const {x,eliminar}=accionAnalito,d=new FormData(formAnalito);
+    const nivelesControl=[1,2,3].map(i=>({nivelControl:`Nivel ${i}`,tipoNivel:String(d.get(`nivel${i}`)||"")})).filter(n=>n.tipoNivel);
+    const datos=eliminar?{activo:false}:{nombre:String(d.get("nombre")||"").trim(),unidadMedida:String(d.get("unidad")||"").trim(),metodo:String(d.get("metodo")||"").trim(),nivelesControl,medicionesPorNivel:Number(d.get("cantidad"))};
+    if(!eliminar&&(!nivelesControl.length||datos.nombre.length<2||!datos.unidadMedida)){error.textContent="Completa los datos y selecciona al menos un nivel.";return;}
+    guardar.disabled=cancelar.disabled=true;error.textContent="Guardando...";
+    try{
+      const r=await window.ControlCalidadAuth.fetchAutenticado(`/api/analitos/${encodeURIComponent(x.id)}${eliminar?"/estado":""}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(datos)});
+      const cuerpo=await r.json();if(!r.ok)throw new Error(cuerpo.mensaje||`HTTP ${r.status}`);
+      modalAnalito.close();await cargarCatalogos(x.u);
+      el("catalogoMensajeV2").textContent=estadoCatalogos!=="listo"?"Cambio guardado. Recarga para actualizar el catálogo.":eliminar?"Analito eliminado del catálogo activo. Historial conservado.":"Analito actualizado correctamente.";
+    }catch(e){error.textContent=e.message;}
+    finally{guardar.disabled=cancelar.disabled=false;}
+  });
   formCat.addEventListener("submit",async ev=>{
     ev.preventDefault();
     if(guardandoDepartamento)return;

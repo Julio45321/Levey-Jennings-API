@@ -73,8 +73,8 @@ const registroSchema = new Schema({
     departamentoId: id('Departamento'), nombreDepartamento: texto(100),
     fechaRegistro: { type: Date, required: true, validate: d => d instanceof Date && Number.isFinite(d.getTime()) && d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0 },
     estado: { type: String, enum: ['abierto','cerrado'], default: 'abierto', required: true },
-    analitos: { type: [filaSchema], required: true, default: undefined, validate: v => Array.isArray(v) && v.length > 0 },
-    totalAnalitos: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
+    analitos: { type: [filaSchema], required: true, default: undefined, validate: v => Array.isArray(v) },
+    totalAnalitos: { type: Number, required: true, min: 0, validate: Number.isSafeInteger },
     totalRegistrados: { type: Number, required: true, min: 0, default: 0, validate: Number.isSafeInteger },
     creadoPor: texto(128), actualizadoPor: { type: String, trim: true, default: null },
     cerradoPor: { type: String, trim: true, default: null }, fechaCierre: { type: Date, default: null }

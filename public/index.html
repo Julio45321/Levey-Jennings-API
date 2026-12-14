@@ -8,7 +8,7 @@
 
     <title>Sistema de Control de Calidad</title>
 
-    <link rel="stylesheet" href="estilos.css?v=n10" />
+    <link rel="stylesheet" href="estilos.css?v=n121b" />
   <style>
 #qc-login[hidden], #qc-contenido[hidden], #qc-salir[hidden] { display:none!important; }
 #qc-login { max-width:420px; margin:8vh auto; padding:28px; background:white; color:#123b5d; border:1px solid #d5e1ed; border-radius:14px; box-sizing:border-box; }
@@ -70,6 +70,7 @@
       </section>
     </main>
     <dialog id="ubicacionModalV2" class="cci-confirmar-lote" aria-labelledby="ubicacionTituloV2"><form id="ubicacionFormV2"><div class="cci-captura-encabezado"><h2 id="ubicacionTituloV2">Agregar ubicación</h2><button type="button" id="ubicacionXV2" aria-label="Cerrar">&times;</button></div><label>Nombre de la ubicación<input id="ubicacionNuevaV2" required maxlength="100"></label><p id="ubicacionErrorV2" role="alert"></p><div class="cci-config-acciones"><button type="button" id="ubicacionCancelarV2">Cancelar</button><button type="submit">Guardar ubicación</button></div></form></dialog>
+    <dialog id="analitoModalV2" class="cci-confirmar-lote cci-analito-modal" aria-labelledby="analitoTituloV2"><form id="analitoFormV2"><h2 id="analitoTituloV2"></h2><p id="analitoAvisoV2"></p><div id="analitoCamposV2" class="cci-config-grid"></div><p id="analitoErrorV2" role="alert"></p><div class="cci-config-acciones"><button type="button" id="analitoCancelarV2">Cancelar</button><button type="submit" id="analitoGuardarV2">Guardar cambios</button></div></form></dialog>
     <dialog id="capturaV2" class="cci-captura" aria-labelledby="tituloCapturaV2">
       <form id="formCapturaV2">
         <div class="cci-captura-encabezado">
@@ -109,5 +110,5 @@
 </div>
 <script src="firebase-web.bundle.js"></script>
 <script src="autenticacion.js"></script>
-<script src="app.js?v=n10"></script>
+<script src="app.js?v=n121"></script>
 </body></html>

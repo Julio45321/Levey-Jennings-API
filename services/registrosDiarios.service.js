@@ -46,13 +46,13 @@ async function abrirRegistroDiario(departamentoId, uid) {
             if (!departamento) throw errorServicio(404, 'Departamento no encontrado.');
             if (!departamento.activo) throw errorServicio(409, 'Departamento inactivo.');
             const analitos = await Analito.find({ departamentoId, activo: true }).sort({ orden: 1, nombre: 1, _id: 1 }).session(session).lean();
-            const idsExistentes = new Set((existente?.analitos || []).map(a => String(a.analitoId)));
-            const nuevos = analitos.filter(a => !idsExistentes.has(String(a._id)));
-            if (existente && !nuevos.length) return existente.toObject();
-            if (!nuevos.length) throw errorServicio(409, 'No hay analitos activos.');
-            const equipos = await Equipo.find({ _id: { $in: nuevos.map(a => a.equipoId) }, departamentoId, activo: true }).session(session).lean();
+            const registradas = (existente?.analitos || []).filter(a => a.estado === 'registrado');
+            const idsRegistrados = new Set(registradas.map(a => String(a.analitoId)));
+            const pendientes = analitos.filter(a => !idsRegistrados.has(String(a._id)));
+            if (!existente && !pendientes.length) throw errorServicio(409, 'No hay analitos activos.');
+            const equipos = await Equipo.find({ _id: { $in: pendientes.map(a => a.equipoId) }, departamentoId, activo: true }).session(session).lean();
             const mapa = new Map(equipos.map(e => [String(e._id), e]));
-            const filas = nuevos.map(a => {
+            const filas = pendientes.map(a => {
                 const e = mapa.get(String(a.equipoId));
                 if (!e) throw errorServicio(409, 'Existe un analito activo con equipo inactivo o incompatible.');
                 // conservar la version vigente al abrir la jornada
@@ -62,8 +62,20 @@ async function abrirRegistroDiario(departamentoId, uid) {
                 return { versionConfiguracion: a.versionConfiguracion, analitoId: a._id, equipoId: e._id, nombre: a.nombre, codigo: a.codigo, unidadMedida: a.unidadMedida, metodo: a.metodo || '', nivelesControl: a.nivelesControl.map(n => ({ nivelControl: n.nivelControl, tipoNivel: n.tipoNivel })), medicionesPorNivel: a.medicionesPorNivel, equipo: { nombre: e.nombre, codigo: e.codigo, numeroSerie: e.numeroSerie, modelo: e.modelo, marca: e.marca, ubicacion: e.ubicacion } };
             });
             if (existente) {
-                // agregar solo filas nuevas y conservar las capturas previas
-                existente.analitos.push(...filas);
+                // sincronizar pendientes sin modificar las filas registradas
+                const porId = new Map(filas.map(f => [String(f.analitoId), f]));
+                const actualizadas = [];
+                for (const anterior of existente.analitos) {
+                    if (anterior.estado === 'registrado') actualizadas.push(anterior.toObject());
+                    else if (porId.has(String(anterior.analitoId))) {
+                        actualizadas.push(porId.get(String(anterior.analitoId)));
+                        porId.delete(String(anterior.analitoId));
+                    }
+                }
+                actualizadas.push(...porId.values());
+                const antes = JSON.stringify(existente.analitos.map(f => f.toObject()));
+                existente.analitos = actualizadas;
+                if (antes === JSON.stringify(existente.analitos.map(f => f.toObject()))) return existente.toObject();
                 existente.actualizadoPor = uid;
                 await existente.save({ session });
                 return existente.toObject();
