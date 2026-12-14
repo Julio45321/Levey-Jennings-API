@@ -173,6 +173,16 @@ function coincide(documento, filtro) {
     return Object.entries(filtro).every(
         ([campo, valor]) => {
 
+            // reproducir la semantica de null y $ne: null en mongodb
+            if (valor === null) {
+                return documento[campo] == null;
+            }
+
+            if (valor && typeof valor === "object") {
+                assert.deepEqual(valor, { $ne: null });
+                return documento[campo] != null;
+            }
+
             if (typeof valor === "boolean") {
 
                 return documento[campo] === valor;
@@ -231,10 +241,13 @@ function instalarSimulaciones() {
 
     CicloEstadistico.find = function (filtro) {
 
+        let orden;
+
         return {
 
-            sort() {
+            sort(criterio) {
 
+                orden = criterio;
                 return this;
             },
 
@@ -244,11 +257,11 @@ function instalarSimulaciones() {
                     .filter(documento =>
                         coincide(documento, filtro)
                     )
-                    .sort(
-                        (a, b) =>
-                            b.numeroCiclo -
-                            a.numeroCiclo
-                    )
+                    .sort((a, b) => {
+                        assert.deepEqual(orden, { nivelControl: 1, numeroCiclo: -1 });
+                        return (a.nivelControl ?? "").localeCompare(b.nivelControl ?? "") ||
+                            b.numeroCiclo - a.numeroCiclo;
+                    })
                     .map(documento =>
                         documento.toObject()
                     );

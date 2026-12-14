@@ -438,11 +438,11 @@ async function ejecutarPruebas() {
         const indice = CicloEstadistico.schema
             .indexes()
             .find(([, opciones]) =>
-                opciones.name === "cci_v2_ciclo_activo_unico"
+                opciones.name === "cci_v2_ciclo_activo_nivel_unico"
             );
 
         assert.ok(indice);
-        assert.equal(indice[0].analitoId, 1);
+        assert.deepEqual(indice[0], { analitoId: 1, nivelControl: 1 });
         assert.equal(indice[1].unique, true);
 
         assert.deepEqual(
