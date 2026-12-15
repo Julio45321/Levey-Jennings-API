@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { validarMaterialesCaptura } = require('../utils/validarMaterialesCaptura');
 const RegistroDiario = require('../models/registroDiario');
 const Analito = require('../models/analito');
 const Equipo = require('../models/equipo');
@@ -16,13 +17,15 @@ function campos(obj, permitidos) {
     exigir(obj && typeof obj === 'object' && !Array.isArray(obj) && Object.keys(obj).every(k => permitidos.includes(k)), 'Campos de captura invalidos.');
 }
 function validarSolicitudCaptura(datos) {
-    campos(datos, ['registroDiarioId','analitoId','reactivoIds','codigoReactivo','loteControl','parametrosDiana','controles','mediciones','confirmacionSeguimiento']);
+    campos(datos, ['registroDiarioId','analitoId','reactivoIds','codigoReactivo','loteControl','parametrosDiana','controles','mediciones','confirmacionSeguimiento','materialesPorNivel']);
     exigir(datos.confirmacionSeguimiento === undefined || Array.isArray(datos.confirmacionSeguimiento), 'Confirmacion de seguimiento invalida.');
     exigir(idValido(datos.registroDiarioId) && idValido(datos.analitoId), 'Identificador invalido.');
+    const nuevo = Object.hasOwn(datos, 'materialesPorNivel');
+    if (nuevo) exigir(datos.controles !== undefined && datos.codigoReactivo === undefined && datos.reactivoIds === undefined, 'No mezclar formatos de materiales.');
     const directo = datos.codigoReactivo !== undefined;
     exigir(!directo || (datos.reactivoIds === undefined && typeof datos.codigoReactivo === 'string' && datos.codigoReactivo.trim().length > 0 && datos.codigoReactivo.trim().length <= 100), 'Codigo de reactivo invalido.');
-    exigir(directo || (Array.isArray(datos.reactivoIds) && datos.reactivoIds.length > 0 && datos.reactivoIds.every(idValido)), 'Reactivos invalidos.');
-    const reactivoIds = directo ? [] : datos.reactivoIds.map(v => v.toLowerCase());
+    exigir(nuevo || directo || (Array.isArray(datos.reactivoIds) && datos.reactivoIds.length > 0 && datos.reactivoIds.every(idValido)), 'Reactivos invalidos.');
+    const reactivoIds = nuevo || directo ? [] : datos.reactivoIds.map(v => v.toLowerCase());
     exigir(new Set(reactivoIds).size === reactivoIds.length, 'Reactivos duplicados.');
     if (datos.controles !== undefined) {
         exigir(datos.loteControl === undefined && datos.parametrosDiana === undefined, 'No mezclar formatos de captura.');
@@ -33,6 +36,7 @@ function validarSolicitudCaptura(datos) {
             exigir([1,2].includes(control.cantidadMediciones), 'Cantidad seleccionada por nivel invalida.');
             exigir(['Nivel 1','Nivel 2','Nivel 3'].includes(control.nivelControl) && !vistos.has(control.nivelControl), 'Nivel invalido o duplicado.');
             exigir(typeof control.loteControl === 'string' && control.loteControl.trim().length > 0 && control.loteControl.trim().length <= 100, 'Lote invalido.');
+            if (nuevo) exigir(control.parametrosDiana === undefined, 'Los parametros DIANA deben estar en el material de control.');
             if (control.parametrosDiana !== undefined) exigir(Number.isFinite(control.parametrosDiana?.desviacionEstandarDiana) && control.parametrosDiana.desviacionEstandarDiana > 0, "La DE DIANA es obligatoria y debe ser positiva y finita.");
             vistos.add(control.nivelControl);
         }
@@ -49,7 +53,8 @@ function validarSolicitudCaptura(datos) {
         posiciones.add(clave);
     }
     if (datos.controles !== undefined) construirNivelesFlexibles(datos);
-    return { ...datos, registroDiarioId: datos.registroDiarioId.toLowerCase(), analitoId: datos.analitoId.toLowerCase(), reactivoIds, ...(directo ? {codigoReactivo:datos.codigoReactivo.trim()} : {}), ...(datos.controles === undefined ? {loteControl: datos.loteControl.trim(), parametrosDiana: datos.parametrosDiana || []} : {}) };
+    const materialesPorNivel = nuevo ? validarMaterialesCaptura(datos.materialesPorNivel, datos.controles.map(c => ({...c, loteControl:c.loteControl.trim()}))) : undefined;
+    return { ...datos, ...(nuevo ? {materialesPorNivel, controles:datos.controles.map(c=>({...c,loteControl:c.loteControl.trim()}))} : {}), registroDiarioId: datos.registroDiarioId.toLowerCase(), analitoId: datos.analitoId.toLowerCase(), reactivoIds, ...(directo ? {codigoReactivo:datos.codigoReactivo.trim()} : {}), ...(datos.controles === undefined ? {loteControl: datos.loteControl.trim(), parametrosDiana: datos.parametrosDiana || []} : {}) };
 }
 // validar niveles seleccionados y posiciones consecutivas
 function construirNivelesFlexibles(solicitud) {
@@ -68,6 +73,8 @@ async function prepararCapturaRegistroDiario({ datos, uid, session } = {}) {
     exigir(session && typeof session.inTransaction === 'function' && session.inTransaction() && session.client === mongoose.connection.getClient(), 'Transaccion requerida.');
     exigir(typeof uid === 'string' && uid.trim() && uid.trim().length <= 128, 'Usuario no autenticado.', 401);
     const solicitud = validarSolicitudCaptura(datos);
+    // bloquear temporalmente el registro nuevo hasta integrar su persistencia transaccional
+    exigir(solicitud.materialesPorNivel === undefined, 'Captura de materiales pendiente de integracion transaccional.', 409);
     const registro = await RegistroDiario.findById(solicitud.registroDiarioId).session(session);
     exigir(registro, 'Jornada no encontrada.', 404);
     const hoy = obtenerFechaLaboratorio();
