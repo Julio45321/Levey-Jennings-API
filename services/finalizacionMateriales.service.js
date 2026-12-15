@@ -20,7 +20,7 @@ async function recuperarMaterialParaFinalizacion({ jornadaId, analitoId, nivelCo
     if (!fila || jornada.estado !== 'abierto' || fila.estado !== 'pendiente' || jornada.fechaRegistro.toISOString().slice(0,10) !== obtenerFechaLaboratorio()) throw error(409, 'Captura no disponible.');
     if (!fila.nivelesControl.some(n => n.nivelControl === nivelControl)) throw error(400, 'Nivel no configurado.');
     const identidad = { departamentoId: jornada.departamentoId, analitoId: fila.analitoId, equipoId: fila.equipoId };
-    const corrida = await CorridaControl.findOne({ ...identidad, versionConfiguracion: fila.versionConfiguracion, 'controles.nivelControl': nivelControl }).sort({ fechaCorrida: -1, createdAt: -1, _id: -1 }).session(session).lean();
+    const corrida = await CorridaControl.findOne({ ...identidad, versionConfiguracion: fila.versionConfiguracion, fechaCorrida: { $lt: jornada.fechaRegistro }, 'controles.nivelControl': nivelControl }).sort({ fechaCorrida: -1, createdAt: -1, _id: -1 }).session(session).lean();
     const datos = corrida?.materialesPorNivel?.find(m => m.control.nivelControl === nivelControl)?.[material];
     const control = corrida?.controles?.find(c => c.nivelControl === nivelControl);
     if (!datos || !control) throw error(409, 'No existen materiales completos para el nivel solicitado.');

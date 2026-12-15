@@ -8,7 +8,7 @@
 
     <title>Sistema de Control de Calidad</title>
 
-    <link rel="stylesheet" href="estilos.css?v=n121b" />
+    <link rel="stylesheet" href="estilos.css?v=m144" />
   <style>
 #qc-login[hidden], #qc-contenido[hidden], #qc-salir[hidden] { display:none!important; }
 #qc-login { max-width:420px; margin:8vh auto; padding:28px; background:white; color:#123b5d; border:1px solid #d5e1ed; border-radius:14px; box-sizing:border-box; }
@@ -48,7 +48,7 @@
         <h2>Registro diario de mediciones</h2>
         <p class="cci-aviso">Entorno de pruebas · Datos ficticios · Registro en MongoDB</p>
         <div class="cci-meta"><div class="cci-filtros-principales"><select id="ubicacionV2" aria-label="Ubicación"></select>
-          <select id="departamentoV2" aria-label="Departamento"><option>Química Clínica</option><option>Hematología</option></select></div><div>Fecha de la jornada: <strong id="fechaV2"></strong></div></div>
+          <select id="departamentoV2" aria-label="Departamento"><option>Química Clínica</option><option>Hematología</option></select></div><div>Fecha de la jornada: <strong id="fechaV2"></strong> <label for="fechaPruebaV2">Calendario de pruebas</label> <input type="date" id="fechaPruebaV2" aria-label="Fecha de jornada de pruebas"></div></div>
         <div class="tabla-contenedor"><table class="cci-tabla"><thead><tr><th>Analito</th><th>Equipo</th><th>No. Serie</th><th>Modelo</th><th>Marca</th><th>Ubicación</th><th>Medición</th></tr></thead><tbody id="filasV2"></tbody></table></div>
         <div class="cci-meta"><span id="progresoV2"></span><button disabled type="button">Cerrar jornada</button></div>
         <p id="mensajeV2" role="status">Selecciona un analito para ensayar la captura.</p>
@@ -79,36 +79,28 @@
         </div>
         <p id="contextoCapturaV2"></p>
         <p class="cci-aviso">Captura en entorno de pruebas con datos ficticios.</p>
-        <div class="cci-modos" role="group" aria-label="Modalidad de captura">
-          <button type="button" id="modoNuevoV2" aria-pressed="true">Parámetros DIANA nuevos</button>
-          <button type="button" id="modoBuscarV2" aria-pressed="false">Buscar lote registrado</button>
-        </div>
-        <div class="cci-campos">
-          <label>Código de reactivo<input id="reactivoV2" required maxlength="100" placeholder="Introducir código de reactivo"></label>
-          <label id="etiquetaLoteV2">Lote del material de control<input id="loteV2" required maxlength="100" placeholder="Introducir nuevo lote"></label>
-          <label>Nivel<select id="nivelV2" required></select></label>
-        </div>
+        <div class="cci-modos-material"><button type="button" id="dianaNuevaV2">Parámetros DIANA nuevos</button><button type="button" id="buscarLoteV2">Buscar lote registrado</button></div><div class="cci-campos"><label>Nivel de control<select id="nivelV2" required></select></label></div>
         <p id="avisoLoteV2" role="status"></p>
         <section class="cci-diana-panel" aria-labelledby="tituloDianaV2">
-          <h3 id="tituloDianaV2">Parámetros DIANA del material de control</h3>
+          <h3 id="tituloDianaV2" class="cci-visually-hidden">Materiales del nivel seleccionado</h3>
           <div id="parametrosDianaV2"></div>
         </section>
-        <h3 class="cci-titulo-mediciones">Captura de mediciones</h3>
+        <button type="button" id="finalizarMaterialV2" disabled>FINALIZAR VIAL O LOTE</button><h3 class="cci-titulo-mediciones">Capturar mediciones</h3>
         <div id="nivelesCapturaV2"></div>
         <p id="totalMedicionesV2" role="status">Total de mediciones: 0</p>
         <p id="errorCapturaV2" role="alert"></p>
-        <div class="cci-meta"><button type="button" id="cancelarCapturaV2">Cancelar</button><button type="button" id="finalizarLoteV2" hidden disabled>LOTE FINALIZADO</button><button type="submit">Guardar medición</button></div>
+        <div class="cci-meta"><button type="button" id="cancelarCapturaV2">Cancelar</button><button type="submit">Registrar mediciones</button></div>
       </form>
     </dialog>
     <dialog id="confirmarLoteV2" class="cci-confirmar-lote" aria-labelledby="tituloFinalizarV2" aria-describedby="preguntaFinalizarV2">
-      <h2 id="tituloFinalizarV2">Confirmar finalización del lote</h2>
-      <p id="preguntaFinalizarV2"><strong>¿ESTÁS SEGURO DE QUE TU LOTE HA TERMINADO Y QUIERES FINALIZAR LA INTRODUCCIÓN DE DATOS DE ESTE LOTE?</strong></p>
-      <p id="detalleFinalizarV2"></p>
-      <p>El historial del lote se conservará. El cierre se registrará de forma permanente para el nivel seleccionado.</p>
-      <div class="cci-meta"><button type="button" id="noFinalizarV2" autofocus>No</button><button type="button" id="siFinalizarV2">Sí, finalizar lote</button></div>
+      <h2 id="tituloFinalizarV2">Confirmar finalización de material</h2>
+      <p id="preguntaFinalizarV2"><strong>¿Confirmas la finalización del material seleccionado?</strong></p>
+      <label>Material<select id="materialFinalizarV2"></select></label><label>Tipo de finalización<select id="tipoFinalizarV2"><option value="vial">Vial</option><option value="lote">Lote</option></select></label><p id="detalleFinalizarV2"></p>
+      <p>El historial se conservará. La finalización se registrará de forma permanente.</p>
+      <div class="cci-meta"><button type="button" id="noFinalizarV2" autofocus>No</button><button type="button" id="siFinalizarV2">Sí, finalizar</button></div>
     </dialog>
 </div>
 <script src="firebase-web.bundle.js"></script>
 <script src="autenticacion.js"></script>
-<script src="app.js?v=n121"></script>
+<script src="app.js?v=m144"></script>
 </body></html>

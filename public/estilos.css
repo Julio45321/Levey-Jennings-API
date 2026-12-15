@@ -1341,3 +1341,29 @@ td input {
 .cci-analito-eliminar{background:#b91c1c!important;color:white!important}
 .cci-analito-modal input[readonly]{background:#eef3f7;color:#526477}
 #analitoErrorV2{color:#b91c1c}
+
+.cci-material-acciones {display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;}
+.cci-material-acciones button {font-size:13px;padding:7px 12px;}
+
+/* ventana de captura de materiales */
+#capturaV2 {width:min(780px,95vw);padding:18px 22px;font-size:14px;color:#34434b;}
+#capturaV2 .cci-captura-encabezado h2 {font-size:18px;color:#153f52;font-weight:600;}
+#capturaV2 .cci-diana-panel {border:0;padding:0;background:white;}
+.cci-visually-hidden {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+.cci-modos-material {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0;}
+#capturaV2 .cci-modos-material button {background:#f3f3f3;color:#444;border:1px solid #ddd;border-radius:24px;font-size:13px;font-weight:400;padding:9px;}
+#capturaV2 .cci-modos-material button:first-child {background:white;}
+.cci-material-card {border:1px solid #dce3e7;border-radius:12px;overflow:hidden;margin:10px 0;background:white;}
+.cci-material-card summary {cursor:pointer;list-style:none;background:#eaf1f6;color:#17465b;font-weight:600;padding:13px;}
+.cci-material-card summary::after {content:'⌄';float:right;}.cci-material-card[open] summary::after {content:'⌃';}
+.cci-material-body {padding:12px;}.cci-material-body h4 {border-top:1px solid #e0e4e7;padding-top:14px;margin:16px 0 12px;color:#17465b;}
+#capturaV2 .cci-diana-campos,#capturaV2 .cci-medicion-campos {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.cci-diana-triple {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
+#capturaV2 input,#capturaV2 select {border:1px solid #dce1e4;border-radius:24px;background:white;padding:8px 12px;min-height:36px;font-size:14px;color:#34434b;box-sizing:border-box;}
+#capturaV2 label {font-size:13px;font-weight:400;color:#535b60;}
+.cci-material-nota {color:#23724c;font-size:12px;margin:10px 0 0;}
+#finalizarMaterialV2 {width:100%;border:0;border-radius:24px;background:#f64045;color:white;padding:12px;font-weight:700;margin:4px 0 16px;}
+#finalizarMaterialV2:disabled {opacity:.45;}
+#capturaV2 .cci-meta {display:flex;gap:10px;}#capturaV2 .cci-meta button[type=submit] {flex:1;background:#103e54;color:white;border-radius:8px;padding:13px;}
+#capturaV2 .cci-titulo-mediciones {color:#17465b;font-size:17px;}
+@media(max-width:520px){#capturaV2 .cci-diana-campos,#capturaV2 .cci-medicion-campos,.cci-diana-triple {grid-template-columns:1fr;}}

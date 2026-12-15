@@ -1,3 +1,5 @@
+const { AsyncLocalStorage } = require("node:async_hooks");
+const contextoFechaPrueba = new AsyncLocalStorage();
 
 const ZONA_HORARIA_LABORATORIO =
     process.env.ZONA_HORARIA_LABORATORIO ||
@@ -5,7 +7,12 @@ const ZONA_HORARIA_LABORATORIO =
 
 // obtener la fecha local del laboratorio
 
-function obtenerFechaLaboratorio(fecha = new Date()) {
+function obtenerFechaLaboratorio(fecha) {
+    if (fecha === undefined) {
+        const simulada = contextoFechaPrueba.getStore();
+        if (simulada) return simulada;
+        fecha = new Date();
+    }
 
     if (
         !(fecha instanceof Date) ||
@@ -93,6 +100,7 @@ function esFechaFuturaLaboratorio(fecha) {
 
 module.exports = {
 
+    contextoFechaPrueba,
     ZONA_HORARIA_LABORATORIO,
 
     obtenerFechaLaboratorio,

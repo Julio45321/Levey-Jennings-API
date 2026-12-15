@@ -10,6 +10,22 @@ router.use((req, res, next) => {
     next();
 });
 
+// limitar la simulacion a solicitudes autenticadas de la base local de pruebas
+router.use((req, res, next) => {
+    const fecha = req.get('X-CCI-Fecha-Prueba');
+    if (fecha === undefined) return next();
+    const fechas = require('../utils/fechasLaboratorio');
+    const mongoose = require('mongoose');
+    try {
+        const base = require('../config/entornoCCI_V2').validarEntornoCCI_V2();
+        if (base !== 'cci_v2_integracion_test' || mongoose.connection.readyState !== 1 || mongoose.connection.name !== base) throw new Error('entorno invalido');
+    } catch { return res.status(503).json({mensaje:'Simulacion no disponible.'}); }
+    if (!fechas.validarFechaCalendario(fecha)) return res.status(400).json({mensaje:'Fecha de prueba invalida.'});
+    if (fecha < fechas.obtenerFechaLaboratorio(new Date()) && !['GET','HEAD'].includes(req.method) && req.path !== '/abrir') return res.status(409).json({mensaje:'Jornada pasada: solo consulta.'});
+    return fechas.contextoFechaPrueba.run(fecha, next);
+});
+router.get('/fecha-prueba', (req,res) => res.json({fecha:require('../utils/fechasLaboratorio').obtenerFechaLaboratorio(new Date())}));
+
 const objeto = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const idValido = v => typeof v === 'string' && /^[a-f0-9]{24}$/i.test(v);
 const invalido = res => res.status(400).json({ mensaje: 'Solicitud invalida.' });
@@ -34,7 +50,9 @@ function manejarError(res, error) {
 router.post('/abrir', async (req, res) => {
     if (!objeto(req.body) || Object.keys(req.body).length !== 1 || !idValido(req.body.departamentoId)) return invalido(res);
     try {
-        const jornada = await jornadas.abrirRegistroDiario(req.body.departamentoId, req.usuarioFirebase.uid);
+        const fechas = require('../utils/fechasLaboratorio');
+        const seleccion = fechas.obtenerFechaLaboratorio();
+        const jornada = seleccion < fechas.obtenerFechaLaboratorio(new Date()) ? await jornadas.consultarRegistroDiario(req.body.departamentoId, seleccion) : await jornadas.abrirRegistroDiario(req.body.departamentoId, req.usuarioFirebase.uid);
         return res.json({ mensaje: 'Jornada recuperada correctamente.', jornada });
     } catch (error) { return manejarError(res, error); }
 });
@@ -58,6 +76,35 @@ router.get('/:id/contexto/:analitoId', async (req,res) => {
         const controles = await require('../models/parametroDiana').find({cicloEstadisticoId:{$in:ciclos.map(c=>c._id)},activo:true}).select('cicloEstadisticoId loteControl nivelControl minimo media maximo desviacionEstandarDiana fechaCaducidad -_id').lean();
         return res.json({controles});
     } catch(error) {return manejarError(res,error);}
+});
+
+// consultar materiales de la ultima corrida de cada nivel
+router.get('/:id/materiales/:analitoId', async (req,res) => {
+    if (!idValido(req.params.id) || !idValido(req.params.analitoId) || Object.keys(req.query).length) return invalido(res);
+    try {
+        const mongoose = require('mongoose');
+        const base = require('../config/entornoCCI_V2').validarEntornoCCI_V2();
+        if (mongoose.connection.readyState !== 1 || mongoose.connection.name !== base) return res.status(503).json({mensaje:'Base no disponible.'});
+        const jornada = await require('../models/registroDiario').findById(req.params.id).lean();
+        const fila = jornada?.analitos.find(a=>String(a.analitoId)===req.params.analitoId.toLowerCase());
+        if (!fila || jornada.estado !== 'abierto' || fila.estado !== 'pendiente' || jornada.fechaRegistro.toISOString().slice(0,10) !== require('../utils/fechasLaboratorio').obtenerFechaLaboratorio()) return res.status(409).json({mensaje:'Captura no disponible.'});
+        const identidad = {departamentoId:jornada.departamentoId,analitoId:fila.analitoId,equipoId:fila.equipoId};
+        const niveles = await Promise.all(fila.nivelesControl.map(async ({nivelControl})=>{
+            const corrida = await require('../models/corridaControl').findOne({...identidad,versionConfiguracion:fila.versionConfiguracion,fechaCorrida:{$lt:jornada.fechaRegistro},'controles.nivelControl':nivelControl}).sort({fechaCorrida:-1,createdAt:-1,_id:-1}).lean();
+            const materiales = corrida?.materialesPorNivel?.find(m=>m.control.nivelControl===nivelControl) || null;
+            const eventos = materiales ? await require('../models/eventoMaterial').find({...identidad,nivelControl,corridaOrigenId:corrida._id,tipo:'lote'}).select('material -_id').lean() : [];
+            return {nivelControl,materiales,finalizados:eventos.map(e=>e.material)};
+        }));
+        return res.json({niveles});
+    } catch(error) { return manejarError(res,error); }
+});
+
+router.patch('/:id/finalizar-material', async (req,res) => {
+    if (!idValido(req.params.id) || !objeto(req.body) || Object.keys(req.body).length !== 4 || !idValido(req.body.analitoId) || !['Nivel 1','Nivel 2','Nivel 3'].includes(req.body.nivelControl) || !['control','calibrador','reactivo'].includes(req.body.material) || !['vial','lote'].includes(req.body.tipo)) return invalido(res);
+    try {
+        const evento = await require('../services/finalizacionMateriales.service').finalizarMaterial({jornadaId:req.params.id,...req.body,uid:req.usuarioFirebase.uid});
+        return res.json({mensaje:'Material finalizado correctamente.',evento});
+    } catch(error) { return manejarError(res,error); }
 });
 
 router.patch('/:id/finalizar-lote', async (req,res) => {
