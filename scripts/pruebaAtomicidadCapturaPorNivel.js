@@ -8,7 +8,7 @@ async function escenario(activos, fallo) {
     const ids = ['a','b','c','d','e','f'].map(x=>x.repeat(24));
     const [departamentoId,analitoId,equipoId,registroId,reactivoId] = ids;
     const niveles = ['Nivel 1','Nivel 2'];
-    const controles = niveles.map((nivelControl,i)=>({nivelControl,loteControl:'CTRL-'+i,cantidadMediciones:1,parametrosDiana:[]}));
+    const controles = niveles.map((nivelControl,i)=>({nivelControl,loteControl:'CTRL-'+i,cantidadMediciones:1,parametrosDiana:{desviacionEstandarDiana:2}}));
     const fila = {analitoId,equipoId,estado:'pendiente',nombre:'Glucosa',equipo:{nombre:'Equipo'},versionConfiguracion:1,medicionesPorNivel:1,nivelesControl:niveles.map((nivelControl,i)=>({nivelControl,tipoNivel:i?'normal':'bajo'}))};
     const eventos = [], guardados = [], grubbs = [];
     let confirmados = [];
@@ -22,6 +22,8 @@ async function escenario(activos, fallo) {
     const Medicion = modelo('medicion'); Medicion.countDocuments=()=>query(0);
     const Parametro = {exists:()=>query(null),find:()=>query([])};
     const dependencias = {
+        '../utils/validarMaterialesCaptura':require('../utils/validarMaterialesCaptura'),
+        './westgardInicialDiana.service':{evaluarCapturaWestgardInicial:async d=>{assert.equal(d.session,session);return null;}},
         mongoose:{connection:{readyState:1,name:'test',getClient:()=>cliente},startSession:async()=>session,Types:{ObjectId:class {constructor(){this.id=String(++secuencia).padStart(24,'0');}toString(){return this.id;}}}},
         '../models/registroDiario':{findById:()=>query(registro)},
         '../models/analito':{findById:()=>query({activo:true,departamentoId,equipoId,versionConfiguracion:1})},
