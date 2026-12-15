@@ -1,6 +1,7 @@
 const { validarIdentidadEstadisticaCCI_V2, tieneIdentidadEstadisticaCCI_V2 } = require("../utils/validarIdentidadEstadisticaCCI_V2");
 const { validarIdentidadesPorNivel } = require("../utils/identidadesCorridaPorNivel");
 const mongoose = require('mongoose');
+const { materialesCorridaSchema } = require('./materialesCorrida');
 const { Schema } = mongoose;
 const id = ref => ({ type: Schema.Types.ObjectId, ref, required: true });
 const texto = maxlength => ({ type: String, trim: true, required: true, maxlength });
@@ -62,6 +63,7 @@ const filaSchema = new Schema({
         cantidadMediciones: { type: Number, required: true, enum: [1,2] }
     }, opciones)], default: [] },
     controles: { type: [controlSchema], default: [] },
+    materialesPorNivel: { type: [materialesCorridaSchema], default: undefined },
     codigoReactivo: { type: String, trim: true, maxlength: 100, default: null, minlength: 1 },
     reactivos: { type: [reactivoSchema], default: [] },
     loteControl: { type: String, trim: true, maxlength: 100, default: null },
@@ -73,7 +75,7 @@ const registroSchema = new Schema({
     departamentoId: id('Departamento'), nombreDepartamento: texto(100),
     fechaRegistro: { type: Date, required: true, validate: d => d instanceof Date && Number.isFinite(d.getTime()) && d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0 },
     estado: { type: String, enum: ['abierto','cerrado'], default: 'abierto', required: true },
-    analitos: { type: [filaSchema], required: true, default: undefined, validate: v => Array.isArray(v) },
+    analitos: { type: [filaSchema], required: true, default: undefined, validate: v => Array.isArray(v) && v.length > 0 },
     totalAnalitos: { type: Number, required: true, min: 0, validate: Number.isSafeInteger },
     totalRegistrados: { type: Number, required: true, min: 0, default: 0, validate: Number.isSafeInteger },
     creadoPor: texto(128), actualizadoPor: { type: String, trim: true, default: null },
@@ -118,7 +120,17 @@ registroSchema.pre('validate', function () {
                     this.invalidate(`analitos.${i}.claveEstadistica`, error.message);
                 }
             }
-            if (!f.corridaId || !f.registradoPor || !f.fechaCaptura || (!f.loteControl && !f.controles?.length) || (!reactivos.length && !f.codigoReactivo)) this.invalidate(`analitos.${i}.estado`, 'Registro incompleto.');
+            const materiales = f.materialesPorNivel;
+            if (materiales !== undefined) {
+                const controles = f.controles || [];
+                const niveles = f.nivelesCapturados || [];
+                if (!materiales?.length || materiales.length !== controles.length || materiales.length !== niveles.length ||
+                    new Set(materiales.map(m => m.control?.nivelControl)).size !== materiales.length ||
+                    materiales.some(m => !controles.some(c => c.nivelControl === m.control?.nivelControl && c.loteControl === m.control?.lote) || !niveles.some(n => n.nivelControl === m.control?.nivelControl)) || reactivos.length || f.codigoReactivo) {
+                    this.invalidate(`analitos.${i}.materialesPorNivel`, 'Materiales incompatibles con la corrida.');
+                }
+            }
+            if (!f.corridaId || !f.registradoPor || !f.fechaCaptura || (!f.loteControl && !f.controles?.length) || (!reactivos.length && !f.codigoReactivo && !materiales?.length)) this.invalidate(`analitos.${i}.estado`, 'Registro incompleto.');
             if (f.corridaId && corridas.has(String(f.corridaId))) this.invalidate('analitos', 'Corrida duplicada.');
             if (f.corridaId) corridas.add(String(f.corridaId));
               } else if (
@@ -128,6 +140,7 @@ registroSchema.pre('validate', function () {
             f.loteControl ||
             reactivos.length ||
             f.codigoReactivo ||
+            f.materialesPorNivel !== undefined ||
             f.controles?.length ||
             f.nivelesCapturados?.length ||
             f.claveEstadistica !== null ||

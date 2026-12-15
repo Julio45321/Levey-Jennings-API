@@ -38,7 +38,7 @@ async function prepararCicloDiana({ analitoId, loteControl, parametrosDiana = []
 }
 
 // coordinar ciclos independientes dentro de la transaccion del llamador
-async function prepararCiclosDianaPorNivel({ analitoId, controles, uid, session } = {}) {
+async function prepararCiclosDianaPorNivel({ analitoId, controles, uid, session, sinDeDiana = false } = {}) {
     const base = validarEntornoCCI_V2();
     if (mongoose.connection.readyState !== 1 || mongoose.connection.name !== base) throw error('Base CCI V2 no disponible.', 503);
     if (!session || !session.inTransaction() || session.client !== mongoose.connection.getClient()) throw error('Se requiere una transaccion activa de la base CCI V2.', 500);
@@ -66,10 +66,14 @@ async function prepararCiclosDianaPorNivel({ analitoId, controles, uid, session 
         let parametroDiana;
         if (resultado.cicloCreado) {
             if (control.parametrosDiana == null) throw error('Se requieren valores DIANA del nuevo ciclo.', 409);
-            parametroDiana = await registrarParametrosDiana({ cicloId, datos: control.parametrosDiana, uid, session });
+            parametroDiana = await registrarParametrosDiana({ cicloId, datos: control.parametrosDiana, uid, session, sinDeDiana });
         } else {
-            if (control.parametrosDiana != null) throw error('No se permite sustituir parametros vigentes.', 409);
+            if (control.parametrosDiana != null && !sinDeDiana) throw error('No se permite sustituir parametros vigentes.', 409);
             parametroDiana = await obtenerParametrosDiana({ cicloId, nivelControl, session });
+            if (sinDeDiana && control.parametrosDiana != null) {
+                const recibido = validarDatosDiana(control.parametrosDiana);
+                if (['minimo','media','maximo'].some(k => recibido[k] !== parametroDiana[k]) || recibido.fechaCaducidad.getTime() !== parametroDiana.fechaCaducidad.getTime()) throw error('Los parametros DIANA vigentes no se pueden modificar.', 409);
+            }
         }
         resultados.push({ nivelControl, ...resultado, parametroDiana });
     }
