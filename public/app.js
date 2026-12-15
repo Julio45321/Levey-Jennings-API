@@ -386,6 +386,32 @@
     const partes = Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"America/Mexico_City",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(p=>[p.type,p.value]));
     fechaHistorial.value = `${partes.year}-${partes.month}-${partes.day}`;
   fechaHistorial.addEventListener("change",renderHist);
+  const modoFecha=el("histModoFechaV2"), desdeHist=el("histDesdeV2"), hastaHist=el("histHastaV2"), rangoResultados=el("histRangoResultadosV2");
+  desdeHist.value=hastaHist.value=fechaHistorial.value;
+  let turnoRango=0;
+  function limpiarRango(){++turnoRango;rangoResultados.replaceChildren();}
+  modoFecha.addEventListener("change",()=>{limpiarRango();el("histDiaCajaV2").hidden=modoFecha.value==="rango";el("histRangoCajaV2").hidden=modoFecha.value!=="rango";renderHist();});
+  for(const campo of [desdeHist,hastaHist]) campo.addEventListener("change",()=>{limpiarRango();renderHist();});
+  el("histConsultarRangoV2").addEventListener("click",async()=>{
+    limpiarRango();const turno=turnoRango;
+    const desde=desdeHist.value,hasta=hastaHist.value;
+    const lista=analitos.filter(a=>a.u===hu.value&&a.d===hd.value&&a.nombre===ha.value);
+    if(!lista.length||!desde||!hasta||desde>hasta){rangoResultados.textContent="Selecciona el analito y un intervalo valido.";return;}
+    rangoResultados.textContent="Consultando intervalo…";
+    try{
+      const resultados=await Promise.all(lista.map(async a=>{const r=await window.ControlCalidadAuth.fetchAutenticado("/api/control/jornadas/rango?"+new URLSearchParams({departamentoId:hd.value,analitoId:a.id,desde,hasta}));const d=await r.json();if(!r.ok)throw Error(d.mensaje||`HTTP ${r.status}`);return d.corridas;}));
+      if(turno!==turnoRango)return;
+      const corridas=resultados.flat().sort((a,b)=>String(a.fechaCorrida).localeCompare(String(b.fechaCorrida)));
+      rangoResultados.replaceChildren();nodo("p",`${corridas.length} corridas en el intervalo.`,rangoResultados);
+      const filas=[];
+      for(const c of corridas) for(const nivel of new Set([...(c.materialesPorNivel||[]).map(m=>m.control.nivelControl),...c.mediciones.map(m=>m.nivelControl)])){
+        const m=(c.materialesPorNivel||[]).find(m=>m.control.nivelControl===nivel);
+        filas.push([c.fechaCorrida.slice(0,10),c.equipo,nivel,m?.control?.lote||"—",m?.calibrador?.lote||"—",m?.reactivo?.lote||"—",c.mediciones.filter(x=>x.nivelControl===nivel).map(x=>`${x.valor} (${x.estado})`).join(", ")||"—"]);
+      }
+      if(filas.length)tablaHist(rangoResultados,["Fecha","Equipo","Nivel","Control","Calibrador","Reactivo","Mediciones"],filas);
+      for(const dia of new Set(corridas.map(c=>c.fechaCorrida.slice(0,10)))){const b=nodo("button",`Ver jornada ${dia}`,rangoResultados);b.type="button";b.addEventListener("click",()=>{fechaHistorial.value=dia;modoFecha.value="dia";modoFecha.dispatchEvent(new Event("change"));});}
+    }catch(e){if(turno===turnoRango)rangoResultados.textContent=e.message;}
+  });
   let hm="diana", hc="";
   const secciones=["Resumen de control de calidad","Conjunto de controles encontrados","Mediciones de parámetros DIANA","20 mediciones del analito","Gráfica de Levey-Jennings","Reglas de Westgard","Prueba de Grubbs"];
   function nodo(tag,texto,padre){const n=document.createElement(tag);if(texto!==undefined)n.textContent=texto;if(padre)padre.append(n);return n;}
@@ -393,7 +419,7 @@
   function cambiarHistU(){opciones(hd,opcionesD(hu.value));hd.disabled=!hu.value;cambiarHistD();}
   function cambiarHistD(){opciones(ha,[...new Set(analitos.filter(a=>a.u===hu.value&&a.d===hd.value).map(a=>a.nombre))].map(n=>[n,n]));ha.disabled=!hd.value;hc="";renderHist();}
   function graficaHist(padre,valores,limites){const ns="http://www.w3.org/2000/svg", svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 720 260");svg.setAttribute("role","img");svg.setAttribute("aria-label","Gráfica ilustrativa de mediciones");svg.classList.add("cci-hist-grafica");padre.append(svg);const lo=Math.min(...valores,...limites.map(x=>x[0]))-1,hi=Math.max(...valores,...limites.map(x=>x[0]))+1;const y=v=>220-(v-lo)/(hi-lo)*190;const x=i=>95+i*590/Math.max(1,valores.length-1);function elem(tag,attrs,text){const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(text!==undefined)n.textContent=text;svg.append(n);}limites.forEach(([v,t,c])=>{elem("line",{x1:85,x2:700,y1:y(v),y2:y(v),stroke:c,"stroke-dasharray":"5 3"});elem("text",{x:80,y:y(v)+4,"text-anchor":"end","font-size":11,fill:c},t);});elem("polyline",{points:valores.map((v,i)=>`${x(i)},${y(v)}`).join(" "),fill:"none",stroke:"#1976b9","stroke-width":2});valores.forEach((v,i)=>{elem("circle",{cx:x(i),cy:y(v),r:3,fill:"#1976b9"});if(i===0||i===valores.length-1||i%5===4)elem("text",{x:x(i),y:245,"text-anchor":"middle","font-size":11,fill:"#475569"},String(i+1));});}
-  function renderHist(){++turnoGraficasV2;const lista=analitos.filter(a=>a.u===hu.value&&a.d===hd.value&&a.nombre===ha.value);el("histDetalleV2").hidden=!lista.length;el("histAvisoV2").hidden=!!lista.length;if(!lista.length)return;el("histNombreV2").textContent=ha.value;el("histContextoV2").textContent=`${nombreU(hu.value)} · ${departamentos.find(d=>d.id===hd.value)?.nombre}`;document.querySelectorAll("[data-histmodo]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.histmodo===hm)));const root=el("histSeccionesV2");const abiertos=[...root.querySelectorAll("details")].map(d=>d.open);root.replaceChildren();const panels=secciones.map((t,i)=>{const d=nodo("details",undefined,root);d.open=abiertos.length?abiertos[i]:i<2;nodo("summary",t,d);const p=nodo("div",undefined,d);p.className="cci-hist-cuerpo";return p;});
+  function renderHist(){++turnoGraficasV2;limpiarRango();const lista=analitos.filter(a=>a.u===hu.value&&a.d===hd.value&&a.nombre===ha.value);el("histDetalleV2").hidden=!lista.length;el("histAvisoV2").hidden=!!lista.length;if(!lista.length)return;el("histNombreV2").textContent=ha.value;el("histContextoV2").textContent=`${nombreU(hu.value)} · ${departamentos.find(d=>d.id===hd.value)?.nombre}`;document.querySelectorAll("[data-histmodo]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.histmodo===hm)));const root=el("histSeccionesV2");const abiertos=[...root.querySelectorAll("details")].map(d=>d.open);root.replaceChildren();const panels=secciones.map((t,i)=>{const d=nodo("details",undefined,root);d.open=abiertos.length?abiertos[i]:i<2;nodo("summary",t,d);const p=nodo("div",undefined,d);p.className="cci-hist-cuerpo";return p;});
     tablaHist(panels[0],["Analito","Equipo","No. Serie","Modelo","Marca"],lista.map(a=>{const e=equipos.find(e=>e.id===a.e);return [a.nombre,e?.nombre,e?.serie,e?.modelo,e?.marca];}));
     const cuerpos = [1,2,3,5,6].map(i=>nodo("div",undefined,panels[i]));
     const mostrar = v=>v == null ? "—" : typeof v === "number" ? String(Number(v.toPrecision(8))) : typeof v === "boolean" ? (v?"Sí":"No") : String(v);
@@ -590,7 +616,8 @@
         })]);
       } catch(e){if(solicitud===turnoGraficasV2){aviso.textContent=e.message;cuerpos.forEach(p=>p.textContent=e.message);}}
     }
-    void consultar();
+    if(modoFecha.value==="dia") void consultar();
+    else {destino.textContent="Consulta el intervalo y selecciona una jornada para ver sus graficas y analisis.";cuerpos.forEach(p=>p.textContent="Selecciona una jornada de los resultados del intervalo.");}
   }
 
   hu.addEventListener("change",cambiarHistU);hd.addEventListener("change",cambiarHistD);ha.addEventListener("change",()=>{hc="";renderHist();});document.querySelectorAll("[data-histmodo]").forEach(b=>b.addEventListener("click",()=>{hm=b.dataset.histmodo;renderHist();}));el("historialNavV2").addEventListener("click",ev=>{ev.preventDefault();el("registroPanelV2").hidden=true;el("configPanelV2").hidden=true;el("historialPanelV2").hidden=false;el("registroNavV2").removeAttribute("aria-current");el("configNavV2").setAttribute("aria-pressed","false");el("historialNavV2").setAttribute("aria-current","page");const u=hu.value||ubicacionPrincipal.value;const d=hd.value;const a=ha.value;opciones(hu,opcionesU(),u);opciones(hd,opcionesD(hu.value),d);hd.disabled=!hu.value;opciones(ha,[...new Set(analitos.filter(a=>a.u===hu.value&&a.d===hd.value).map(a=>a.nombre))].map(n=>[n,n]),a);ha.disabled=!hd.value;renderHist();});

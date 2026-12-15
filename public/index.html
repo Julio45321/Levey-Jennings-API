@@ -15,6 +15,9 @@
 #qc-login input { width:100%; box-sizing:border-box; margin:8px 0 16px; }
 #qc-login button { width:100%; }
 #qc-salir { margin:12px; }
+#histRangoCajaV2 .cci-hist-filtros { align-items: end; }
+#histConsultarRangoV2 { box-sizing: border-box; align-self: end; height: 43px; min-height: 43px; padding: 0 16px; margin: 0; background: #123956; color: #fff; }
+#histConsultarRangoV2:hover:not(:disabled) { background: #194b70; }
 </style>
 </head>
 
@@ -61,7 +64,8 @@
       </section>
       <section class="tarjeta cci-historial" id="historialPanelV2" hidden>
         <h2>Historial de control de calidad</h2><p class="cci-aviso">Entorno de pruebas · Datos ficticios · Consulta en MongoDB</p>
-        <div class="cci-hist-filtros"><label>Ubicación<select id="histUV2"></select></label><label>Departamento<select id="histDV2"></select></label><label>Analito<select id="histAV2"></select></label><label>Fecha de jornada<input type="date" id="histFechaRealV2"></label></div>
+        <div class="cci-hist-filtros"><label>Ubicación<select id="histUV2"></select></label><label>Departamento<select id="histDV2"></select></label><label>Analito<select id="histAV2"></select></label><div><label>Modalidad<select id="histModoFechaV2"><option value="dia">Fecha de jornada</option><option value="rango">Rango de fechas</option></select></label><label id="histDiaCajaV2">Fecha de jornada<input type="date" id="histFechaRealV2"></label></div></div>
+        <div id="histRangoCajaV2" hidden><div class="cci-hist-filtros"><label>Desde<input type="date" id="histDesdeV2"></label><label>Hasta<input type="date" id="histHastaV2"></label><button type="button" id="histConsultarRangoV2">Consultar historial</button></div><div id="histRangoResultadosV2" role="status"></div></div>
         <p id="histAvisoV2" role="status">Selecciona ubicación, departamento y analito.</p>
         <div id="histDetalleV2" hidden><h2 id="histNombreV2"></h2><p id="histContextoV2"></p>
           <div class="cci-config-tabs" role="group" aria-label="Modalidad de historial"><button type="button" data-histmodo="diana">Parámetros DIANA</button><button type="button" data-histmodo="propios">20 mediciones del analito</button></div>
@@ -102,5 +106,5 @@
 </div>
 <script src="firebase-web.bundle.js"></script>
 <script src="autenticacion.js"></script>
-<script src="app.js?v=m144"></script>
+<script src="app.js?v=m172"></script>
 </body></html>

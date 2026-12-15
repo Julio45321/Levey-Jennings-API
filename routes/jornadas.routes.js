@@ -66,6 +66,26 @@ router.get('/', async (req, res) => {
     } catch (error) { return manejarError(res, error); }
 });
 
+// consultar corridas del intervalo sin modificar registros
+router.get('/rango', async (req,res) => {
+    const { departamentoId, analitoId, desde, hasta } = req.query;
+    const { validarFechaCalendario } = require('../utils/fechasLaboratorio');
+    if (Object.keys(req.query).length !== 4 || !idValido(departamentoId) || !idValido(analitoId) || !validarFechaCalendario(desde) || !validarFechaCalendario(hasta) || desde > hasta) return invalido(res);
+    const inicio = new Date(desde+'T00:00:00.000Z'), fin = new Date(hasta+'T00:00:00.000Z');
+    if ((fin-inicio)/86400000 > 365) return res.status(400).json({mensaje:'El intervalo admite hasta 366 dias.'});
+    fin.setUTCDate(fin.getUTCDate()+1);
+    try {
+        const mongoose = require('mongoose');
+        const base = require('../config/entornoCCI_V2').validarEntornoCCI_V2();
+        if (mongoose.connection.readyState !== 1 || mongoose.connection.name !== base) return res.status(503).json({mensaje:'Base no disponible.'});
+        const corridas = await require('../models/corridaControl').find({departamentoId,analitoId,fechaCorrida:{$gte:inicio,$lt:fin},registroDiarioId:{$ne:null}}).select('fechaCorrida equipo equipoId materialesPorNivel registroDiarioId estado').sort({fechaCorrida:1,_id:1}).lean();
+        const mediciones = await require('../models/medicion').find({departamentoId,analitoId,corridaId:{$in:corridas.map(c=>c._id)}}).select('corridaId nivelControl valor numeroMedicion estado').sort({numeroMedicion:1,_id:1}).lean();
+        const porCorrida = new Map();
+        for (const m of mediciones) { const k=String(m.corridaId); if(!porCorrida.has(k)) porCorrida.set(k,[]); porCorrida.get(k).push(m); }
+        return res.json({corridas:corridas.map(c=>({...c,mediciones:porCorrida.get(String(c._id))||[]}))});
+    } catch(error) { return manejarError(res,error); }
+});
+
 router.get('/:id/contexto/:analitoId', async (req,res) => {
     if (!idValido(req.params.id) || !idValido(req.params.analitoId) || Object.keys(req.query).length) return invalido(res);
     try {
