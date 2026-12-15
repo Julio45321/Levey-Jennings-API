@@ -285,8 +285,20 @@ investigacionesEmpate: [
         "requiere_reemplazo",
         "requiere_revision_empate",
         "completo",
+        "interrumpido",
       ],
       default: "en_recopilacion",
+    },
+
+    // conservar la trazabilidad de la interrupcion del analisis
+    interrupcion: {
+      type: new mongoose.Schema({
+        fecha: { type: Date, required: true },
+        responsable: { type: String, required: true, trim: true, maxlength: 128 },
+        material: { type: String, required: true, enum: ["control", "reactivo", "calibrador"] },
+        estadoAnterior: { type: String, required: true, enum: ["en_recopilacion", "pendiente_revision", "requiere_reemplazo", "requiere_revision_empate"] }
+      }, { _id: false }),
+      default: undefined
     },
 
     // Cantidad de mediciones vÃƒÂ¡lidas necesarias
@@ -378,6 +390,16 @@ analisisSchema.index(
     }
   }
 );
+
+// exigir trazabilidad cuando se interrumpe un analisis
+analisisSchema.pre("validate", function () {
+    if (this.estado === "interrumpido" && !this.interrupcion) {
+        this.invalidate("interrupcion", "Debe documentarse la interrupcion del analisis.");
+    }
+    if (this.estado !== "interrumpido" && this.interrupcion) {
+        this.invalidate("interrupcion", "La interrupcion requiere un analisis interrumpido.");
+    }
+});
 
 // validar la identidad completa antes de persistir documentos
 analisisSchema.pre("validate", function () {

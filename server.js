@@ -1769,6 +1769,13 @@ app.post("/api/control/registrar-diario/:analisisId", async (req, res) => {
       });
     }
 
+    if (analisis?.estado === "interrumpido") {
+      return res.status(409).json({
+        mensaje: "El analisis fue interrumpido por la finalizacion de un lote.",
+        codigo: "ANALISIS_INTERRUMPIDO",
+      });
+    }
+
     if (analisis.estado !== "en_recopilacion") {
       return res.status(409).json({
         mensaje: "El anÃ¡lisis no estÃ¡ en etapa de recopilaciÃ³n.",
@@ -2302,6 +2309,13 @@ app.get("/api/control/reevaluar-grubbs/:analisisId", async (req, res) => {
     }
 
     // Consultar todas las mediciones del anÃ¡lisis
+    if (analisis?.estado === "interrumpido") {
+      return res.status(409).json({
+        mensaje: "El analisis fue interrumpido por la finalizacion de un lote.",
+        codigo: "ANALISIS_INTERRUMPIDO",
+      });
+    }
+
     const mediciones = await Medicion.find({
       analisisId: analisis._id,
     }).sort({ fecha: 1, _id: 1 });
@@ -2381,6 +2395,14 @@ app.post("/api/control/finalizar-analisis/:analisisId", async (req, res) => {
       await session.abortTransaction();
       return res.status(404).json({
         mensaje: "No se encontrÃ³ el anÃ¡lisis.",
+      });
+    }
+
+    if (analisis?.estado === "interrumpido") {
+      await cancelarTransaccionSiActiva(session);
+      return res.status(409).json({
+        mensaje: "El analisis fue interrumpido por la finalizacion de un lote.",
+        codigo: "ANALISIS_INTERRUMPIDO",
       });
     }
 
@@ -2692,6 +2714,14 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
       await session.abortTransaction();
       return res.status(404).json({
         mensaje: "No se encontrÃ³ el anÃ¡lisis.",
+      });
+    }
+
+    if (analisis?.estado === "interrumpido") {
+      await cancelarTransaccionSiActiva(session);
+      return res.status(409).json({
+        mensaje: "El analisis fue interrumpido por la finalizacion de un lote.",
+        codigo: "ANALISIS_INTERRUMPIDO",
       });
     }
 
@@ -3535,6 +3565,14 @@ app.patch("/api/control/resolver-empate/:analisisId", async (req, res) => {
       analisisId
     ).session(session);
 
+    if (analisis?.estado === "interrumpido") {
+      await cancelarTransaccionSiActiva(session);
+      return res.status(409).json({
+        mensaje: "El analisis fue interrumpido por la finalizacion de un lote.",
+        codigo: "ANALISIS_INTERRUMPIDO",
+      });
+    }
+
     if (
       !analisis ||
       analisis.estado !== "requiere_revision_empate"
@@ -3907,6 +3945,14 @@ app.patch("/api/control/revisar-medicion/:id", async (req, res) => {
         mensaje:
           "La mediciÃ³n tiene un anÃ¡lisis asociado, pero no se encontrÃ³ el documento en MongoDB.",
         codigo: "ANALISIS_NO_ENCONTRADO",
+      });
+    }
+
+    if (analisisAsociado?.estado === "interrumpido") {
+      await cancelarTransaccionSiActiva(session);
+      return res.status(409).json({
+        mensaje: "El analisis fue interrumpido por la finalizacion de un lote.",
+        codigo: "ANALISIS_INTERRUMPIDO",
       });
     }
 

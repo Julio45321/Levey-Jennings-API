@@ -215,14 +215,14 @@ async function obtenerOCrearCicloEstadistico({
         );
     }
 
-    if (!actual && ultimo && ultimo.motivoCierre !== "finalizacion_lote") {
+    if (!actual && ultimo && !["finalizacion_lote", "finalizacion_lote_reactivo", "finalizacion_lote_calibrador"].includes(ultimo.motivoCierre)) {
         throw errorServicio(
             409,
             "Existe un historial sin ciclo activo. Se requiere revision."
         );
     }
 
-    if (!actual && ultimo && (ultimo.loteControl === identidad.loteControl || identidad.versionConfiguracion < ultimo.versionConfiguracion || String(ultimo.departamentoId) !== identidad.departamentoId || String(ultimo.equipoId) !== identidad.equipoId)) {
+    if (!actual && ultimo && ((ultimo.motivoCierre === "finalizacion_lote" && ultimo.loteControl === identidad.loteControl) || identidad.versionConfiguracion < ultimo.versionConfiguracion || String(ultimo.departamentoId) !== identidad.departamentoId || String(ultimo.equipoId) !== identidad.equipoId)) {
         throw errorServicio(409, "Se requiere un lote nuevo y una configuracion compatible.");
     }
 
@@ -241,10 +241,15 @@ async function obtenerOCrearCicloEstadistico({
 
     // determinar si es necesario cambiar de ciclo
 
-    const motivo = determinarMotivoCambio(
+    let motivo = determinarMotivoCambio(
         actual || ultimo,
         identidad
     );
+
+    if (!actual && ultimo && motivo === null) {
+        motivo = ultimo.motivoCierre === "finalizacion_lote_reactivo"
+            ? "cambio_lote_reactivo" : "cambio_lote_calibrador";
+    }
 
     // conservar el ciclo cuando no existen cambios
 
@@ -357,7 +362,7 @@ async function obtenerOCrearCicloEstadistico({
 }
 
 // finalizar exclusivamente el ciclo seleccionado en una jornada vigente
-async function finalizarLoteEnSesion({ jornadaId, analitoId, cicloId, uid, session }) {
+async function finalizarLoteEnSesion({ jornadaId, analitoId, cicloId, uid, session, material = "control", permitirCierrePrevio = false }) {
     verificarEntorno();
     uid = validarResponsable(uid);
     if (![jornadaId, analitoId, cicloId].every(v => typeof v === "string" && /^[a-f0-9]{24}$/i.test(v))) throw errorServicio(400, "Identificador invalido.");
@@ -367,13 +372,25 @@ async function finalizarLoteEnSesion({ jornadaId, analitoId, cicloId, uid, sessi
     if (!fila || jornada.estado !== 'abierto' || fila.estado !== 'pendiente' || jornada.fechaRegistro.toISOString().slice(0,10) !== require('../utils/fechasLaboratorio').obtenerFechaLaboratorio()) throw errorServicio(409, "Captura no disponible.");
     const ciclo = await CicloEstadistico.findOne({_id:cicloId, analitoId, departamentoId:jornada.departamentoId, equipoId:fila.equipoId, versionConfiguracion:fila.versionConfiguracion, nivelControl:{$in:['Nivel 1','Nivel 2','Nivel 3']}}).session(session);
     if (!ciclo || !fila.nivelesControl.some(n=>n.nivelControl===ciclo.nivelControl)) throw errorServicio(404, "Ciclo no encontrado.");
-    if (!ciclo.activo) throw errorServicio(409, "El ciclo ya no esta activo.");
-    const pendiente = await require('../models/analisis').findOne({cicloEstadisticoId:ciclo._id,estado:{$in:['pendiente_revision','requiere_reemplazo','requiere_revision_empate']}}).session(session);
-    if (pendiente) throw errorServicio(409, "Resuelva la revision de Grubbs antes de finalizar el lote.");
+    const motivos = { control: 'finalizacion_lote', reactivo: 'finalizacion_lote_reactivo', calibrador: 'finalizacion_lote_calibrador' };
+    if (!Object.hasOwn(motivos, material)) throw errorServicio(400, "Material invalido.");
+    if (!ciclo.activo) {
+        if (!permitirCierrePrevio || !Object.values(motivos).includes(ciclo.motivoCierre)) throw errorServicio(409, "El ciclo ya no esta activo.");
+        const ultimo = await CicloEstadistico.findOne({analitoId, nivelControl: ciclo.nivelControl}).sort({numeroCiclo:-1}).session(session);
+        if (!ultimo || String(ultimo._id) !== String(ciclo._id)) throw errorServicio(409, "El ciclo ya fue sustituido.");
+        return ciclo.toObject();
+    }
+    const fecha = new Date();
+    const pendientes = await require('../models/analisis').find({cicloEstadisticoId:ciclo._id,estado:{$in:['en_recopilacion','pendiente_revision','requiere_reemplazo','requiere_revision_empate']}}).session(session);
+    for (const analisis of pendientes) {
+        analisis.interrupcion = {fecha, responsable:uid, material, estadoAnterior:analisis.estado};
+        analisis.estado = 'interrumpido';
+        await analisis.save({session});
+    }
     ciclo.activo = false;
-    ciclo.fechaCierre = new Date();
+    ciclo.fechaCierre = fecha;
     ciclo.cerradoPor = uid;
-    ciclo.motivoCierre = 'finalizacion_lote';
+    ciclo.motivoCierre = motivos[material];
     await ciclo.save({session});
     return ciclo.toObject();
 }

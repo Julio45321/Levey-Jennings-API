@@ -95,6 +95,14 @@ async function prepararCapturaRegistroDiario({ datos, uid, session } = {}) {
     if (solicitud.materialesPorNivel) {
         for (const filaMaterial of solicitud.materialesPorNivel) {
             for (const material of Object.values(filaMaterial)) exigir(material.fechaCaducidad >= hoy, 'Material caducado.', 409);
+            const nivelControl = filaMaterial.control.nivelControl;
+            const identidad = {departamentoId:registro.departamentoId,analitoId:fila.analitoId,equipoId:fila.equipoId};
+            const previa = await Corrida.findOne({...identidad,versionConfiguracion:fila.versionConfiguracion,fechaCorrida:{$lt:registro.fechaRegistro},'controles.nivelControl':nivelControl}).sort({fechaCorrida:-1,createdAt:-1,_id:-1}).session(session).lean();
+            const anterior = previa?.materialesPorNivel?.find(m=>m.control.nivelControl===nivelControl);
+            if (anterior) {
+                const eventos = await require('../models/eventoMaterial').find({...identidad,nivelControl,corridaOrigenId:previa._id,tipo:'lote'}).session(session).lean();
+                require('../utils/validarContinuidadMaterialesCCI_V2').validarContinuidadMateriales(filaMaterial, anterior, eventos);
+            }
         }
     }
     const reactivos = solicitud.codigoReactivo || solicitud.materialesPorNivel ? [] : await Reactivo.find({ _id: { $in: solicitud.reactivoIds }, analitoId: fila.analitoId, activo: true }).session(session).lean();

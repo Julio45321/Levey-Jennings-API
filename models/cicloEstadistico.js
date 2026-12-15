@@ -94,6 +94,8 @@ const cicloEstadisticoSchema = new Schema({
         enum: [
             "inicio_control",
             "cambio_lote_control",
+            "cambio_lote_reactivo",
+            "cambio_lote_calibrador",
             "cambio_configuracion",
             "cambio_multiple"
         ],
@@ -115,7 +117,7 @@ const cicloEstadisticoSchema = new Schema({
         immutable: true
     },
 
-    motivoCierre: { type: String, enum: ["finalizacion_lote"], default: null },
+    motivoCierre: { type: String, enum: ["finalizacion_lote", "finalizacion_lote_reactivo", "finalizacion_lote_calibrador"], default: null },
 
     fechaCierre: {
         type: Date,

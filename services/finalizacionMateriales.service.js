@@ -35,9 +35,9 @@ async function finalizarMaterialEnSesion({ jornadaId, analitoId, nivelControl, m
     const filtro = { ...contexto.identidad, nivelControl, material, corridaOrigenId: contexto.corridaId };
     const finalizado = await EventoMaterial.findOne({ ...filtro, tipo: 'lote' }).session(session).lean();
     if (finalizado) throw error(409, 'El lote ya fue finalizado y requiere sustitucion.');
-    if (material === 'control' && tipo === 'lote') {
+    if (tipo === 'lote') {
         if (!contexto.cicloId) throw error(409, 'No existe ciclo asociado.');
-        await finalizarLoteEnSesion({ jornadaId: jornadaId.toLowerCase(), analitoId: analitoId.toLowerCase(), cicloId: String(contexto.cicloId), uid: contexto.uid, session });
+        await finalizarLoteEnSesion({ jornadaId: jornadaId.toLowerCase(), analitoId: analitoId.toLowerCase(), cicloId: String(contexto.cicloId), uid: contexto.uid, session, material, permitirCierrePrevio: true });
     }
     const evento = new EventoMaterial({ ...filtro, tipo, anterior: contexto.anterior, ...(tipo === 'vial' ? { nuevo: contexto.anterior } : {}), fechaEvento: new Date(), registradoPor: contexto.uid });
     await evento.save({ session });
