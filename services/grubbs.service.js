@@ -327,8 +327,15 @@ async function crearAnalisisGrubbsAutomatico(
                 conjunto.totalSeleccionadas,
 
             medicionesFaltantes:
-                20 - conjunto.totalSeleccionadas
+                (conjunto.medicionesRequeridas ?? 20) - conjunto.totalSeleccionadas,
+
+            ...(datos.cantidadPorDia !== undefined ? { diasCompletos: conjunto.diasCompletos, diasFaltantes: conjunto.diasFaltantes } : {})
         };
+    }
+
+    // aplazar el calculo de cuarenta mediciones hasta integrar el motor estadistico
+    if (datos.cantidadPorDia === 2) {
+        return { creado: false, motivo: "Conjunto completo; calculo de 40 mediciones pendiente de integracion.", medicionesAcumuladas: conjunto.totalSeleccionadas, medicionesFaltantes: 0, diasCompletos: conjunto.diasCompletos, diasFaltantes: 0, calculoPendiente: true };
     }
 
     // validar las veinte mediciones antes del calculo

@@ -112,6 +112,7 @@ async function prepararCapturaRegistroDiario({ datos, uid, session } = {}) {
 module.exports = { validarSolicitudCaptura, prepararCapturaRegistroDiario };
 
 const Corrida = require('../models/corridaControl');
+const CicloEstadistico = require('../models/cicloEstadistico');
 const Medicion = require('../models/medicion');
 const Analisis = require('../models/analisis');
 const Parametro = require('../models/parametroControl');
@@ -237,6 +238,27 @@ async function registrarPorNivelInicial(c, session, permitirSeguimiento = false)
     const comun = {departamentoId:registro.departamentoId, analitoId:fila.analitoId, equipoId:fila.equipoId, versionConfiguracion:fila.versionConfiguracion, prueba:fila.nombre, equipo:fila.equipo.nombre};
     const controles = resultado.niveles.map(n=>({nivelControl:n.nivelControl,loteControl:n.ciclo.loteControl,cicloEstadisticoId:n.ciclo._id,claveEstadistica:n.ciclo.claveEstadistica}));
     const identidades = new Map(controles.map(n=>[n.nivelControl,{...comun,nivelControl:n.nivelControl,lote:n.loteControl,cicloEstadisticoId:n.cicloEstadisticoId,claveEstadistica:n.claveEstadistica}]));
+    // conservar la cantidad diaria de cada ciclo a partir de sus corridas persistidas
+    for (const nivel of niveles) {
+        const identidad = identidades.get(nivel.nombre);
+        const anteriores = await Corrida.find({controles: {$elemMatch: {nivelControl: nivel.nombre, cicloEstadisticoId: identidad.cicloEstadisticoId, claveEstadistica: identidad.claveEstadistica}}}).session(session).lean();
+        for (const anterior of anteriores) {
+            const cantidad = anterior.niveles.find(n => n.nombre === nivel.nombre)?.cantidadMediciones ?? anterior.medicionesPorNivel;
+            exigir(cantidad === nivel.cantidadMediciones, 'La cantidad diaria no puede cambiar durante el ciclo estadistico.', 409);
+        }
+        // escribir el ciclo dentro de la transaccion para serializar capturas y cierres
+        const bloqueo = await CicloEstadistico.updateOne({
+            _id: identidad.cicloEstadisticoId,
+            claveEstadistica: identidad.claveEstadistica,
+            nivelControl: nivel.nombre,
+            activo: true,
+            $or: [{cantidadMedicionesDiarias: null}, {cantidadMedicionesDiarias: nivel.cantidadMediciones}]
+        }, {
+            $set: {cantidadMedicionesDiarias: nivel.cantidadMediciones},
+            $inc: {__v: 1}
+        }, {session, runValidators: true});
+        exigir(bloqueo.matchedCount === 1, 'El ciclo no esta activo o la cantidad diaria no coincide.', 409);
+    }
     const datosClasificacion = {...comun, controles, niveles, fechaCorrida, session};
     let clasificacion = await clasificarNivelesControl(datosClasificacion);
     let seguimientoIniciado = [];
@@ -248,8 +270,7 @@ async function registrarPorNivelInicial(c, session, permitirSeguimiento = false)
         const filtro = construirConsultaEstadistica(identidades.get(nivel.nombre));
         exigir(!(await Parametro.exists(filtro).session(session)), 'Existen parametros pendientes o historicos.', 409);
         exigir(!(await Analisis.exists({...filtro,estado:{$in:['en_recopilacion','pendiente_revision','requiere_reemplazo','requiere_revision_empate','completo']}}).session(session)), 'Existe un analisis que requiere resolucion.', 409);
-        const cantidad = await Medicion.countDocuments({...filtro,tipoMedicion:'inicial',estado:'valida',analisisId:null,corridaId:{$ne:null}}).session(session);
-        exigir(cantidad+nivel.cantidadMediciones<=20,'El conjunto excederia veinte mediciones.',409);
+
     }
     const fecha = new Date(fechaCorrida+'T12:00:00Z');
     const corrida = {...comun,controles,...(materiales ? {materialesPorNivel:materiales} : {}),...(solicitud.codigoReactivo ? {codigoReactivo:solicitud.codigoReactivo} : {}),registroDiarioId:registro._id,_id:new mongoose.Types.ObjectId(),fechaCorrida:fecha,N:solicitud.mediciones.length,tipoCorrida:clasificacion.tipoCorrida,medicionesPorNivel:null,niveles:clasificacion.niveles};
@@ -275,7 +296,7 @@ async function registrarPorNivelInicial(c, session, permitirSeguimiento = false)
         await new Medicion({...m,evaluacionDiana:evaluacion.evaluacionDiana}).save({session});
     }
     const analisis=[];
-    for (const nivel of clasificacion.nivelesIniciales) analisis.push(await crearAnalisisGrubbsAutomatico({...identidades.get(nivel.nombre),session}));
+    for (const nivel of clasificacion.nivelesIniciales) analisis.push(await crearAnalisisGrubbsAutomatico({...identidades.get(nivel.nombre),cantidadPorDia:nivel.cantidadMediciones,session}));
     Object.assign(fila,{estado:'registrado',controles,...(materiales ? {materialesPorNivel:materiales} : {}),nivelesCapturados:niveles.map(n=>({nivelControl:n.nombre,tipoNivel:n.tipo,cantidadMediciones:n.cantidadMediciones})),corridaId:corrida._id,registradoPor:c.uid,fechaCaptura:new Date(),...(solicitud.codigoReactivo ? {codigoReactivo:solicitud.codigoReactivo} : {}),reactivos:reactivos.map(r=>({reactivoId:r._id,nombre:r.nombre,codigoReactivo:r.codigoReactivo,fechaCaducidad:r.fechaCaducidad,fechaApertura:r.fechaApertura??null}))});
     registro.actualizadoPor=c.uid;
     await registro.save({session});

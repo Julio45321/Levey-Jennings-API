@@ -113,7 +113,9 @@ router.get('/:id/materiales/:analitoId', async (req,res) => {
             const corrida = await require('../models/corridaControl').findOne({...identidad,versionConfiguracion:fila.versionConfiguracion,fechaCorrida:{$lt:jornada.fechaRegistro},'controles.nivelControl':nivelControl}).sort({fechaCorrida:-1,createdAt:-1,_id:-1}).lean();
             const materiales = corrida?.materialesPorNivel?.find(m=>m.control.nivelControl===nivelControl) || null;
             const eventos = materiales ? await require('../models/eventoMaterial').find({...identidad,nivelControl,corridaOrigenId:corrida._id,tipo:'lote'}).select('material -_id').lean() : [];
-            return {nivelControl,materiales,finalizados:eventos.map(e=>e.material)};
+            const cantidad = corrida?.niveles?.find(n=>n.nombre===nivelControl)?.cantidadMediciones ?? corrida?.medicionesPorNivel ?? null;
+            if(corrida && ![1,2].includes(cantidad)) throw new Error("Cantidad diaria anterior invalida.");
+            return {nivelControl,materiales,finalizados:eventos.map(e=>e.material),cantidadDiaria:cantidad};
         }));
         return res.json({niveles});
     } catch(error) { return manejarError(res,error); }

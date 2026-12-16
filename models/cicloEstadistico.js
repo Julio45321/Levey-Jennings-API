@@ -64,6 +64,12 @@ const cicloEstadisticoSchema = new Schema({
         }
     },
 
+    cantidadMedicionesDiarias: {
+        type: Number,
+        enum: [1, 2],
+        default: null
+    },
+
     numeroCiclo: {
         type: Number,
         required: true,

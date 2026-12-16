@@ -309,13 +309,17 @@
     if(tipo==="number") input.step="any"; if(tipo==="text") input.maxLength=100;
     label.append(input); padre.append(label); return input;
   }
+  function cantidadFija(nivel) {
+    const previo=anteriores.get(nivel);
+    return previo && !previo.finalizados.length && [1,2].includes(previo.cantidadDiaria) ? String(previo.cantidadDiaria) : null;
+  }
   function inicial(nivel) {
     const previo=anteriores.get(nivel), materiales={};
     for(const tipo of Object.keys(tipos)) {
       materiales[tipo]={};
       for(const [k,,t] of camposMaterial[tipo]) {const v=previo?.finalizados.includes(tipo)?"":previo?.materiales?.[tipo]?.[k]; materiales[tipo][k]=t==="date"?String(v??"").slice(0,10):String(v??"");}
     }
-    return {materiales,cantidad:String(capturaReal.a.medicionesPorNivel),mediciones:["",""]};
+    return {materiales,cantidad:cantidadFija(nivel)||String(capturaReal.a.medicionesPorNivel),mediciones:["",""]};
   }
   function guardarBorrador() {
     if(!nivelVisible || !listoCaptura) return;
@@ -343,7 +347,7 @@
       if(previo?.materiales?.[tipo]) {const aviso=document.createElement("p");aviso.className="cci-material-nota";aviso.textContent=previo.finalizados.includes(tipo)?"Lote finalizado: introduce un lote nuevo.":campos.every(([k,,t])=>b.materiales[tipo][k]===(t==="date"?String(previo.materiales[tipo][k]??"").slice(0,10):String(previo.materiales[tipo][k]??"")))?"✓ Datos recuperados automáticamente.":"Datos editados en esta captura.";cuerpo.append(aviso);}
     }
     const finalizar=el("finalizarMaterialV2");finalizar.disabled=!disponibles.length;finalizar.onclick=()=>{if(guardandoCapturaReal||!disponibles.length)return;guardarBorrador();const material=el("materialFinalizarV2"), tipo=el("tipoFinalizarV2");material.replaceChildren(...disponibles.map(t=>new Option(tipos[t],t)));tipo.value="vial";const actualizar=()=>{pendiente={nivel:nivelVisible,material:material.value,tipo:tipo.value};el("detalleFinalizarV2").textContent=`${tipos[material.value]} · ${nivelVisible} · ${previo.materiales[material.value].lote} · ${tipo.value}`;};material.onchange=tipo.onchange=actualizar;actualizar();confirmacion.showModal();};
-    const grupo=document.createElement("fieldset"), legend=document.createElement("legend"), label=document.createElement("label"), cantidad=document.createElement("select"), grid=document.createElement("div");legend.textContent=nivelVisible;label.textContent="Cantidad de mediciones";cantidad.name="cantidad";for(const n of [1,2])cantidad.add(new Option(`${n} ${n===1?"medición":"mediciones"}`,String(n)));cantidad.value=b.cantidad;label.append(cantidad);grid.className="cci-medicion-campos";grupo.append(legend,label,grid);mediciones.append(grupo);
+    const grupo=document.createElement("fieldset"), legend=document.createElement("legend"), label=document.createElement("label"), cantidad=document.createElement("select"), grid=document.createElement("div");legend.textContent=nivelVisible;label.textContent="Cantidad de mediciones";cantidad.name="cantidad";for(const n of [1,2])cantidad.add(new Option(`${n} ${n===1?"medición":"mediciones"}`,String(n)));const fija=cantidadFija(nivelVisible);if(fija)b.cantidad=fija;cantidad.value=b.cantidad;cantidad.disabled=!!fija;label.append(cantidad);if(fija){const aviso=document.createElement("small");aviso.textContent="Cantidad fija durante el ciclo estadístico activo.";label.append(aviso);}grid.className="cci-medicion-campos";grupo.append(legend,label,grid);mediciones.append(grupo);
     function pintar(){grid.replaceChildren();for(let i=0;i<Number(cantidad.value);i++)campo(grid,`Medición ${i+1}`,`m${i+1}`,"number",b.mediciones[i]);}
     cantidad.addEventListener("change",()=>{b.cantidad=cantidad.value;pintar();guardarBorrador();actualizarTotal();});pintar();actualizarTotal();
   }
@@ -351,7 +355,7 @@
   el("buscarLoteV2").onclick=()=>{if(!listoCaptura||guardandoCapturaReal)return;guardarBorrador();const previo=anteriores.get(nivelVisible);if(!previo?.materiales||previo.finalizados.includes("control")){el("avisoLoteV2").textContent="No existe un lote de control vigente para recuperar.";return;}borradores.get(nivelVisible).materiales=inicial(nivelVisible).materiales;mostrarNivel();};
   formulario.addEventListener("input",()=>{guardarBorrador();actualizarTotal();});
   nivelSelect.addEventListener("change",()=>{guardarBorrador();mostrarNivel();});
-  function bloquear(valor){guardandoCapturaReal=valor;botonGuardar.disabled=valor||!listoCaptura;nivelSelect.disabled=valor||!listoCaptura;for(const n of formulario.querySelectorAll("input, button, select")) if(n!==botonGuardar&&n!==nivelSelect)n.disabled=valor;el("finalizarMaterialV2").disabled=valor||!listoCaptura||!Object.keys(tipos).some(t=>anteriores.get(nivelVisible)?.materiales?.[t]&&!anteriores.get(nivelVisible).finalizados.includes(t));}
+  function bloquear(valor){guardandoCapturaReal=valor;botonGuardar.disabled=valor||!listoCaptura;nivelSelect.disabled=valor||!listoCaptura;for(const n of formulario.querySelectorAll("input, button, select")) if(n!==botonGuardar&&n!==nivelSelect)n.disabled=valor||(n.name==="cantidad"&&!!cantidadFija(nivelVisible));el("finalizarMaterialV2").disabled=valor||!listoCaptura||!Object.keys(tipos).some(t=>anteriores.get(nivelVisible)?.materiales?.[t]&&!anteriores.get(nivelVisible).finalizados.includes(t));}
   async function abrirCaptura(a,departamento,j) {
     const turno=++turnoCaptura;capturaReal={a,departamento,j};borradores.clear();anteriores.clear();nivelVisible="";listoCaptura=false;
     nivelSelect.replaceChildren(...a.nivelesControl.map(n=>new Option(`${n.nivelControl} - ${n.tipoNivel.toUpperCase()}`,n.nivelControl)));
@@ -372,7 +376,7 @@
   formulario.addEventListener("submit",async e=>{
     e.preventDefault();if(!listoCaptura||guardandoCapturaReal)return;guardarBorrador();const error=el("errorCapturaV2");error.textContent="";
     const controles=[],materialesPorNivel=[],mediciones=[];const numero=v=>typeof v==="string"&&v.trim()!==""&&Number.isFinite(Number(v));
-    for(const [nivel,b] of borradores){const valores=b.mediciones.slice(0,Number(b.cantidad));if(!valores.some(v=>v.trim()!==""))continue;
+    for(const [nivel,b] of borradores){const fija=cantidadFija(nivel);if(fija&&b.cantidad!==fija){error.textContent=`Cantidad diaria incompatible con el ciclo de ${nivel}.`;return;}const valores=b.mediciones.slice(0,Number(b.cantidad));if(!valores.some(v=>v.trim()!==""))continue;
       const m={};for(const tipo of Object.keys(tipos)){m[tipo]={};for(const [k,,t] of camposMaterial[tipo]){const v=b.materiales[tipo][k];if(!v.trim()||(t==="number"&&!numero(v))||(t==="text"&&v.trim().length>100)){error.textContent=`Completa ${tipos[tipo]} de ${nivel}.`;return;}m[tipo][k]=t==="number"?Number(v):v.trim();}}
       m.control.nivelControl=nivel;if(!(m.control.minimo<=m.control.media&&m.control.media<=m.control.maximo)||!valores.every(numero)){error.textContent=`Revisa límites y mediciones de ${nivel}.`;return;}
       controles.push({nivelControl:nivel,loteControl:m.control.lote,cantidadMediciones:valores.length});materialesPorNivel.push(m);valores.forEach((v,i)=>mediciones.push({nivelControl:nivel,numeroMedicion:i+1,valor:Number(v)}));

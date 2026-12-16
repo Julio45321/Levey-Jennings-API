@@ -1,4 +1,6 @@
 
+const { contarDiasGrubbs } = require("./conteoDiasGrubbsCCI_V2");
+
 const Medicion = require("../models/medicion");
 
 const {
@@ -39,9 +41,9 @@ async function obtenerConjuntoGrubbs(datos = {}) {
             fecha: 1,
             ordenAnalitico: 1,
             _id: 1
-        })
+        });
 
-        .limit(20);
+    if (datos.cantidadPorDia === undefined) consulta = consulta.limit(20);
 
     // conservar la sesion de la transaccion
 
@@ -105,6 +107,10 @@ async function obtenerConjuntoGrubbs(datos = {}) {
     }
 
     // calcular el progreso del conjunto
+
+    if (datos.cantidadPorDia !== undefined) {
+        return { nivelControl: conjuntoControl.nivelControl, ...contarDiasGrubbs(mediciones, datos.cantidadPorDia) };
+    }
 
     const totalSeleccionadas = mediciones.length;
 

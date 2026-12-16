@@ -20,8 +20,16 @@ async function escenario(activos, fallo) {
     let secuencia=0;
     const modelo = tipo=>class {constructor(d){this.d=d;} async save(o){assert.equal(o.session,session);if(fallo==='medicion'&&tipo==='medicion'&&guardados.length===2)throw Error('fallo medicion');guardados.push({tipo,...this.d});}};
     const Medicion = modelo('medicion'); Medicion.countDocuments=()=>query(0);
+    const Corrida = modelo('corrida');
+    Corrida.find = filtro => {
+        assert.ok(filtro.controles.$elemMatch.cicloEstadisticoId);
+        assert.ok(filtro.controles.$elemMatch.claveEstadistica);
+        assert.ok(niveles.includes(filtro.controles.$elemMatch.nivelControl));
+        return query([]);
+    };
     const Parametro = {exists:()=>query(null),find:()=>query([])};
     const dependencias = {
+        '../models/cicloEstadistico':{updateOne:async (f,u,o)=>{assert.equal(o.session,session);assert.equal(f.activo,true);assert.equal(u.$inc.__v,1);assert.ok([1,2].includes(u.$set.cantidadMedicionesDiarias));return {matchedCount:1};}},
         '../utils/validarMaterialesCaptura':require('../utils/validarMaterialesCaptura'),
         './westgardInicialDiana.service':{evaluarCapturaWestgardInicial:async d=>{assert.equal(d.session,session);return null;}},
         mongoose:{connection:{readyState:1,name:'test',getClient:()=>cliente},startSession:async()=>session,Types:{ObjectId:class {constructor(){this.id=String(++secuencia).padStart(24,'0');}toString(){return this.id;}}}},
@@ -32,7 +40,7 @@ async function escenario(activos, fallo) {
         '../models/reactivo':{find:()=>query([{_id:reactivoId,nombre:'Reactivo',fechaCaducidad:new Date('2027-01-01')}])},
         '../config/entornoCCI_V2':{validarEntornoCCI_V2:()=> 'test'},
         '../utils/fechasLaboratorio':{obtenerFechaLaboratorio:()=> '2026-12-11'},
-        '../models/corridaControl':modelo('corrida'), '../models/medicion':Medicion,
+        '../models/corridaControl':Corrida, '../models/medicion':Medicion,
         '../models/analisis':{exists:()=>query(null),find:()=>query([])}, '../models/parametroControl':Parametro,
         './integracionDiana.service':{prepararCiclosDianaPorNivel:async d=>{assert.equal(d.session,session);return {niveles:controles.map((c,i)=>({...c,ciclo:{_id:String(i+1).repeat(24),loteControl:c.loteControl,claveEstadistica:String(i+1).repeat(64)}}))};}},
         './trazabilidadDiana.service':{prepararTrazabilidadDiana:async d=>{assert.equal(d.session,session);return {resumenDiana:{},evaluaciones:d.mediciones.map(m=>({medicionId:String(m._id),evaluacionDiana:{}}))};}},
