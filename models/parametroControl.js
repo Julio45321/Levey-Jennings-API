@@ -270,4 +270,12 @@ parametroControlSchema.pre("validate", function () {
     }
 });
 
+// conservar los estadisticos y la identidad de cada version desde su registro
+const { protegerTrazabilidadDiana } = require("../utils/protegerTrazabilidadDiana");
+protegerTrazabilidadDiana(parametroControlSchema, [
+    "media", "desviacionEstandar", "prueba", "nivelControl", "lote", "equipo",
+    "analisisOrigenId", "version", "versionAnteriorId", "cicloEstadisticoId",
+    "claveEstadistica", "departamentoId", "analitoId", "equipoId", "versionConfiguracion"
+]);
+
 module.exports = mongoose.model("ParametroControl", parametroControlSchema);

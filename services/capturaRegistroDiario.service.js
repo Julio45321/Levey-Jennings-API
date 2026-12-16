@@ -142,7 +142,8 @@ async function prepararInicioSeguimiento({ identificacion, clasificacion, sessio
     if (!completos.length) continue;
     if (completos.length !== 1) throw errorSeguimiento(409, "Existen varios analisis completos para el mismo nivel.", "SEGUIMIENTO_AMBIGUO");
     const a = completos[0];
-    if (a.parametrosUtilizados != null || a.medicionesRequeridas !== 20 || a.totalMedicionesValidas !== 20 || !Number.isFinite(a.media) || !Number.isFinite(a.desviacionEstandar) || a.desviacionEstandar <= 0) {
+    const cantidadRequerida = identidades && nivel.cantidadMediciones === 2 ? 40 : 20;
+    if (a.parametrosUtilizados != null || a.medicionesRequeridas !== cantidadRequerida || a.totalMedicionesValidas !== cantidadRequerida || !Number.isFinite(a.media) || !Number.isFinite(a.desviacionEstandar) || a.desviacionEstandar <= 0) {
       throw errorSeguimiento(409, "El analisis no permite iniciar el seguimiento automaticamente.", "SEGUIMIENTO_NO_DISPONIBLE");
     }
     // impedir la sustitucion automatica de versiones anteriores o ajenas
@@ -150,7 +151,7 @@ async function prepararInicioSeguimiento({ identificacion, clasificacion, sessio
     if (versiones.length > 1 || versiones.some(p => String(p.analisisOrigenId) !== String(a._id) || p.activo !== false || p.version !== 1 || p.fechaActivacion != null || p.fechaDesactivacion != null || p.activadoPor != null || p.desactivadoPor != null || p.media !== a.media || p.desviacionEstandar !== a.desviacionEstandar || !["pendiente_validacion", "validado"].includes(p.estado))) {
       throw errorSeguimiento(409, "Existen versiones que requieren revision manual.", "PARAMETROS_PENDIENTES");
     }
-    candidatos.push({ analisisId: String(a._id), nivelControl: nivel.nombre, media: a.media, desviacionEstandar: a.desviacionEstandar, totalMedicionesValidas: 20 });
+    candidatos.push({ analisisId: String(a._id), nivelControl: nivel.nombre, media: a.media, desviacionEstandar: a.desviacionEstandar, totalMedicionesValidas: cantidadRequerida });
   }
   if (!candidatos.length && confirmacion === undefined) return [];
   if (confirmacion === undefined) {
@@ -296,7 +297,7 @@ async function registrarPorNivelInicial(c, session, permitirSeguimiento = false)
         await new Medicion({...m,evaluacionDiana:evaluacion.evaluacionDiana}).save({session});
     }
     const analisis=[];
-    for (const nivel of clasificacion.nivelesIniciales) analisis.push(await crearAnalisisGrubbsAutomatico({...identidades.get(nivel.nombre),cantidadPorDia:nivel.cantidadMediciones,session}));
+    for (const nivel of clasificacion.nivelesIniciales) analisis.push(await crearAnalisisGrubbsAutomatico({...identidades.get(nivel.nombre),cantidadPorDia:nivel.cantidadMediciones,session},{habilitar40:true}));
     Object.assign(fila,{estado:'registrado',controles,...(materiales ? {materialesPorNivel:materiales} : {}),nivelesCapturados:niveles.map(n=>({nivelControl:n.nombre,tipoNivel:n.tipo,cantidadMediciones:n.cantidadMediciones})),corridaId:corrida._id,registradoPor:c.uid,fechaCaptura:new Date(),...(solicitud.codigoReactivo ? {codigoReactivo:solicitud.codigoReactivo} : {}),reactivos:reactivos.map(r=>({reactivoId:r._id,nombre:r.nombre,codigoReactivo:r.codigoReactivo,fechaCaducidad:r.fechaCaducidad,fechaApertura:r.fechaApertura??null}))});
     registro.actualizadoPor=c.uid;
     await registro.save({session});

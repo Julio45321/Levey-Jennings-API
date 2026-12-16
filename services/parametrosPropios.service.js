@@ -33,6 +33,15 @@ async function comprobarCiclo(doc, session) {
   const filtroNivel = identidadValidada.esquema === ESQUEMA_POR_NIVEL ? {nivelControl: i.nivelControl} : {};
   const ciclo = await Ciclo.findOne({...filtroNivel,_id:i.cicloEstadisticoId, claveEstadistica:i.claveEstadistica, activo:true, departamentoId:i.departamentoId, analitoId:i.analitoId, equipoId:i.equipoId, versionConfiguracion:i.versionConfiguracion, loteControl:i.lote}).session(session || null).lean();
   if (!ciclo) throw errorRegistroL4(409,'Ciclo estadistico no vigente.');
+  return ciclo;
+}
+function cantidadAnalisisCompleto(analisis, ciclo) {
+  const porNivel = validarIdentidadEstadisticaCCI_V2(analisis).esquema === ESQUEMA_POR_NIVEL;
+  const cantidad = porNivel && ciclo.cantidadMedicionesDiarias === 2 ? 40 : 20;
+  if (analisis.estado !== 'completo' || analisis.medicionesRequeridas !== cantidad || analisis.totalMedicionesValidas !== cantidad || (porNivel && cantidad === 40 && ciclo.cantidadMedicionesDiarias !== 2)) {
+    throw errorRegistroL4(409, 'Cantidad de mediciones validas incompatible con el ciclo.');
+  }
+  return cantidad;
 }
 async function validarParametrosControl({
   parametroId,
@@ -438,19 +447,8 @@ async function activarParametrosControl({ parametroId, responsable, session }) {
 
     // comprobar que el analisis este completo
 
-    if (
-      analisisOrigen.estado !== "completo" ||
-      analisisOrigen.medicionesRequeridas !== 20 ||
-      analisisOrigen.totalMedicionesValidas !== 20
-    ) {
-      const error = new Error(
-        "El analisis de origen no cuenta con 20 mediciones validas.",
-      );
-
-      error.status = 409;
-
-      throw error;
-    }
+    const cicloOrigen = await comprobarCiclo(analisisOrigen, session);
+    const cantidadOrigen = cantidadAnalisisCompleto(analisisOrigen, cicloOrigen);
 
     // verificar la identidad del conjunto de control
 
@@ -490,9 +488,9 @@ async function activarParametrosControl({ parametroId, responsable, session }) {
       estado: "valida",
     }).session(session);
 
-    if (medicionesOrigen.length !== 20) {
+    if (medicionesOrigen.length !== cantidadOrigen) {
       const error = new Error(
-        "No se encontraron las 20 mediciones validas del analisis de origen.",
+        "No se encontraron todas las mediciones validas del analisis de origen.",
       );
 
       error.status = 409;
@@ -561,8 +559,8 @@ async function activarParametrosControl({ parametroId, responsable, session }) {
         _id: analisisOrigen._id,
         ...conjuntoControl,
         estado: "completo",
-        medicionesRequeridas: 20,
-        totalMedicionesValidas: 20,
+        medicionesRequeridas: cantidadOrigen,
+        totalMedicionesValidas: cantidadOrigen,
         media: parametroActivado.media,
         desviacionEstandar: parametroActivado.desviacionEstandar,
         parametrosUtilizados: null,
@@ -678,12 +676,8 @@ async function registrarParametrosDesdeGrubbs({ analisisId, session }) {
 
   // verificar el numero de mediciones validas
 
-  if (
-    analisis.medicionesRequeridas !== 20 ||
-    analisis.totalMedicionesValidas !== 20
-  ) {
-    throw new Error("El analisis debe contar con 20 mediciones validas.");
-  }
+  const cicloOrigen = await comprobarCiclo(analisis, session);
+  const cantidadOrigen = cantidadAnalisisCompleto(analisis, cicloOrigen);
 
   // comprobar las mediciones almacenadas
 
@@ -693,9 +687,9 @@ async function registrarParametrosDesdeGrubbs({ analisisId, session }) {
     estado: "valida",
   }).session(session);
 
-  if (medicionesValidas.length !== 20) {
+  if (medicionesValidas.length !== cantidadOrigen) {
     throw new Error(
-      "No se encontraron las 20 mediciones validas del analisis.",
+      "No se encontraron todas las mediciones validas del analisis.",
     );
   }
 
@@ -714,7 +708,6 @@ async function registrarParametrosDesdeGrubbs({ analisisId, session }) {
   // identificar el conjunto de control
 
   const conjuntoControl = identidad(analisis);
-  await comprobarCiclo(analisis, session);
 
   // comprobar la identidad de las mediciones
 
