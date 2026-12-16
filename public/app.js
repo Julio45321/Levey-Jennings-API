@@ -104,7 +104,7 @@
           img.addEventListener("load",()=>URL.revokeObjectURL(src),{once:true});
           img.addEventListener("error",()=>{URL.revokeObjectURL(src);estado.textContent="No se pudo mostrar la gráfica.";},{once:true});
           img.src = src;
-          estado.textContent = etapa === "diana" ? "Intervalo del fabricante durante el ciclo." : etapa === "preliminar" ? "Etapa inicial: consultar la referencia indicada en la gráfica." : "Seguimiento con parámetros propios establecidos.";
+          estado.textContent = etapa === "diana" ? "Historial DIANA: conserva las mediciones y los intervalos del fabricante entre ciclos." : etapa === "preliminar" ? "Etapa inicial: consultar la referencia indicada en la gráfica." : "Seguimiento con parámetros propios establecidos.";
           bloque.append(img);
         } catch(e) { if (turno === turnoGraficasV2 && panel.isConnected) estado.textContent = e.message; }
       }

@@ -4,6 +4,13 @@ const { ChartJSNodeCanvas } = require("chartjs-node-canvas");
 const ancho = 1200;
 const alto = 650;
 
+// compartir colores y leyenda de materiales entre ambas graficas
+const coloresMaterial = Object.freeze({control:"#16a34a",calibrador:"#eab308",reactivo:"#dc2626"});
+const leyendaMateriales = Object.freeze([
+  "Eventos: control verde | calibrador amarillo | reactivo rojo",
+  "Línea continua: lote | discontinua: vial"
+]);
+
 const chartJSNodeCanvas = new ChartJSNodeCanvas({
   width: ancho,
   height: alto,
@@ -275,7 +282,6 @@ const linea = valor =>
 
   // dibujar eventos separados dentro de cada frontera entre corridas
   const eventos=etapa === "seguimiento" ? (datos.eventos||[]) : [];
-  const coloresMaterial={control:'#16a34a',calibrador:'#eab308',reactivo:'#dc2626'};
   const marcas={id:'eventosMaterialLeveyJennings',afterDatasetsDraw(chart){
     const {ctx,chartArea:a,scales}=chart;
     if(!a)return;
@@ -402,7 +408,7 @@ pointBorderColor: medicionUnica
       subtitulo,
       "Azul: sin alertas | Naranja: advertencia | Rojo: rechazo",
       "El color representa la corrida, no la aceptacion individual del nivel.",
-      ...(eventos.length ? ["Eventos: control verde | calibrador amarillo | reactivo rojo", "Linea continua: lote | discontinua: vial"] : [])
+      ...leyendaMateriales
     ]
   : subtitulo,
           padding: {
@@ -549,7 +555,6 @@ async function generarDianaHistorica(datos){
   }};
   // dibujar eventos separados dentro de cada frontera entre corridas
   const eventos=datos.eventos||[];
-  const coloresMaterial={control:'#16a34a',calibrador:'#eab308',reactivo:'#dc2626'};
   const marcas={id:'eventosMaterialDiana',afterDatasetsDraw(chart){
     const {ctx,chartArea:a,scales}=chart;
     if(!a)return;
@@ -576,7 +581,7 @@ async function generarDianaHistorica(datos){
   return chartJSNodeCanvas.renderToBuffer({type:'line',plugins:[banda,marcas],data:{labels,datasets:[
     {label:'Resultados DIANA',data:unica?[null,resultados[0].valor,null]:serie('valor'),borderColor:'#64748b',pointBackgroundColor:unica?colores[0]:colores,pointBorderColor:unica?colores[0]:colores,pointRadius:unica?[0,8,0]:resultados.map(r=>medicionesDestacadas.includes(String(r.medicionId))?9:5),tension:0,showLine:true,order:1},
     linea('Maximo','maximo','#16a34a'),linea('Media','media','#15803d'),linea('Minimo','minimo','#16a34a')
-  ]},options:{responsive:false,animation:false,plugins:{title:{display:true,text:`DIANA - ${datos.prueba||'Control'} - ${datos.nivelControl||''}`,font:{size:20}},subtitle:{display:true,text:[`Historial DIANA | Equipo: ${datos.equipo||''}`,'Verde: dentro del intervalo | Rojo: fuera del intervalo | No equivale a Westgard',...(eventos.length?['Eventos: control verde | calibrador amarillo | reactivo rojo','Linea continua: lote | discontinua: vial']:[])],padding:{bottom:15}},legend:{position:'bottom'}},scales:{x:{title:{display:true,text:'Fecha de procesamiento'},ticks:{maxTicksLimit:30}},y:{min:inferior-margen,max:superior+margen,title:{display:true,text:datos.unidadMedida||'Valor del control'}}}}});
+  ]},options:{responsive:false,animation:false,plugins:{title:{display:true,text:`DIANA - ${datos.prueba||'Control'} - ${datos.nivelControl||''}`,font:{size:20}},subtitle:{display:true,text:[`Historial DIANA | Equipo: ${datos.equipo||''}`,'Verde: dentro del intervalo | Rojo: fuera del intervalo | No equivale a Westgard',...leyendaMateriales],padding:{bottom:15}},legend:{position:'bottom'}},scales:{x:{title:{display:true,text:'Fecha de procesamiento'},ticks:{maxTicksLimit:30}},y:{min:inferior-margen,max:superior+margen,title:{display:true,text:datos.unidadMedida||'Valor del control'}}}}});
 }
 
 module.exports = {
