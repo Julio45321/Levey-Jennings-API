@@ -2329,9 +2329,13 @@ app.get("/api/control/reevaluar-grubbs/:analisisId", async (req, res) => {
 
     const excluidas = mediciones.filter((m) => m.estado === "excluida");
 
-    const requeridas = analisis.medicionesRequeridas || 20;
+    const requeridas = analisis.medicionesRequeridas ?? 20;
+    if (![20, 40].includes(requeridas) ||
+        (requeridas === 40 && !grubbsIdentidadV2.validarConjunto(analisis, mediciones))) {
+      return res.status(409).json({ mensaje: "Cantidad de mediciones incompatible con el analisis." });
+    }
 
-    // Grubbs debe trabajar con exactamente 20 valores
+    // grubbs debe trabajar con la cantidad requerida del analisis
     if (candidatas.length !== requeridas) {
       return res.status(409).json({
         mensaje: `Se necesitan exactamente ${requeridas} mediciones candidatas.`,
@@ -2349,9 +2353,9 @@ app.get("/api/control/reevaluar-grubbs/:analisisId", async (req, res) => {
     // Ejecutar la prueba
     const resultadoGrubbs = pruebaGrubbsPrecisa(datosGrubbs);
 
-    if (resultadoGrubbs.error) {
+    if (!resultadoGrubbs || resultadoGrubbs.error) {
       return res.status(422).json({
-        mensaje: resultadoGrubbs.error,
+        mensaje: resultadoGrubbs?.error || "No se obtuvo un resultado de Grubbs.",
       });
     }
 
@@ -2725,7 +2729,11 @@ app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
       });
     }
 
-    const requeridas = analisis.medicionesRequeridas || 20;
+    const requeridas = analisis.medicionesRequeridas;
+    if (![20, 40].includes(requeridas)) {
+      await session.abortTransaction();
+      return res.status(409).json({ mensaje: "Cantidad estadistica no autorizada." });
+    }
 
     if (analisis.estado !== "requiere_reemplazo") {
       await session.abortTransaction();
@@ -3108,7 +3116,7 @@ if (resultadoGrubbs.requiereRevisionEmpate) {
       nuevaMedicion.estado = "valida";
       await nuevaMedicion.save({ session });
 
-      const estadisticas = calcularEstadisticasPrecisas(candidatas.map((m) => m.valor));
+      const estadisticas = calcularEstadisticasPrecisas(candidatas.map((m) => m.valor), requeridas);
 
       analisis.media = estadisticas.media;
       analisis.desviacionEstandar = estadisticas.desviacionEstandar;
@@ -3958,6 +3966,12 @@ app.patch("/api/control/revisar-medicion/:id", async (req, res) => {
 
     grubbsIdentidadV2.exigirV2(analisisAsociado, [medicion]);
 
+    const requeridas = analisisAsociado.medicionesRequeridas;
+    if (![20, 40].includes(requeridas)) {
+      await cancelarTransaccionSiActiva(session);
+      return res.status(409).json({ mensaje: "Cantidad estadistica no autorizada." });
+    }
+
     // Verificar que el anÃ¡lisis permita revisar mediciones
     if (analisisAsociado.estado !== "pendiente_revision") {
       await cancelarTransaccionSiActiva(session);
@@ -4069,9 +4083,9 @@ app.patch("/api/control/revisar-medicion/:id", async (req, res) => {
         .session(session);
 
       // comprobar que el conjunto tenga 20 mediciones
-      if (medicionesConjunto.length !== 20) {
+      if (medicionesConjunto.length !== requeridas) {
         throw new Error(
-          "No se puede conservar la mediciÃ³n porque el conjunto inicial no contiene exactamente 20 mediciones.",
+          "No se puede conservar la mediciÃ³n porque el conjunto inicial no contiene la cantidad requerida de mediciones.",
         );
       }
 
@@ -4120,7 +4134,7 @@ const medicionesExcluidas = medicionesAnalisis.filter(
   (m) => m.estado === "excluida"
 );
 
-const requeridas = analisis.medicionesRequeridas || 20;
+
 
 // actualizar los conteos historicos
 
@@ -4289,7 +4303,7 @@ if (medicionesPendientes.length > 0) {
     }
 
     const estadisticasFinales = calcularEstadisticasPrecisas(
-      medicionesValidas.map((m) => m.valor)
+      medicionesValidas.map((m) => m.valor), requeridas
     );
 
     analisis.media = estadisticasFinales.media;
