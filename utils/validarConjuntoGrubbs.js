@@ -1,5 +1,8 @@
 
 const mongoose = require("mongoose");
+const { contarDiasGrubbs } = require("./conteoDiasGrubbsCCI_V2");
+const { validarIdentidadEstadisticaCCI_V2 } = require("./validarIdentidadEstadisticaCCI_V2");
+const { ESQUEMA_POR_NIVEL } = require("./identidadEstadisticaCCI_V2");
 
 const {
     construirConsultaEstadistica
@@ -22,23 +25,30 @@ function crearError(mensaje, codigo) {
 
 function validarConjuntoGrubbs(datos = {}) {
 
-    const { mediciones } = datos;
+    const { mediciones, cantidadPorDia } = datos;
 
     // validar la identidad del conjunto solicitado
 
     const conjuntoControl =
         construirConsultaEstadistica(datos);
 
+    const cantidad = cantidadPorDia === undefined ? 20 : 20 * cantidadPorDia;
+    if (cantidadPorDia !== undefined && (![1, 2].includes(cantidadPorDia) ||
+        conjuntoControl.claveEstadistica === null ||
+        validarIdentidadEstadisticaCCI_V2(datos).esquema !== ESQUEMA_POR_NIVEL)) {
+        throw crearError("Cantidad diaria o esquema invalido.", "CANTIDAD_GRUBBS_INVALIDA");
+    }
+
     // comprobar la cantidad de mediciones
 
     if (
         !Array.isArray(mediciones) ||
-        mediciones.length !== 20
+        mediciones.length !== cantidad
     ) {
 
         throw crearError(
 
-            "El conjunto debe contener exactamente 20 mediciones.",
+            `El conjunto debe contener exactamente ${cantidad} mediciones.`,
 
             "CANTIDAD_GRUBBS_INVALIDA"
         );
@@ -218,6 +228,10 @@ function validarConjuntoGrubbs(datos = {}) {
                 "FECHA_GRUBBS_INVALIDA"
             );
         }
+    }
+
+    if (cantidadPorDia !== undefined && !contarDiasGrubbs(mediciones, cantidadPorDia).conjuntoCompleto) {
+        throw crearError("Se requieren veinte dias completos.", "DIAS_GRUBBS_INCOMPLETOS");
     }
 
     // devolver el resultado de la validacion

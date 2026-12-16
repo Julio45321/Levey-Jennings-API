@@ -10,17 +10,21 @@ const DecimalEstadistico = Decimal.clone({
     rounding: Decimal.ROUND_HALF_EVEN
 });
 
-// validar las veinte mediciones
+// validar la cantidad de mediciones autorizada
 
-function validarValoresEstadisticos(valores) {
+function validarValoresEstadisticos(valores, cantidad = 20) {
+
+    if (![20, 40].includes(cantidad)) {
+        throw new Error("Cantidad estadistica no autorizada.");
+    }
 
     if (
         !Array.isArray(valores) ||
-        valores.length !== 20
+        valores.length !== cantidad
     ) {
 
         throw new Error(
-            "Se necesitan exactamente 20 mediciones."
+            `Se necesitan exactamente ${cantidad} mediciones.`
         );
     }
 
@@ -38,9 +42,9 @@ function validarValoresEstadisticos(valores) {
 
 // calcular estadisticos con alta precision
 
-function calcularEstadisticasPrecisas(valores) {
+function calcularEstadisticasPrecisas(valores, cantidad = 20) {
 
-    validarValoresEstadisticos(valores);
+    validarValoresEstadisticos(valores, cantidad);
 
     // convertir los valores a formato decimal
 

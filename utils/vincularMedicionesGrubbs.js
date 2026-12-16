@@ -64,7 +64,7 @@ async function vincularMedicionesAnalisis(datos = {}) {
         );
     }
 
-    // validar las veinte mediciones disponibles
+    // validar las mediciones disponibles
 
     const validacion =
         validarConjuntoGrubbs(datos);
@@ -194,17 +194,17 @@ async function vincularMedicionesAnalisis(datos = {}) {
         }
     );
 
-    // comprobar que se actualizaron las veinte mediciones
+    // comprobar que se actualizaron todas las mediciones
 
     if (
         resultado.acknowledged !== true ||
-        resultado.matchedCount !== 20 ||
-        resultado.modifiedCount !== 20
+        resultado.matchedCount !== validacion.totalMediciones ||
+        resultado.modifiedCount !== validacion.totalMediciones
     ) {
 
         throw crearError(
 
-            "No fue posible vincular las 20 mediciones del conjunto.",
+            `No fue posible vincular las ${validacion.totalMediciones} mediciones del conjunto.`,
 
             "VINCULACION_GRUBBS_INCOMPLETA"
         );

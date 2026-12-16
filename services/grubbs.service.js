@@ -46,16 +46,17 @@ function crearError(mensaje, codigo) {
 
 // preparar el analisis estadistico de grubbs
 
-function prepararAnalisisGrubbs(mediciones) {
+function prepararAnalisisGrubbs(mediciones, cantidad = 20) {
 
     if (
+        ![20, 40].includes(cantidad) ||
         !Array.isArray(mediciones) ||
-        mediciones.length !== 20
+        mediciones.length !== cantidad
     ) {
 
         throw crearError(
 
-            "El analisis de Grubbs requiere exactamente 20 mediciones.",
+            `El analisis de Grubbs requiere exactamente ${cantidad} mediciones.`,
 
             "CANTIDAD_GRUBBS_INVALIDA"
         );
@@ -133,7 +134,8 @@ function prepararAnalisisGrubbs(mediciones) {
 // crear automaticamente el analisis de grubbs
 
 async function crearAnalisisGrubbsAutomatico(
-    datos = {}
+    datos = {},
+    { habilitar40 = false } = {}
 ) {
 
     const { session } = datos;
@@ -333,12 +335,13 @@ async function crearAnalisisGrubbsAutomatico(
         };
     }
 
-    // aplazar el calculo de cuarenta mediciones hasta integrar el motor estadistico
-    if (datos.cantidadPorDia === 2) {
+    // mantener bloqueada la captura ordinaria de cuarenta hasta completar el flujo de revision
+    if (datos.cantidadPorDia === 2 && habilitar40 !== true) {
         return { creado: false, motivo: "Conjunto completo; calculo de 40 mediciones pendiente de integracion.", medicionesAcumuladas: conjunto.totalSeleccionadas, medicionesFaltantes: 0, diasCompletos: conjunto.diasCompletos, diasFaltantes: 0, calculoPendiente: true };
     }
 
-    // validar las veinte mediciones antes del calculo
+    // validar la cantidad y los dias antes del calculo
+    const cantidad = datos.cantidadPorDia === 2 ? 40 : 20;
 
     validarConjuntoGrubbs({
 
@@ -351,7 +354,7 @@ async function crearAnalisisGrubbsAutomatico(
 
     const preparacion =
         prepararAnalisisGrubbs(
-            conjunto.mediciones
+            conjunto.mediciones, cantidad
         );
 
     const {
@@ -366,7 +369,7 @@ async function crearAnalisisGrubbsAutomatico(
     );
 
     const estadisticas =
-        calcularEstadisticasPrecisas(valores);
+        calcularEstadisticasPrecisas(valores, cantidad);
 
     if (
         !estadisticas ||
@@ -438,21 +441,21 @@ async function crearAnalisisGrubbsAutomatico(
                     coeficienteVariacion:
                         coeficienteVariacionFinal,
 
-                    totalMediciones: 20,
+                    totalMediciones: cantidad,
 
-                    medicionesRequeridas: 20,
+                    medicionesRequeridas: cantidad,
 
                     totalMedicionesValidas:
 
                         estado === "pendiente_revision"
 
-                            ? 19
+                            ? cantidad - 1
 
                             : estado === "requiere_revision_empate"
 
                                 ? 0
 
-                                : 20,
+                                : cantidad,
 
                     mediciones:
                         conjunto.mediciones.map(
@@ -474,7 +477,7 @@ async function crearAnalisisGrubbsAutomatico(
             { session }
         );
 
-    // vincular las veinte mediciones con el analisis
+    // vincular todas las mediciones con el analisis
 
     await vincularMedicionesAnalisis({
 
@@ -566,7 +569,7 @@ async function crearAnalisisGrubbsAutomatico(
 
         estado: nuevoAnalisis.estado,
 
-        totalMediciones: 20,
+        totalMediciones: cantidad,
 
         esAtipico:
             resultadoGrubbs.esAtipico,
