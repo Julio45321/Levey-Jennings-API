@@ -155,6 +155,10 @@ async function generarGraficaCiclo(cicloId, corridaId, etapa = 'seguimiento') {
     const mediciones = await Medicion.find({...filtro,lote:ciclo.loteControl,tipoMedicion:etapa==='diana'?{$in:['inicial','seguimiento']}:etapa==='preliminar'?'inicial':'seguimiento',estado:etapa!=='seguimiento'?{$in:['valida','pendiente_revision']}:'valida'}).sort({fecha:1,ordenAnalitico:1,_id:1}).lean();
     const corridas = await Corrida.find({_id:{$in:mediciones.map(m=>m.corridaId)}}).lean();
     const datos = (etapa==='diana'?prepararDiana:etapa==='preliminar'?prepararPreliminar:prepararDatos)(ciclo,mediciones,corridas,corridaId);
+    if(etapa==='seguimiento'){
+        const eventos=await EventoMaterial.find({departamentoId:ciclo.departamentoId,analitoId:ciclo.analitoId,equipoId:ciclo.equipoId,nivelControl:ciclo.nivelControl,corridaOrigenId:{$in:corridas.map(c=>c._id)}}).lean();
+        datos.eventos=prepararEventosMateriales(ciclo,mediciones,eventos);
+    }
     return {imagen:await (etapa==='diana'?generarGraficaDiana:generarGraficaLeveyJennings)(datos),total:datos.resultados.length};
 }
 module.exports = {generarGraficaCiclo,prepararDatos,prepararPreliminar,prepararDiana,prepararDianaHistorica,prepararEventosMateriales};

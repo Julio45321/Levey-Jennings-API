@@ -216,6 +216,14 @@ const coloresGrafica = medicionUnica
     );
   }
 
+  // expresar el eje definitivo en unidades de desviacion estandar
+  const ejeDE = etapa === "seguimiento";
+  const aDE = valor => (valor - media) / desviacionEstandar;
+  const minimoDE = ejeDE ? Math.min(-3, ...valores.map(aDE)) : null;
+  const maximoDE = ejeDE ? Math.max(3, ...valores.map(aDE)) : null;
+  const margenDE = ejeDE ? Math.max(0.5, (maximoDE - minimoDE) * 0.05) : null;
+  if (ejeDE && ![minimoDE, maximoDE, margenDE].every(Number.isFinite)) throw new Error("Rango DE invalido.");
+
   // preparar las lineas horizontales
 
 // extender los limites sobre todo el eje horizontal
@@ -235,7 +243,7 @@ const linea = valor =>
 
     return {
       label: `${etiqueta} (${formatearNumero(valor)})`,
-      data: linea(valor),
+      data: linea(ejeDE ? (etiqueta === "Media" ? 0 : parseInt(etiqueta, 10)) : valor),
       borderColor: color,
       borderDash: segmentos,
       borderWidth: 1.5,
@@ -265,9 +273,36 @@ const linea = valor =>
 
   // configurar la grafica
 
+  // dibujar eventos separados dentro de cada frontera entre corridas
+  const eventos=etapa === "seguimiento" ? (datos.eventos||[]) : [];
+  const coloresMaterial={control:'#16a34a',calibrador:'#eab308',reactivo:'#dc2626'};
+  const marcas={id:'eventosMaterialLeveyJennings',afterDatasetsDraw(chart){
+    const {ctx,chartArea:a,scales}=chart;
+    if(!a)return;
+    const grupos=new Map();
+    for(const e of eventos){
+      if(!Number.isInteger(e.despuesDe)||e.despuesDe<0||e.despuesDe>=resultados.length||!coloresMaterial[e.material]||!['vial','lote'].includes(e.tipo))continue;
+      if(!grupos.has(e.despuesDe))grupos.set(e.despuesDe,[]);
+      grupos.get(e.despuesDe).push(e);
+    }
+    ctx.save();
+    for(const [i,grupo] of grupos){
+      const j=medicionUnica?1:i;
+      const izq=scales.x.getPixelForValue(j),der=j+1<etiquetasGrafica.length?scales.x.getPixelForValue(j+1):a.right;
+      grupo.forEach((e,k)=>{
+        const x=der>izq?izq+(der-izq)*(k+1)/(grupo.length+1):a.right-3-4*(grupo.length-1-k);
+        ctx.strokeStyle=coloresMaterial[e.material];ctx.lineWidth=2;
+        ctx.setLineDash(e.tipo==='vial'?[6,4]:[]);
+        ctx.beginPath();ctx.moveTo(x,a.top);ctx.lineTo(x,a.bottom);ctx.stroke();
+      });
+    }
+    ctx.restore();
+  }};
+
   const configuracion = {
 
     type: "line",
+    plugins: [marcas],
 
     data: {
 
@@ -279,7 +314,7 @@ const linea = valor =>
          label: etapa === "seguimiento"
   ? "Resultados de control (color segun corrida)"
   : "Resultados de control",
-        data: valoresGrafica,
+        data: ejeDE ? valoresGrafica.map(v => v === null ? null : aDE(v)) : valoresGrafica,
 borderColor: "#2563eb",
 pointBackgroundColor: medicionUnica
   ? colores[0]
@@ -366,7 +401,8 @@ pointBorderColor: medicionUnica
   ? [
       subtitulo,
       "Azul: sin alertas | Naranja: advertencia | Rojo: rechazo",
-      "El color representa la corrida, no la aceptacion individual del nivel."
+      "El color representa la corrida, no la aceptacion individual del nivel.",
+      ...(eventos.length ? ["Eventos: control verde | calibrador amarillo | reactivo rojo", "Linea continua: lote | discontinua: vial"] : [])
     ]
   : subtitulo,
           padding: {
@@ -412,16 +448,32 @@ pointBorderColor: medicionUnica
 
           title: {
             display: true,
-            text: "Valor del control",
+            text: ejeDE ? "Desviaciones estandar" : "Valor del control",
             font: {
               size: 16,
               weight: "bold"
             }
           },
 
-          min: minimoVisible,
+          min: ejeDE ? minimoDE - margenDE : minimoVisible,
 
-          max: maximoVisible
+          max: ejeDE ? maximoDE + margenDE : maximoVisible,
+
+          ...(ejeDE ? {
+            afterBuildTicks: escala => {
+              const valoresTicks = new Set([-3, -2, -1, 0, 1, 2, 3]);
+              const paso = Math.max(1, Math.ceil((escala.max - escala.min) / 12));
+              for (let i = 1; i <= 16; i++) {
+                const v = 3 + i * paso;
+                if (v <= escala.max) valoresTicks.add(v);
+                if (-v >= escala.min) valoresTicks.add(-v);
+              }
+              if (maximoDE > 3) valoresTicks.add(Math.ceil(maximoDE * 100) / 100 <= escala.max ? Math.ceil(maximoDE * 100) / 100 : maximoDE);
+              if (minimoDE < -3) valoresTicks.add(Math.floor(minimoDE * 100) / 100 >= escala.min ? Math.floor(minimoDE * 100) / 100 : minimoDE);
+              escala.ticks = [...valoresTicks].sort((a,b)=>a-b).map(value=>({value}));
+            },
+            ticks: {autoSkip:false, callback: v => v === 0 ? "Media" : `${v > 0 ? "+" : ""}${Number(v.toPrecision(8))} DE`}
+          } : {})
 
         }
 
