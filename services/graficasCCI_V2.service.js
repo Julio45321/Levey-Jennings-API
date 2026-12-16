@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Ciclo = require('../models/cicloEstadistico');
 const Medicion = require('../models/medicion');
+const EventoMaterial = require('../models/eventoMaterial');
 const Corrida = require('../models/corridaControl');
 const { validarEntornoCCI_V2 } = require('../config/entornoCCI_V2');
 const { construirConsultaEstadistica } = require('../utils/consultasEstadisticasCCI_V2');
@@ -96,6 +97,43 @@ function prepararDiana(ciclo, mediciones, corridas, corridaId) {
     else medicionesDestacadas.push(resultados.at(-1).medicionId);
     return {prueba:mediciones[0].prueba,equipo:mediciones[0].equipo,nivelControl:ciclo.nivelControl,lote:ciclo.loteControl,minimo:ref.minimo,media:ref.media,maximo:ref.maximo,unidadMedida:ref.unidadMedida,resultados,medicionesDestacadas};
 }
+// preparar historial diana con referencias originales por ciclo
+function prepararDianaHistorica(ciclo, ciclos, mediciones, corridas, corridaId) {
+    exigir(mediciones.length, 'No hay mediciones DIANA disponibles.',404);
+    const campos=['departamentoId','analitoId','equipoId','versionConfiguracion','nivelControl'];
+    const mapa=new Map(ciclos.map(c=>[String(c._id),c]));
+    const grupos=new Map();
+    for(const m of mediciones){
+        const c=mapa.get(String(m.cicloEstadisticoId));
+        exigir(c && campos.every(k=>igual(c[k],ciclo[k])),'Ciclo DIANA ajeno al historial.');
+        const k=String(c._id);
+        if(!grupos.has(k)) grupos.set(k,[]);
+        grupos.get(k).push(m);
+    }
+    const puntos=new Map();
+    let unidad;
+    for(const [k,ms] of grupos){
+        const d=prepararDiana(mapa.get(k),ms,corridas);
+        exigir(unidad===undefined || unidad===d.unidadMedida,'Unidades DIANA incompatibles.');
+        unidad=d.unidadMedida;
+        for(const r of d.resultados) puntos.set(r.medicionId,{...r,minimo:d.minimo,media:d.media,maximo:d.maximo});
+    }
+    const resultados=mediciones.map(m=>puntos.get(String(m._id)));
+    const destacados=mediciones.filter(m=>igual(m.corridaId,corridaId) && igual(m.cicloEstadisticoId,ciclo._id)).map(m=>String(m._id));
+    if(corridaId) exigir(destacados.length,'Corrida ajena al ciclo.',404);
+    else destacados.push(resultados.at(-1).medicionId);
+    return {prueba:mediciones[0].prueba,equipo:mediciones[0].equipo,nivelControl:ciclo.nivelControl,unidadMedida:unidad,resultados,medicionesDestacadas:destacados,historica:true};
+}
+
+// ubicar eventos despues de la ultima medicion de su corrida de origen
+function prepararEventosMateriales(ciclo, mediciones, eventos) {
+    const posiciones = new Map();
+    mediciones.forEach((m,i)=>posiciones.set(String(m.corridaId),i));
+    return eventos.filter(e=>['departamentoId','analitoId','equipoId','nivelControl'].every(k=>igual(e[k],ciclo[k])) && posiciones.has(String(e.corridaOrigenId)) && ['control','calibrador','reactivo'].includes(e.material) && ['vial','lote'].includes(e.tipo))
+        .sort((a,b)=>new Date(a.fechaEvento)-new Date(b.fechaEvento)||String(a._id).localeCompare(String(b._id)))
+        .map(e=>({material:e.material,tipo:e.tipo,despuesDe:posiciones.get(String(e.corridaOrigenId)),eventoId:String(e._id)}));
+}
+
 async function generarGraficaCiclo(cicloId, corridaId, etapa = 'seguimiento') {
     exigir(idValido(cicloId) && (corridaId === undefined || idValido(corridaId)), 'Identificador invalido.',400);
     exigir(['seguimiento','preliminar','diana'].includes(etapa),'Etapa invalida.',400);
@@ -103,10 +141,20 @@ async function generarGraficaCiclo(cicloId, corridaId, etapa = 'seguimiento') {
     exigir(mongoose.connection.readyState===1 && mongoose.connection.name===base,'Base no autorizada.',403);
     const ciclo = await Ciclo.findById(cicloId).lean();
     exigir(ciclo && ciclo.esquema===ESQUEMA_POR_NIVEL,'Ciclo independiente no encontrado.',404);
+    if(etapa==='diana'){
+        const alcance={departamentoId:ciclo.departamentoId,analitoId:ciclo.analitoId,equipoId:ciclo.equipoId,versionConfiguracion:ciclo.versionConfiguracion,nivelControl:ciclo.nivelControl};
+        const ciclos=await Ciclo.find({...alcance,esquema:ESQUEMA_POR_NIVEL}).lean();
+        const mediciones=await Medicion.find({...alcance,cicloEstadisticoId:{$in:ciclos.map(c=>c._id)},tipoMedicion:{$in:['inicial','seguimiento']},estado:{$in:['valida','pendiente_revision']}}).sort({fecha:1,ordenAnalitico:1,_id:1}).lean();
+        const corridas=await Corrida.find({_id:{$in:mediciones.map(m=>m.corridaId)}}).lean();
+        const datos=prepararDianaHistorica(ciclo,ciclos,mediciones,corridas,corridaId);
+        const eventos=await EventoMaterial.find({departamentoId:ciclo.departamentoId,analitoId:ciclo.analitoId,equipoId:ciclo.equipoId,nivelControl:ciclo.nivelControl,corridaOrigenId:{$in:corridas.map(c=>c._id)}}).lean();
+        datos.eventos=prepararEventosMateriales(ciclo,mediciones,eventos);
+        return {imagen:await generarGraficaDiana(datos),total:datos.resultados.length};
+    }
     const filtro = construirConsultaEstadistica({...ciclo,cicloEstadisticoId:ciclo._id,lote:ciclo.loteControl});
     const mediciones = await Medicion.find({...filtro,lote:ciclo.loteControl,tipoMedicion:etapa==='diana'?{$in:['inicial','seguimiento']}:etapa==='preliminar'?'inicial':'seguimiento',estado:etapa!=='seguimiento'?{$in:['valida','pendiente_revision']}:'valida'}).sort({fecha:1,ordenAnalitico:1,_id:1}).lean();
     const corridas = await Corrida.find({_id:{$in:mediciones.map(m=>m.corridaId)}}).lean();
     const datos = (etapa==='diana'?prepararDiana:etapa==='preliminar'?prepararPreliminar:prepararDatos)(ciclo,mediciones,corridas,corridaId);
     return {imagen:await (etapa==='diana'?generarGraficaDiana:generarGraficaLeveyJennings)(datos),total:datos.resultados.length};
 }
-module.exports = {generarGraficaCiclo,prepararDatos,prepararPreliminar,prepararDiana};
+module.exports = {generarGraficaCiclo,prepararDatos,prepararPreliminar,prepararDiana,prepararDianaHistorica,prepararEventosMateriales};

@@ -1,0 +1,24 @@
+const assert=require('node:assert/strict');
+const {prepararEventosMateriales}=require('../services/graficasCCI_V2.service');
+const {generarGraficaDiana}=require('../utils/grafica');
+const ciclo={departamentoId:'d',analitoId:'a',equipoId:'e',nivelControl:'Nivel 1'};
+const mediciones=[{corridaId:'r1'},{corridaId:'r1'},{corridaId:'r2'}];
+const evento={...ciclo,corridaOrigenId:'r1',material:'control',tipo:'vial',fechaEvento:new Date('2026-12-16'),_id:'1'};
+(async()=>{
+ let total=0;
+ const prueba=(nombre,fn)=>{fn();total++;console.log('CORRECTO:',nombre);};
+ const preparar=es=>prepararEventosMateriales(ciclo,mediciones,es);
+ prueba('evento despues de ambas mediciones',()=>assert.equal(preparar([evento])[0].despuesDe,1));
+ prueba('nivel ajeno excluido',()=>assert.equal(preparar([{...evento,nivelControl:'Nivel 2'}]).length,0));
+ prueba('origen desconocido excluido',()=>assert.equal(preparar([{...evento,corridaOrigenId:'otro'}]).length,0));
+ prueba('equipo ajeno excluido',()=>assert.equal(preparar([{...evento,equipoId:'otro'}]).length,0));
+ const eventos=preparar([evento,{...evento,_id:'2',material:'reactivo',tipo:'lote'},{...evento,_id:'3',material:'calibrador'}]);
+ prueba('tres eventos conservados',()=>assert.equal(eventos.length,3));
+ prueba('evento final conservado',()=>assert.equal(preparar([{...evento,corridaOrigenId:'r2'}])[0].despuesDe,2));
+ const resultados=[100,101,102].map((valor,i)=>({valor,minimo:90,media:100,maximo:110,fecha:new Date(Date.UTC(2026,11,20+i))}));
+ const png=await generarGraficaDiana({historica:true,resultados,eventos});
+ prueba('png con eventos',()=>assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a'));
+ const pngUnico=await generarGraficaDiana({historica:true,resultados:resultados.slice(0,1),eventos:[{...eventos[0],despuesDe:0}]});
+ prueba('png primer punto con evento',()=>assert.equal(pngUnico.subarray(0,8).toString('hex'),'89504e470d0a1a0a'));
+ console.log({totalPruebas:total,pruebasExitosas:total,persistenciaRealizada:false});
+})().catch(e=>{console.error(e);process.exitCode=1;});

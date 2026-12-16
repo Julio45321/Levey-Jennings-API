@@ -441,6 +441,7 @@ pointBorderColor: medicionUnica
 
 // representar el intervalo del fabricante y no los limites westgard
 async function generarGraficaDiana(datos) {
+  if(datos.historica) return generarDianaHistorica(datos);
   const {minimo,media,maximo,resultados,medicionesDestacadas=[]}=datos;
   if (![minimo,media,maximo].every(Number.isFinite) || minimo>=maximo || media<minimo || media>maximo || !Array.isArray(resultados) || !resultados.length || resultados.some(r=>!Number.isFinite(r.valor)||!r.fecha||!Number.isFinite(new Date(r.fecha).getTime()))) throw new Error('Datos DIANA invalidos.');
   const fechas=resultados.map(r=>new Date(r.fecha).toLocaleDateString('es-MX',{timeZone:'UTC'}));
@@ -464,6 +465,66 @@ async function generarGraficaDiana(datos) {
     {label:'Resultados DIANA',data:unica?[null,valores[0],null]:valores,borderColor:'#64748b',pointBackgroundColor:unica?colores[0]:colores,pointBorderColor:unica?colores[0]:colores,pointRadius:unica?[0,8,0]:resultados.map(r=>medicionesDestacadas.includes(String(r.medicionId))?9:5),tension:0,showLine:true,order:1},
     linea('Maximo',maximo,'#16a34a'),linea('Media',media,'#15803d'),linea('Minimo',minimo,'#16a34a')
   ]},options:{responsive:false,animation:false,plugins:{title:{display:true,text:`DIANA - ${datos.prueba||'Control'} - ${datos.nivelControl||''}`,font:{size:20}},subtitle:{display:true,text:[`Lote: ${datos.lote||''} | Equipo: ${datos.equipo||''}`,'Verde: dentro del intervalo | Rojo: fuera del intervalo | No equivale a Westgard'],padding:{bottom:15}},legend:{position:'bottom'}},scales:{x:{title:{display:true,text:'Fecha de procesamiento'},ticks:{maxTicksLimit:30}},y:{min:inferior-margen,max:superior+margen,title:{display:true,text:datos.unidadMedida||'Valor del control'}}}}});
+}
+
+// representar cada intervalo original sobre su tramo cronologico
+async function generarDianaHistorica(datos){
+  const {resultados,medicionesDestacadas=[]}=datos;
+  if(!Array.isArray(resultados)||!resultados.length||resultados.some(r=>![r.valor,r.minimo,r.media,r.maximo].every(Number.isFinite)||r.minimo>=r.maximo||r.media<r.minimo||r.media>r.maximo||!r.fecha||!Number.isFinite(new Date(r.fecha).getTime()))) throw new Error('Datos DIANA historicos invalidos.');
+  const unica=resultados.length===1;
+  const fechas=resultados.map(r=>new Date(r.fecha).toLocaleDateString('es-MX',{timeZone:'UTC'}));
+  const labels=unica?['',fechas[0],'']:[...fechas,''];
+  const serie=k=>unica?Array(3).fill(resultados[0][k]):[...resultados.map(r=>r[k]),k==='valor'?null:resultados.at(-1)[k]];
+  const inferior=resultados.reduce((a,r)=>Math.min(a,r.minimo,r.valor),Infinity);
+  const superior=resultados.reduce((a,r)=>Math.max(a,r.maximo,r.valor),-Infinity);
+  const margen=(superior-inferior)*0.12;
+  if(!Number.isFinite(inferior-margen)||!Number.isFinite(superior+margen)) throw new Error('Rango DIANA invalido.');
+  const colores=resultados.map(r=>r.valor>=r.minimo&&r.valor<=r.maximo?'#16a34a':'#dc2626');
+  const banda={id:'bandaDianaHistorica',beforeDraw(chart){
+    const {ctx,chartArea:a,scales}=chart;
+    if(!a)return;
+    ctx.save();
+    ctx.fillStyle='rgba(220,38,38,0.07)';ctx.fillRect(a.left,a.top,a.width,a.height);
+    ctx.fillStyle='#e1f3e5';
+    resultados.forEach((r,i)=>{
+      const x=j=>scales.x.getPixelForValue(j);
+      const izq=i===0?a.left:(x(i-1)+x(i))/2;
+      const der=i===resultados.length-1?a.right:(x(i)+x(i+1))/2;
+      const arriba=scales.y.getPixelForValue(r.maximo);
+      ctx.fillRect(izq,arriba,der-izq,scales.y.getPixelForValue(r.minimo)-arriba);
+    });
+    ctx.restore();
+  }};
+  // dibujar eventos separados dentro de cada frontera entre corridas
+  const eventos=datos.eventos||[];
+  const coloresMaterial={control:'#16a34a',calibrador:'#eab308',reactivo:'#dc2626'};
+  const marcas={id:'eventosMaterialDiana',afterDatasetsDraw(chart){
+    const {ctx,chartArea:a,scales}=chart;
+    if(!a)return;
+    const grupos=new Map();
+    for(const e of eventos){
+      if(!Number.isInteger(e.despuesDe)||e.despuesDe<0||e.despuesDe>=resultados.length||!coloresMaterial[e.material]||!['vial','lote'].includes(e.tipo))continue;
+      if(!grupos.has(e.despuesDe))grupos.set(e.despuesDe,[]);
+      grupos.get(e.despuesDe).push(e);
+    }
+    ctx.save();
+    for(const [i,grupo] of grupos){
+      const j=unica?1:i;
+      const izq=scales.x.getPixelForValue(j),der=scales.x.getPixelForValue(j+1);
+      grupo.forEach((e,k)=>{
+        const x=izq+(der-izq)*(k+1)/(grupo.length+1);
+        ctx.strokeStyle=coloresMaterial[e.material];ctx.lineWidth=2;
+        ctx.setLineDash(e.tipo==='vial'?[6,4]:[]);
+        ctx.beginPath();ctx.moveTo(x,a.top);ctx.lineTo(x,a.bottom);ctx.stroke();
+      });
+    }
+    ctx.restore();
+  }};
+  const linea=(label,k,color)=>({label,data:serie(k),borderColor:color,borderWidth:1.5,pointRadius:0,borderDash:[5,3],stepped:'middle',order:2});
+  return chartJSNodeCanvas.renderToBuffer({type:'line',plugins:[banda,marcas],data:{labels,datasets:[
+    {label:'Resultados DIANA',data:unica?[null,resultados[0].valor,null]:serie('valor'),borderColor:'#64748b',pointBackgroundColor:unica?colores[0]:colores,pointBorderColor:unica?colores[0]:colores,pointRadius:unica?[0,8,0]:resultados.map(r=>medicionesDestacadas.includes(String(r.medicionId))?9:5),tension:0,showLine:true,order:1},
+    linea('Maximo','maximo','#16a34a'),linea('Media','media','#15803d'),linea('Minimo','minimo','#16a34a')
+  ]},options:{responsive:false,animation:false,plugins:{title:{display:true,text:`DIANA - ${datos.prueba||'Control'} - ${datos.nivelControl||''}`,font:{size:20}},subtitle:{display:true,text:[`Historial DIANA | Equipo: ${datos.equipo||''}`,'Verde: dentro del intervalo | Rojo: fuera del intervalo | No equivale a Westgard',...(eventos.length?['Eventos: control verde | calibrador amarillo | reactivo rojo','Linea continua: lote | discontinua: vial']:[])],padding:{bottom:15}},legend:{position:'bottom'}},scales:{x:{title:{display:true,text:'Fecha de procesamiento'},ticks:{maxTicksLimit:30}},y:{min:inferior-margen,max:superior+margen,title:{display:true,text:datos.unidadMedida||'Valor del control'}}}}});
 }
 
 module.exports = {
