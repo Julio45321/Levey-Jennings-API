@@ -832,4 +832,23 @@ async function registrarParametrosDesdeGrubbs({ analisisId, session }) {
     requiereValidacion: true,
   };
 }
-module.exports = {validarParametrosControl, activarParametrosControl, registrarParametrosDesdeGrubbs};
+// activar los parametros del analisis completo dentro de la transaccion de origen
+async function activarDesdeGrubbsCompleto({ analisisId, responsable, session }) {
+  if (!session?.inTransaction()) throw errorRegistroL4(409, 'Transaccion requerida.');
+  if (typeof responsable !== 'string' || !responsable.trim() || responsable.length > 128) throw errorRegistroL4(400, 'Responsable invalido.');
+  const registro = await registrarParametrosDesdeGrubbs({ analisisId, session });
+  const analisis = await Analisis.findById(analisisId).session(session).lean();
+  const versiones = await ParametroControl.find(construirConsultaEstadistica(analisis)).limit(2).session(session).lean();
+  if (versiones.length !== 1 || registro.version !== 1) throw errorRegistroL4(409, 'Versiones incompatibles con activacion automatica.');
+  const p = versiones[0];
+  if (registro.activo) {
+    if (p.estado !== 'validado' || String(analisis.parametrosUtilizados?.parametroId) !== String(p._id)) throw errorRegistroL4(409, 'Vinculacion de parametros incompatible.');
+    return { analisisId: String(analisisId), nivelControl: analisis.nivelControl, parametroId: p._id, version: p.version };
+  }
+  if (analisis.parametrosUtilizados != null || p.fechaActivacion != null || p.fechaDesactivacion != null || p.activadoPor != null || p.desactivadoPor != null) throw errorRegistroL4(409, 'Historial de parametros incompatible.');
+  if (registro.estado === 'pendiente_validacion') await validarParametrosControl({ parametroId: registro.parametroId, responsable, session });
+  else if (registro.estado !== 'validado') throw errorRegistroL4(409, 'Estado de parametros incompatible.');
+  const activacion = await activarParametrosControl({ parametroId: registro.parametroId, responsable, session });
+  return { analisisId: String(analisisId), nivelControl: analisis.nivelControl, parametroId: registro.parametroId, version: activacion.versionActivada };
+}
+module.exports = {validarParametrosControl, activarParametrosControl, registrarParametrosDesdeGrubbs, activarDesdeGrubbsCompleto};

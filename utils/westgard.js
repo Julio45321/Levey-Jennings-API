@@ -412,6 +412,22 @@ function evaluarCorridaWestgard(corrida) {
     );
   }
 
+  // comprobar la composicion real antes de aplicar reglas a distribuciones mixtas
+  if (corrida.totalMediciones !== corrida.totalNiveles &&
+      corrida.totalMediciones !== corrida.totalNiveles * 2) {
+    const cantidades = new Map();
+    for (const m of mediciones) {
+      if (typeof m.nivelControl !== "string" || !m.nivelControl.trim()) {
+        throw new Error("Nivel de control invalido.");
+      }
+      cantidades.set(m.nivelControl, (cantidades.get(m.nivelControl) || 0) + 1);
+    }
+    if (cantidades.size !== corrida.totalNiveles ||
+        [...cantidades.values()].some(n => ![1, 2].includes(n))) {
+      throw new Error("Distribucion de mediciones invalida.");
+    }
+  }
+
   const alertas = [];
 
   const reglasEvaluadas = new Set();
@@ -952,11 +968,18 @@ function obtenerConfiguracionWestgard(totalNiveles, totalMediciones) {
     // dos niveles y una medición por nivel
     "2-2": ["1-3s", "2-2s", "R-4s", "4-1s", "10x"],
 
+    // dos niveles con tres mediciones reales
+    "2-3": ["1-3s", "2-2s", "R-4s", "4-1s", "10x"],
+
     // dos niveles y dos mediciones por nivel
     "2-4": ["1-3s", "2-2s", "R-4s", "4-1s", "10x"],
 
     // tres niveles y una medición por nivel
     "3-3": ["1-3s", "2de3-2s", "R-4s", "3-1s", "12x"],
+
+    // tres niveles con cuatro o cinco mediciones reales
+    "3-4": ["1-3s", "2de3-2s", "R-4s", "3-1s", "12x"],
+    "3-5": ["1-3s", "2de3-2s", "R-4s", "3-1s", "12x"],
 
     // tres niveles y dos mediciones por nivel
     "3-6": ["1-3s", "2de3-2s", "R-4s", "3-1s", "12x"],
@@ -982,9 +1005,9 @@ function obtenerConfiguracionDiariaWestgard(totalNiveles, totalMediciones) {
     throw new Error("El control diario debe contener 1, 2 o 3 niveles.");
   }
 
-  // admitir solamente configuraciones uniformes de una o dos mediciones por nivel
-  if (![totalNiveles, totalNiveles * 2].includes(totalMediciones)) {
-    throw new Error("Configuración diaria no uniforme o no admitida.");
+  // admitir una o dos mediciones reales por nivel
+  if (!Number.isInteger(totalMediciones) || totalMediciones < totalNiveles || totalMediciones > totalNiveles * 2) {
+    throw new Error("Configuración diaria no admitida.");
   }
 
   // reutilizar las configuraciones existentes.
@@ -995,7 +1018,8 @@ function obtenerConfiguracionDiariaWestgard(totalNiveles, totalMediciones) {
 
   return {
     ...configuracion,
-    medicionesPorNivel: totalMediciones / totalNiveles,
+    medicionesPorNivel: totalMediciones === totalNiveles || totalMediciones === totalNiveles * 2
+      ? totalMediciones / totalNiveles : null,
     modalidad: "control_diario",
   };
 }
@@ -1569,12 +1593,12 @@ function validarCorridaActualWestgard({
     );
   }
 
-  // comprobar la distribucion uniforme y los numeros de medicion
+  // comprobar la distribucion real y los numeros de medicion
   for (const nivel of nivelesActuales) {
     const grupo = medicionesActuales.filter(m => m.nivelControl === nivel);
-    const esperadas = configuracion.medicionesPorNivel;
+    const esperadas = grupo.length;
     const numeros = grupo.map(m => m.numeroMedicion ?? (esperadas === 1 ? 1 : null));
-    if (grupo.length !== esperadas ||
+    if (![1, 2].includes(esperadas) ||
         numeros.some(n => !Number.isInteger(n) || n < 1 || n > esperadas) ||
         new Set(numeros).size !== esperadas) {
       throw new Error(`Distribucion de mediciones invalida para ${nivel}.`);
@@ -2073,7 +2097,9 @@ function prepararVentanasCombinadasWestgard({
       return (
         corrida.totalNiveles === totalNiveles &&
         corrida.totalMediciones === totalMediciones &&
-        JSON.stringify(nivelesCorrida) === JSON.stringify(nivelesActuales)
+        JSON.stringify(nivelesCorrida) === JSON.stringify(nivelesActuales) &&
+        nivelesActuales.every(nivel => corrida.mediciones.filter(m => m.nivelControl === nivel).length ===
+          corridaActual.medicionesActuales.filter(m => m.nivelControl === nivel).length)
       );
     });
 
@@ -2097,7 +2123,7 @@ function prepararVentanasCombinadasWestgard({
           sinRepeticiones ? niveles.indexOf(m.nivelControl) + 1 : null
         );
         const ordenes = ordenadas.map(obtenerOrden);
-        if (ordenes.some(o => !Number.isInteger(o) || o < 1 || o > ordenadas.length) ||
+        if (ordenes.some(o => !Number.isInteger(o) || o < 1 || o > (corrida.corridaId === String(corridaIdActual) ? 6 : ordenadas.length)) ||
             new Set(ordenes).size !== ordenadas.length) {
           throw new Error("Orden analítico combinado inválido.");
         }
@@ -2637,8 +2663,11 @@ function validarHistorialIntegradoWestgard(historialIntegrado) {
 
   // validar la cantidad de mediciones actuales
 
-  if (![totalNiveles, totalNiveles * 2].includes(medicionesIntracorrida.length)) {
-    throw new Error("La corrida actual requiere una o dos mediciones uniformes por nivel.");
+  const cantidadesPorNivel = new Map(nivelesControl.map(nivel => [nivel,
+    medicionesIntracorrida.filter(m => m?.nivelControl === nivel).length]));
+  if ([...cantidadesPorNivel.values()].some(n => ![1, 2].includes(n)) ||
+      [...cantidadesPorNivel.values()].reduce((a,b) => a+b,0) !== medicionesIntracorrida.length) {
+    throw new Error("La corrida actual requiere una o dos mediciones por nivel.");
   }
 
   // validar la cantidad de mediciones individuales
@@ -2719,6 +2748,7 @@ function validarHistorialIntegradoWestgard(historialIntegrado) {
     totalNiveles,
 
     nivelesControl: [...nivelesControl],
+    cantidadesPorNivel,
 
     aplicaEvaluacionCombinada,
 
@@ -2794,7 +2824,7 @@ function validarMedicionesIntracorridaIntegradasWestgard(historialIntegrado) {
     }
 
     // validar la cantidad y numeracion por nivel
-    const cantidad = mediciones.length / estructura.totalNiveles;
+    const cantidad = estructura.cantidadesPorNivel.get(medicion.nivelControl);
     const numero = medicion.numeroMedicion ?? (cantidad === 1 ? 1 : null);
     if (!Number.isInteger(numero) || numero < 1 || numero > cantidad) {
       throw new Error("Numero de medicion incompatible con la configuracion.");
@@ -2978,8 +3008,8 @@ function validarMedicionesIntracorridaIntegradasWestgard(historialIntegrado) {
     );
   }
 
-  if ([...numerosPorNivel.values()].some(numeros =>
-      numeros.size !== mediciones.length / estructura.totalNiveles)) {
+  if ([...numerosPorNivel.entries()].some(([nivel, numeros]) =>
+      numeros.size !== estructura.cantidadesPorNivel.get(nivel))) {
     throw new Error("Cantidad de mediciones incompatible por nivel.");
   }
 
@@ -3536,7 +3566,8 @@ function validarMedicionesCombinadasIntegradasWestgard(historialIntegrado) {
 
   // obtener las reglas correspondientes
 
-  const cantidadPorNivel = estructura.totalMedicionesActuales / estructura.totalNiveles;
+  const cantidadesPorNivel = estructura.cantidadesPorNivel;
+  const hayRepeticiones = [...cantidadesPorNivel.values()].some(n => n === 2);
   const configuracion = configuraciones[estructura.totalNiveles].map(detalle => ({
     ...detalle,
     corridasRequeridas: 1 + Math.ceil((detalle.medicionesRequeridas - 1) / estructura.totalMedicionesActuales),
@@ -3811,7 +3842,7 @@ function validarMedicionesCombinadasIntegradasWestgard(historialIntegrado) {
 
     // evitar numeros de medicion duplicados dentro del nivel
     const numero = medicionNormalizada.numeroMedicion ?? 1;
-    if (!Number.isInteger(numero) || numero < 1 || numero > cantidadPorNivel ||
+    if (!Number.isInteger(numero) || numero < 1 || numero > cantidadesPorNivel.get(medicionNormalizada.nivelControl) ||
         corrida.mediciones.some(m => m.nivelControl === medicionNormalizada.nivelControl && (m.numeroMedicion ?? 1) === numero)) {
       throw new Error("Numero de medicion combinado invalido o duplicado.");
     }
@@ -3892,7 +3923,7 @@ function validarMedicionesCombinadasIntegradasWestgard(historialIntegrado) {
 
     // comprobar la cantidad por nivel
     for (const nivel of estructura.nivelesControl) {
-      if (corrida.mediciones.filter(m => m.nivelControl === nivel).length !== cantidadPorNivel) {
+      if (corrida.mediciones.filter(m => m.nivelControl === nivel).length !== cantidadesPorNivel.get(nivel)) {
         throw new Error("Distribucion de mediciones combinadas incompatible.");
       }
     }
@@ -3943,7 +3974,7 @@ function validarMedicionesCombinadasIntegradasWestgard(historialIntegrado) {
     }
 
     // comprobar el orden analitico cuando hay mediciones repetidas
-    if (cantidadPorNivel > 1 && corrida.mediciones.some((m, i, lista) =>
+    if (hayRepeticiones && corrida.mediciones.some((m, i, lista) =>
       !Number.isInteger(m.ordenAnalitico) || m.ordenAnalitico < 1 || m.ordenAnalitico > 6 ||
       (i > 0 && m.ordenAnalitico <= lista[i - 1].ordenAnalitico))) {
       throw new Error("Orden analitico combinado invalido.");

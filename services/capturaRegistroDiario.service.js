@@ -117,13 +117,12 @@ const Medicion = require('../models/medicion');
 const Analisis = require('../models/analisis');
 const Parametro = require('../models/parametroControl');
 const { prepararCicloDiana, prepararCiclosDianaPorNivel } = require('./integracionDiana.service');
-const { evaluarCapturaWestgardInicial } = require('./westgardInicialDiana.service');
 const { prepararTrazabilidadDiana } = require('./trazabilidadDiana.service');
 const { clasificarNivelesControl, ejecutarEvaluacionWestgard } = require('../utils/integracionWestgard');
 const { construirConsultaEstadistica } = require('../utils/consultasEstadisticasCCI_V2');
 const { crearAnalisisGrubbsAutomatico } = require('./grubbs.service');
 
-const { registrarParametrosDesdeGrubbs, validarParametrosControl, activarParametrosControl } = require('./parametrosPropios.service');
+const { activarDesdeGrubbsCompleto } = require('./parametrosPropios.service');
 const { calcularZScoreDecimal } = require('../utils/precisionEstadistica');
 function errorSeguimiento(status, mensaje, codigo) { return Object.assign(new Error(mensaje), {status, codigo}); }
 async function prepararInicioSeguimiento({ identificacion, clasificacion, session, responsable, confirmacion, identidades = null }) {
@@ -153,24 +152,12 @@ async function prepararInicioSeguimiento({ identificacion, clasificacion, sessio
     }
     candidatos.push({ analisisId: String(a._id), nivelControl: nivel.nombre, media: a.media, desviacionEstandar: a.desviacionEstandar, totalMedicionesValidas: cantidadRequerida });
   }
-  if (!candidatos.length && confirmacion === undefined) return [];
-  if (confirmacion === undefined) {
-    const error = errorSeguimiento(409, `¿Quieres darle seguimiento a ${identificacion.prueba}?`, "CONFIRMAR_INICIO_SEGUIMIENTO");
-    error.candidatos = candidatos;
-    throw error;
-  }
-  // comprobar que la confirmacion corresponda a los analisis y estadisticos mostrados
-  if (!Array.isArray(confirmacion) || !candidatos.length || confirmacion.length !== candidatos.length || !candidatos.every(c => confirmacion.filter(v => v && v.analisisId === c.analisisId && v.nivelControl === c.nivelControl && v.media === c.media && v.desviacionEstandar === c.desviacionEstandar).length === 1)) {
-    throw errorSeguimiento(409, "La confirmacion ya no coincide con los analisis disponibles. Consulta nuevamente.", "CONFIRMACION_SEGUIMIENTO_INVALIDA");
+  // la confirmacion antigua es opcional y nunca sustituye las validaciones del servidor
+  if (confirmacion !== undefined && (!Array.isArray(confirmacion) || !candidatos.length || confirmacion.length !== candidatos.length || !candidatos.every(c => confirmacion.filter(v => v && v.analisisId === c.analisisId && v.nivelControl === c.nivelControl && v.media === c.media && v.desviacionEstandar === c.desviacionEstandar).length === 1))) {
+    throw errorSeguimiento(409, 'Confirmacion obsoleta o incompatible.', 'CONFIRMACION_SEGUIMIENTO_INVALIDA');
   }
   const resultados = [];
-  for (const candidato of candidatos) {
-    const registro = await registrarParametrosDesdeGrubbs({ analisisId: candidato.analisisId, session });
-    if (registro.estado === "pendiente_validacion") await validarParametrosControl({ parametroId: registro.parametroId, responsable, session });
-    else if (registro.estado !== "validado") throw errorSeguimiento(409, "Estado de parametros incompatible.");
-    const activacion = await activarParametrosControl({ parametroId: registro.parametroId, responsable, session });
-    resultados.push({ ...candidato, parametroId: registro.parametroId, version: activacion.versionActivada });
-  }
+  for (const candidato of candidatos) resultados.push(await activarDesdeGrubbsCompleto({ analisisId: candidato.analisisId, responsable, session }));
   return resultados;
 }
 // registrar una corrida dentro de la transaccion activa
@@ -210,7 +197,7 @@ async function registrarCapturaInicial({datos, uid, session, permitirSeguimiento
         }
     }
     const diana = await prepararTrazabilidadDiana({corrida, mediciones, session});
-    corrida.evaluacionWestgardInicial = await evaluarCapturaWestgardInicial({corrida,mediciones,diana,session});
+    corrida.evaluacionWestgardInicial = null;
     await new Corrida({...corrida, resumenDiana:diana.resumenDiana}).save({session});
     for (const m of mediciones) {
         const evaluacion = diana.evaluaciones.find(e=>e.medicionId===String(m._id));
@@ -219,6 +206,10 @@ async function registrarCapturaInicial({datos, uid, session, permitirSeguimiento
     }
     const analisis = [];
     for (const nivel of clasificacion.nivelesIniciales) analisis.push(await crearAnalisisGrubbsAutomatico({...identidad, nivelControl:nivel.nombre, session}));
+    // activar solo despues de guardar las mediciones iniciales y completar grubbs
+    if (permitirSeguimiento) for (const a of analisis) {
+        if (a.creado && a.estado === 'completo') seguimientoIniciado.push(await activarDesdeGrubbsCompleto({analisisId:a.analisisId,responsable:c.uid,session}));
+    }
     Object.assign(fila,{estado:'registrado', cicloEstadisticoId:ciclo._id, claveEstadistica:ciclo.claveEstadistica, loteControl:solicitud.loteControl, corridaId:corrida._id, registradoPor:c.uid, fechaCaptura:new Date(), ...(solicitud.codigoReactivo ? {codigoReactivo:solicitud.codigoReactivo} : {}), reactivos:reactivos.map(r=>({reactivoId:r._id,nombre:r.nombre,codigoReactivo:r.codigoReactivo,fechaCaducidad:r.fechaCaducidad,fechaApertura:r.fechaApertura??null}))});
     registro.actualizadoPor=c.uid;
     await registro.save({session});
@@ -289,7 +280,7 @@ async function registrarPorNivelInicial(c, session, permitirSeguimiento = false)
         }
     }
     const diana = await prepararTrazabilidadDiana({corrida,mediciones,session});
-    corrida.evaluacionWestgardInicial = materiales ? null : await evaluarCapturaWestgardInicial({corrida,mediciones,diana,session});
+    corrida.evaluacionWestgardInicial = null;
     await new Corrida({...corrida,resumenDiana:diana.resumenDiana}).save({session});
     for (const m of mediciones) {
         const evaluacion = diana.evaluaciones.find(e=>e.medicionId===String(m._id));
@@ -298,6 +289,10 @@ async function registrarPorNivelInicial(c, session, permitirSeguimiento = false)
     }
     const analisis=[];
     for (const nivel of clasificacion.nivelesIniciales) analisis.push(await crearAnalisisGrubbsAutomatico({...identidades.get(nivel.nombre),cantidadPorDia:nivel.cantidadMediciones,session},{habilitar40:true}));
+    // activar solo despues de guardar las mediciones iniciales y completar grubbs
+    if (permitirSeguimiento) for (const a of analisis) {
+        if (a.creado && a.estado === 'completo') seguimientoIniciado.push(await activarDesdeGrubbsCompleto({analisisId:a.analisisId,responsable:c.uid,session}));
+    }
     Object.assign(fila,{estado:'registrado',controles,...(materiales ? {materialesPorNivel:materiales} : {}),nivelesCapturados:niveles.map(n=>({nivelControl:n.nombre,tipoNivel:n.tipo,cantidadMediciones:n.cantidadMediciones})),corridaId:corrida._id,registradoPor:c.uid,fechaCaptura:new Date(),...(solicitud.codigoReactivo ? {codigoReactivo:solicitud.codigoReactivo} : {}),reactivos:reactivos.map(r=>({reactivoId:r._id,nombre:r.nombre,codigoReactivo:r.codigoReactivo,fechaCaducidad:r.fechaCaducidad,fechaApertura:r.fechaApertura??null}))});
     registro.actualizadoPor=c.uid;
     await registro.save({session});

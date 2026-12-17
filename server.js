@@ -95,7 +95,7 @@ const { calcularEstadisticasPrecisas } = require("./utils/estadisticas");
 const Analisis = require("./models/analisis");
 const CorridaControl = require("./models/corridaControl");
 
-const { registrarParametrosDesdeGrubbs, validarParametrosControl, activarParametrosControl } = require("./services/parametrosPropios.service");
+const { registrarParametrosDesdeGrubbs, validarParametrosControl, activarParametrosControl, activarDesdeGrubbsCompleto } = require("./services/parametrosPropios.service");
 
 const { obtenerParametrosVigentes } = require("./utils/parametrosControl");
 
@@ -3169,6 +3169,7 @@ if (resultadoGrubbs.requiereRevisionEmpate) {
     }
 
     await analisis.save({ session });
+    if (analisis.estado === "completo") await activarDesdeGrubbsCompleto({ analisisId: analisis._id, responsable: uid, session });
 
     // 12. Confirmar la transacciÃ³n
     await confirmarTransaccion(session);
@@ -4331,6 +4332,7 @@ if (medicionesPendientes.length > 0) {
 // guardar el estado actualizado dentro de la transaccion
 
 await analisis.save({ session });
+    if (analisis.estado === "completo") await activarDesdeGrubbsCompleto({ analisisId: analisis._id, responsable: uid, session });
 
 
 

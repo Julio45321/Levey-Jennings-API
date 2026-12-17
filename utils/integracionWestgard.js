@@ -475,11 +475,11 @@ async function ejecutarEvaluacionWestgard({
         throw new Error("La distribucion de mediciones no es valida.");
     }
 
-    if (new Set(distribucion).size !== 1) {
-        const error = new Error("La evaluacion westgard con distribucion no uniforme aun no esta habilitada.");
-        error.status = 409;
-        error.codigo = "WESTGARD_DISTRIBUCION_NO_UNIFORME";
-        throw error;
+    // contrastar las cantidades declaradas con las mediciones reales de seguimiento
+    const nivelesSeguimiento = clasificacion.niveles.filter(nivel => nivel.tipoMedicion === "seguimiento");
+    if (nivelesSeguimiento.length !== parametrosPorNivel.length ||
+        nivelesSeguimiento.some(nivel => medicionesSeguimiento.filter(m => m.nivelControl === nivel.nombre).length !== (nivel.cantidadMediciones ?? 1))) {
+        throw new Error("Las cantidades de seguimiento no coinciden por nivel.");
     }
 
     // preparar las mediciones actuales

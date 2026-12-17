@@ -1787,16 +1787,12 @@ function prepararHistorialCombinadoWestgard({
       );
     }
   }
-  const cantidadPorNivel = cantidades.values().next().value;
-  if (
-    ![1, 2].includes(cantidadPorNivel) ||
-    [...cantidades.values()].some((cantidad) => cantidad !== cantidadPorNivel)
-  ) {
-    throw new Error(
-      "Distribucion no uniforme o invalida para el historial combinado.",
-    );
+  if ([...cantidades.values()].some(cantidad => ![1, 2].includes(cantidad))) {
+    throw new Error("Distribucion invalida para el historial combinado.");
   }
-  const totalMedicionesActuales = totalNiveles * cantidadPorNivel;
+  const totalMedicionesActuales = [...cantidades.values()].reduce((a,b) => a+b,0);
+  const sinRepeticiones = totalMedicionesActuales === totalNiveles;
+  const uniforme = new Set(cantidades.values()).size === 1;
 
   // determinar las ventanas combinadas necesarias
   const configuraciones = {
@@ -1834,7 +1830,8 @@ function prepararHistorialCombinadoWestgard({
   const configuracion = configuraciones[totalNiveles].map((regla) => ({
     ...regla,
     corridasRequeridas:
-      Math.ceil(regla.medicionesRequeridas / totalMedicionesActuales),
+      uniforme ? Math.ceil(regla.medicionesRequeridas / totalMedicionesActuales)
+        : 1 + Math.ceil((regla.medicionesRequeridas - 1) / totalMedicionesActuales),
   }));
 
   // calcular el maximo de corridas anteriores
@@ -1902,7 +1899,7 @@ function prepararHistorialCombinadoWestgard({
             nivelesEsperados.has(nivel.nombre) &&
             nivel.tipoMedicion === "seguimiento" &&
             (nivel.cantidadMediciones ?? corrida.medicionesPorNivel) ===
-              cantidadPorNivel,
+              cantidades.get(nivel.nombre),
         );
 
       if (!composicionCompatible) {
@@ -1935,6 +1932,7 @@ function prepararHistorialCombinadoWestgard({
       const ordenes = new Set();
       for (const nivel of nivelesEsperados) {
         const grupo = mediciones.filter((m) => m.nivelControl === nivel);
+        const cantidadPorNivel = cantidades.get(nivel);
         const numeros = grupo.map(
           (m) => m.numeroMedicion ?? (cantidadPorNivel === 1 ? 1 : null),
         );
@@ -1951,7 +1949,7 @@ function prepararHistorialCombinadoWestgard({
       for (const m of mediciones) {
         const orden =
           m.ordenAnalitico ??
-          (cantidadPorNivel === 1
+          (sinRepeticiones
             ? [...nivelesEsperados].sort().indexOf(m.nivelControl) + 1
             : null);
         if (
@@ -2531,9 +2529,8 @@ function integrarHistorialesWestgard({
   // comprobar la cantidad de mediciones actuales
   if (
     ![1, 2, 3].includes(actual.totalNiveles) ||
-    ![actual.totalNiveles, actual.totalNiveles * 2].includes(
-      actual.mediciones.length,
-    ) ||
+    actual.mediciones.length < actual.totalNiveles ||
+    actual.mediciones.length > actual.totalNiveles * 2 ||
     (actual.totalMediciones !== undefined &&
       actual.totalMediciones !== actual.mediciones.length) ||
     (actual.totalMediciones === undefined &&
@@ -2551,13 +2548,14 @@ function integrarHistorialesWestgard({
     throw new Error("Existen niveles actuales duplicados.");
   }
 
-  // comprobar la distribucion uniforme y la numeracion actual
-  const cantidadPorNivel = actual.mediciones.length / actual.totalNiveles;
+  // comprobar la distribucion real y la numeracion actual
+  const sinRepeticiones = actual.mediciones.length === actual.totalNiveles;
   const ordenes = new Set();
   for (const nivel of nivelesActuales) {
     const grupo = actual.mediciones.filter((m) => m.nivelControl === nivel);
+    const cantidadPorNivel = grupo.length;
     if (
-      grupo.length !== cantidadPorNivel ||
+      ![1, 2].includes(cantidadPorNivel) ||
       new Set(grupo.map((m) => m.numeroMedicion ?? 1)).size !==
         cantidadPorNivel ||
       grupo.some(
@@ -2571,7 +2569,7 @@ function integrarHistorialesWestgard({
     for (const m of grupo) {
       const orden =
         m.ordenAnalitico ??
-        (cantidadPorNivel === 1 &&
+        (sinRepeticiones &&
         actual.mediciones.every((x) => x.ordenAnalitico == null)
           ? [...nivelesActuales].sort().indexOf(nivel) + 1
           : null);

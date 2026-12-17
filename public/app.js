@@ -382,7 +382,7 @@
       controles.push({nivelControl:nivel,loteControl:m.control.lote,cantidadMediciones:valores.length});materialesPorNivel.push(m);valores.forEach((v,i)=>mediciones.push({nivelControl:nivel,numeroMedicion:i+1,valor:Number(v)}));
     }
     if(!controles.length){error.textContent="Introduce al menos una medición.";return;}const {a,j}=capturaReal;bloquear(true);
-    try{const estado=await apiCaptura("/api/sistema/estado");if(!estado.modoPruebas||estado.baseDatos!=="cci_v2_integracion_test")throw new Error("Solo se admite la base de pruebas.");const resultado=await apiCaptura(`/api/control/jornadas/${j._id}/capturar`,"POST",{analitoId:String(a.analitoId),controles,materialesPorNivel,mediciones});dialogo.close();presentar();const mensaje=el("mensajeV2");mensaje.prepend(document.createTextNode(`Captura registrada. Corrida: ${resultado.corridaId}. `));mensaje.querySelector("button")?.click();}catch(e){error.textContent=e.message+" Si hubo un fallo de conexión, recupera la jornada antes de repetir.";}finally{bloquear(false);}
+    try{const estado=await apiCaptura("/api/sistema/estado");if(!estado.modoPruebas||estado.baseDatos!=="cci_v2_integracion_test")throw new Error("Solo se admite la base de pruebas.");const resultado=await apiCaptura(`/api/control/jornadas/${j._id}/capturar`,"POST",{analitoId:String(a.analitoId),controles,materialesPorNivel,mediciones});dialogo.close();presentar();const mensaje=el("mensajeV2");const activados=(resultado.seguimientoIniciado||[]).map(n=>n.nivelControl);mensaje.prepend(document.createTextNode(`Captura registrada. Corrida: ${resultado.corridaId}. ${activados.length?`Parámetros propios activados automáticamente: ${activados.join(", ")}. `:""}`));mensaje.querySelector("button")?.click();}catch(e){error.textContent=e.message+" Si hubo un fallo de conexión, recupera la jornada antes de repetir.";}finally{bloquear(false);}
   });
   // historial gráfico con catálogos compartidos y ejemplos aislados por analito
   const hu=el("histUV2"), hd=el("histDV2"), ha=el("histAV2");
@@ -512,11 +512,11 @@
       }
       const bloque=nodo("section",undefined,westgard); bloque.className="wg-panel";
       const barra=nodo("div",undefined,bloque); barra.className="wg-tabs";
-      const botones=["Evaluación inicial","Evaluación definitiva"].map(t=>{const b=nodo("button",t,barra);b.type="button";return b;});
+      const botones=["Etapa inicial / historial","Evaluación definitiva"].map(t=>{const b=nodo("button",t,barra);b.type="button";return b;});
       const panelInicial=nodo("div",undefined,bloque),panelDefinitivo=nodo("div",undefined,bloque);
       const paneles=[panelInicial,panelDefinitivo];
       function elegir(i){paneles.forEach((p,j)=>p.hidden=i!==j);botones.forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)));}
-      botones.forEach((b,i)=>b.addEventListener("click",()=>elegir(i))); elegir(datos.westgardInicial?.estado||!datos.westgard?.estado?0:1);
+      botones.forEach((b,i)=>b.addEventListener("click",()=>elegir(i))); elegir(datos.westgard?.estado?1:0);
       const criterios={"1-2s":"Límite de 2 DE","1-3s":"Límite de 3 DE","2-2s":"Dos resultados del mismo lado de 2 DE","R-4s":"Diferencia intracorrida","4-1s":"Cuatro resultados del mismo lado de 1 DE","7T":"Tendencia consecutiva","8x":"Desplazamiento de ocho resultados","10x":"Desplazamiento de diez resultados"};
       function resumen(p,estado,alertas,fecha,clave){
         const caja=nodo("div",undefined,p);caja.className="wg-resumen";
@@ -537,14 +537,15 @@
           nodo("p",a.tipo==="rechazo"?"Acción: rechazar la corrida e investigar antes de liberar resultados, según el procedimiento del laboratorio.":"Acción: revisar las demás reglas y mantener cualquier rechazo detectado.",c);
         }
       }
-      nodo("h4","Evaluación inicial — Parámetros DIANA",panelInicial);
+      nodo("h4","Etapa inicial — Westgard deshabilitado",panelInicial);
       for(const c of datos.controles) {
         const validas=c.mediciones.filter(m=>m.tipoMedicion==="inicial"&&m.estado==="valida").length;
         nodo("p",`${c.nivel} · ${c.lote}: ${validas} mediciones iniciales válidas del ciclo (actualizado al consultar).`,panelInicial);
       }
       const wi=datos.westgardInicial;
-      if(!wi?.estado) nodo("p","Sin evaluación inicial registrada.",panelInicial);
+      if(!wi?.estado) nodo("p","Westgard no se aplica durante la etapa inicial. Consulta el intervalo DIANA; la evaluación definitiva requiere parámetros propios validados y activos.",panelInicial);
       else {
+        nodo("p","Evaluación histórica anterior al cambio de procedimiento; no representa una evaluación definitiva con parámetros propios.",panelInicial);
         const estados={sin_alertas:"Sin alertas",advertencia:"Advertencia",rechazo:"Rechazo",sin_referencia:"Sin referencia"};
         resumen(panelInicial,estados[wi.estado]||mostrar(wi.estado),wi.alertas||[],fechaTexto(wi.fechaEvaluacion),wi.estado);
 

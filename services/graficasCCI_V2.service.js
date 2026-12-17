@@ -9,6 +9,7 @@ const { validarEntornoCCI_V2 } = require('../config/entornoCCI_V2');
 const { construirConsultaEstadistica } = require('../utils/consultasEstadisticasCCI_V2');
 const { ESQUEMA_POR_NIVEL } = require('../utils/identidadEstadisticaCCI_V2');
 const { generarGraficaLeveyJennings, generarGraficaDiana } = require('../utils/grafica');
+const { alertaCorrespondeAMedicion } = require('../utils/alertasGraficasCCI_V2');
 const exigir = (ok, mensaje, status = 409) => { if (!ok) throw Object.assign(new Error(mensaje), {status}); };
 const igual = (a,b) => a != null && b != null && String(a) === String(b);
 const idValido = v => /^[a-f0-9]{24}$/i.test(String(v));
@@ -31,7 +32,9 @@ function prepararDatos(ciclo, mediciones, corridas, corridaId) {
         const v = e.medicionesEvaluadas.find(n=>igual(n.medicionId,m._id) && n.esCorridaActual===true);
         exigir(v && igual(v.corridaId,m.corridaId) && v.nivelControl===m.nivelControl && v.valor===m.valor && igual(v.parametroId,p.parametroId) && v.version===p.version && v.mediaObjetivo===p.media && v.desviacionEstandarObjetivo===p.desviacionEstandar, 'Evidencia Westgard inconsistente.');
         resultados.push({medicionId:String(m._id),fecha:m.fecha,valor:m.valor});
-        for (const a of e.alertas) alertas.push({...a,medicionId:String(m._id)});
+        for (const a of e.alertas) {
+            if (alertaCorrespondeAMedicion(a,m,v)) alertas.push({...a,medicionId:String(m._id)});
+        }
         if (igual(m.corridaId,corridaId)) destacados.push(String(m._id));
     }
     if (corridaId) exigir(destacados.length, 'La corrida no pertenece al seguimiento solicitado.',404);

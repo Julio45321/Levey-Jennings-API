@@ -86,25 +86,49 @@ async function main(){
  await prueba('reemplazo y reevaluacion automatica',async()=>{await solicitar('post','/api/control/agregar-reemplazo/:analisisId',params,{fecha:hoy,valor:100},201);const a=await Analisis.findById(analisis._id).lean();assert.equal(a.estado,'completo');assert.equal(a.totalMedicionesValidas,40);assert.ok(a.desviacionEstandar>0);const m=await Medicion.findOne({...filtro,reemplazaMedicionId:atipico._id}).lean();assert.ok(m);assert.equal(m.fecha.toISOString().slice(0,10),hoy);assert.equal(m.claveEstadistica,atipico.claveEstadistica);});
  await prueba('reintento idempotente sin duplicar',async()=>{await solicitar('post','/api/control/agregar-reemplazo/:analisisId',params,{fecha:hoy,valor:100},200);assert.equal(await Medicion.countDocuments({...filtro,analisisId:analisis._id}),41);});
  await prueba('reevaluacion de consulta sin escrituras',async()=>{const antes=await estado();const r=await solicitar('get','/api/control/reevaluar-grubbs/:analisisId',params,{},200);assert.equal(r.totalCandidatas,40);assert.equal(r.totalExcluidas,1);assert.equal(r.resultadoGrubbs.esAtipico,false);assert.deepEqual(await estado(),antes);});
- await prueba('confirmacion conjunta bloqueada y rollback completo',async()=>{
-   await dia(1);const d=solicitud([1,3],0);let candidatos;
+ await prueba('captura conjunta no uniforme y rollback de entrada invalida',async()=>{
+   await dia(1);const d=solicitud([1,3],0);
+   const invalida=structuredClone(d);invalida.mediciones.pop();
    const antes=await estado();
-   await assert.rejects(()=>capturar({datos:d,uid}),e=>{assert.equal(e.codigo,'CONFIRMAR_INICIO_SEGUIMIENTO');candidatos=e.candidatos;return true;});
-   assert.equal(candidatos.length,2);
-   assert.equal(candidatos.find(c=>c.nivelControl==='Nivel 1').totalMedicionesValidas,40);
-   assert.equal(candidatos.find(c=>c.nivelControl==='Nivel 3').totalMedicionesValidas,20);
+   await assert.rejects(()=>capturar({datos:invalida,uid}));
    assert.deepEqual(await estado(),antes);
-   await assert.rejects(()=>capturar({datos:{...d,confirmacionSeguimiento:candidatos.map(c=>({...c,media:c.media+1}))},uid}),e=>e.codigo==='CONFIRMACION_SEGUIMIENTO_INVALIDA');
-   assert.deepEqual(await estado(),antes);
-   await assert.rejects(()=>capturar({datos:{...d,confirmacionSeguimiento:candidatos},uid}),e=>e.codigo==='WESTGARD_DISTRIBUCION_NO_UNIFORME');
-   assert.deepEqual(await estado(),antes);
+   const ps=await Parametro.find(filtro).sort({_id:1}).lean();
+   const r=await capturar({datos:d,uid});
+   assert.equal(r.tipoCorrida,'seguimiento');
+   const c=await Corrida.findById(r.corridaId).lean();
+   assert.equal(c.N,3);assert.equal(c.medicionesPorNivel,null);
+   assert.deepEqual(c.niveles.map(n=>n.cantidadMediciones),[2,1]);
+   assert.ok(c.evaluacionWestgard.fechaEvaluacion);
+   const ms=c.evaluacionWestgard.medicionesEvaluadas.filter(m=>m.esCorridaActual);
+   assert.equal(ms.length,3);
+   assert.equal(ms.filter(m=>m.nivelControl==='Nivel 1').length,2);
+   assert.equal(ms.filter(m=>m.nivelControl==='Nivel 3').length,1);
+   assert.equal(new Set(ms.map(m=>String(m.medicionId))).size,3);
+   assert.deepEqual(await Parametro.find(filtro).sort({_id:1}).lean(),ps);
+   await cerrarRegistroDiario(String(jornada._id),uid);
  });
- for(const [nivel,diaOffset,cantidad] of [[1,1,40],[3,2,20]]) await prueba(`activacion individual de ${cantidad} mediciones`,async()=>{
-   await dia(diaOffset);const d=solicitud([nivel],0);let candidatos;
-   await assert.rejects(()=>capturar({datos:d,uid}),e=>{assert.equal(e.codigo,'CONFIRMAR_INICIO_SEGUIMIENTO');candidatos=e.candidatos;return true;});
-   assert.equal(candidatos.length,1);assert.equal(candidatos[0].totalMedicionesValidas,cantidad);
-   resultado=await capturar({datos:{...d,confirmacionSeguimiento:candidatos},uid});
-   assert.equal(resultado.tipoCorrida,'seguimiento');assert.equal(resultado.seguimientoIniciado.length,1);
+ await prueba('segunda captura conjunta conserva historial y parametros',async()=>{
+   await dia(2);const ps=await Parametro.find(filtro).sort({_id:1}).lean();
+   const r=await capturar({datos:solicitud([1,3],1),uid});
+   const c=await Corrida.findById(r.corridaId).lean();
+   const evidencia=c.evaluacionWestgard.medicionesEvaluadas;
+   assert.equal(evidencia.filter(m=>m.esCorridaActual).length,3);
+   assert.equal(evidencia.filter(m=>!m.esCorridaActual).length,3);
+   assert.equal(new Set(evidencia.map(m=>String(m.medicionId))).size,6);
+   assert.ok(c.evaluacionWestgard.reglasEvaluadas.includes('4-1s'));
+   assert.deepEqual(await Parametro.find(filtro).sort({_id:1}).lean(),ps);
+   await cerrarRegistroDiario(String(jornada._id),uid);
+ });
+ for(const [nivel,diaOffset,cantidad] of [[1,3,40],[3,4,20]]) await prueba(`seguimiento automatico de ${cantidad} mediciones`,async()=>{
+   await dia(diaOffset);const d=solicitud([nivel],0);
+   const antes=await Parametro.find(filtro).sort({_id:1}).lean();
+   const p=antes.find(p=>p.nivelControl===`Nivel ${nivel}`);
+   assert.ok(p);assert.equal(p.activo,true);assert.equal(p.estado,'validado');
+   const a=await Analisis.findById(p.analisisOrigenId).lean();
+   assert.equal(a.estado,'completo');assert.equal(a.totalMedicionesValidas,cantidad);
+   resultado=await capturar({datos:d,uid});
+   assert.equal(resultado.tipoCorrida,'seguimiento');
+   assert.deepEqual(await Parametro.find(filtro).sort({_id:1}).lean(),antes);
    resultadosSeguimiento.push(resultado.corridaId);await cerrarRegistroDiario(String(jornada._id),uid);
  });
  await prueba('parametros activos vinculados a ambos analisis',async()=>{
@@ -115,7 +139,7 @@ async function main(){
  });
  const fijos=await Parametro.find(filtro).sort({_id:1}).lean();
  const derivados=p=>({media:p.media,de:p.desviacionEstandar,cv:100*p.desviacionEstandar/p.media,limites:[-3,-2,-1,0,1,2,3].map(k=>p.media+k*p.desviacionEstandar)});
- for(const [nivel,offset,material] of [[1,3,'control'],[3,4,'calibrador'],[1,5,'reactivo']]) await prueba(`conservar parametros tras vial ${material} nivel ${nivel}`,async()=>{
+ for(const [nivel,offset,material] of [[1,5,'control'],[3,6,'calibrador'],[1,7,'reactivo']]) await prueba(`conservar parametros tras vial ${material} nivel ${nivel}`,async()=>{
    await dia(offset);const d=solicitud([nivel],0);
    const evento=await finalizarMaterial({jornadaId:d.registroDiarioId,analitoId:String(ids.a),nivelControl:`Nivel ${nivel}`,material,tipo:'vial',uid});
    assert.equal(evento.tipo,'vial');
