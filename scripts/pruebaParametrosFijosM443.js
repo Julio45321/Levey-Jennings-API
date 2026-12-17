@@ -71,14 +71,12 @@ async function main(){
  await prueba('veinte dias reales de captura por nivel',async()=>{
    for(let i=0;i<20;i++){await dia(i-20);const d=solicitud([1,3],i);if(i===19)d.mediciones[1].valor=150;await capturar({datos:d,uid});await cerrarRegistroDiario(String(jornada._id),uid);}
    assert.equal(await Medicion.countDocuments(filtro),60);
-   assert.equal(await Analisis.countDocuments({...filtro,nivelControl:'Nivel 1'}),0);
+   assert.equal(await Analisis.countDocuments({...filtro,nivelControl:'Nivel 1'}),1);
+   assert.equal(await Analisis.countDocuments({...filtro,nivelControl:'Nivel 3'}),1);
    otro=await Analisis.findOne({...filtro,nivelControl:'Nivel 3'}).lean();assert.equal(otro.estado,'completo');assert.equal(otro.medicionesRequeridas,20);
  });
- await prueba('crear analisis de 40 en transaccion explicita',async()=>{
-   const m=await Medicion.findOne({...filtro,nivelControl:'Nivel 1'}).lean();
-   const campos=['departamentoId','analitoId','equipoId','versionConfiguracion','cicloEstadisticoId','claveEstadistica','nivelControl','prueba','lote','equipo'];
-   const identidad=Object.fromEntries(campos.map(k=>[k,m[k]]));
-   const session=await mongoose.startSession();try{await session.withTransaction(()=>require('../services/grubbs.service').crearAnalisisGrubbsAutomatico({...identidad,cantidadPorDia:2,session},{habilitar40:true}));}finally{await session.endSession();}
+ await prueba('verificar analisis automatico de 40 sin duplicados',async()=>{
+   assert.equal(await Analisis.countDocuments({...filtro,nivelControl:'Nivel 1'}),1);
    analisis=await Analisis.findOne({...filtro,nivelControl:'Nivel 1'}).lean();assert.ok(analisis);assert.equal(analisis.medicionesRequeridas,40);assert.equal(analisis.estado,'pendiente_revision');assert.equal(analisis.totalMedicionesValidas,39);
    atipico=await Medicion.findOne({...filtro,nivelControl:'Nivel 1',valor:150}).lean();assert.equal(atipico.estado,'pendiente_revision');assert.equal(String(atipico.analisisId),String(analisis._id));assert.equal(await Medicion.countDocuments({...filtro,analisisId:analisis._id}),40);
  });

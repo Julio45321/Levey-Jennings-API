@@ -55,7 +55,7 @@ async function main(){
  const a=await Analisis.find(filtro).lean();assert.equal(a.length,1);assert.equal(a[0].estado,'completo');assert.equal(a[0].totalMedicionesValidas,20);assert.ok(a[0].desviacionEstandar>0);assert.equal(await Parametro.countDocuments(filtro),0);
  });
  let candidatos, r;
- await prueba('sin grafica definitiva antes del seguimiento',async()=>{const c=await Ciclo.findOne(filtro).lean();await assert.rejects(()=>generarGraficaCiclo(String(c._id)),e=>e.status===404);});
+ await prueba('grafica definitiva antes del seguimiento',async()=>{const c=await Ciclo.findOne(filtro).lean();const g=await generarGraficaCiclo(String(c._id));assert.equal(g.total,20);});
  const solicitud=await datos(0,102);
  await prueba('confirmar inicio del seguimiento',async()=>{
  await assert.rejects(()=>capturar({datos:solicitud,uid}),e=>{candidatos=e.candidatos;return e.status===409&&e.codigo==='CONFIRMAR_INICIO_SEGUIMIENTO';});assert.equal(candidatos.length,1);
@@ -66,7 +66,7 @@ async function main(){
  const primera=await Corrida.findById(r.corridaId).lean();assert.ok(primera.evaluacionWestgard?.fechaEvaluacion);
  const limites=()=>({cv:100*p.desviacionEstandar/p.media,limites:[-3,-2,-1,0,1,2,3].map(k=>p.media+k*p.desviacionEstandar)});
  const estadisticos=limites();
- const comprobarGrafica=async(total,corridaId)=>{const g=await generarGraficaCiclo(String(ciclo._id),corridaId);assert.equal(g.total,total);assert.ok(Buffer.isBuffer(g.imagen));assert.equal(g.imagen.subarray(0,8).toString('hex'),'89504e470d0a1a0a');};
+ const comprobarGrafica=async(total,corridaId)=>{const g=await generarGraficaCiclo(String(ciclo._id),corridaId);assert.equal(g.total,total+20);assert.ok(Buffer.isBuffer(g.imagen));assert.equal(g.imagen.subarray(0,8).toString('hex'),'89504e470d0a1a0a');};
  await prueba('grafica definitiva primer punto',()=>comprobarGrafica(1));
  for(const [i,material] of ['control','calibrador','reactivo'].entries()){
  const d=await datos(1+i,102);const anterior=await Corrida.findById(r.corridaId).lean();const antes=await Ciclo.findById(ciclo._id).lean();

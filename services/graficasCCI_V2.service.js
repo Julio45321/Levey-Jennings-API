@@ -2,6 +2,8 @@ const mongoose = require('mongoose');
 const Ciclo = require('../models/cicloEstadistico');
 const Medicion = require('../models/medicion');
 const EventoMaterial = require('../models/eventoMaterial');
+const Analisis = require('../models/analisis');
+const Parametro = require('../models/parametroControl');
 const Corrida = require('../models/corridaControl');
 const { validarEntornoCCI_V2 } = require('../config/entornoCCI_V2');
 const { construirConsultaEstadistica } = require('../utils/consultasEstadisticasCCI_V2');
@@ -134,6 +136,32 @@ function prepararEventosMateriales(ciclo, mediciones, eventos) {
         .map(e=>({material:e.material,tipo:e.tipo,despuesDe:posiciones.get(String(e.corridaOrigenId)),eventoId:String(e._id)}));
 }
 
+// recuperar el conjunto definitivo sin recalcular los estadisticos
+function prepararDefinitiva(ciclo, analisis, parametro, mediciones, corridas, corridaId) {
+    const coincide = m => igual(m.cicloEstadisticoId,ciclo._id) && m.claveEstadistica===ciclo.claveEstadistica && m.nivelControl===ciclo.nivelControl && m.lote===ciclo.loteControl && ['departamentoId','analitoId','equipoId','versionConfiguracion'].every(k=>igual(m[k],ciclo[k]));
+    const cantidad = 20*ciclo.cantidadMedicionesDiarias;
+    exigir(analisis && analisis.estado==='completo' && coincide(analisis) && [20,40].includes(cantidad) && analisis.medicionesRequeridas===cantidad && analisis.totalMedicionesValidas===cantidad && Number.isFinite(analisis.media) && Number.isFinite(analisis.desviacionEstandar) && analisis.desviacionEstandar>0,'Analisis definitivo inconsistente.');
+    if(parametro) exigir(coincide(parametro) && igual(parametro.analisisOrigenId,analisis._id) && parametro.estado==='validado' && parametro.media===analisis.media && parametro.desviacionEstandar===analisis.desviacionEstandar,'Parametros definitivos inconsistentes.');
+    const iniciales=mediciones.filter(m=>m.tipoMedicion==='inicial');
+    const seguimiento=mediciones.filter(m=>m.tipoMedicion==='seguimiento');
+    exigir(iniciales.length===cantidad && iniciales.every(m=>igual(m.analisisId,analisis._id)) && iniciales.length+seguimiento.length===mediciones.length && new Set(mediciones.map(m=>String(m._id))).size===mediciones.length,'Conjunto definitivo incompleto o duplicado.');
+    const mapa=new Map(corridas.map(c=>[String(c._id),c]));
+    for(const m of iniciales){
+        const c=mapa.get(String(m.corridaId));
+        const n=c?.controles?.find(n=>n.nivelControl===ciclo.nivelControl);
+        exigir(coincide(m) && m.estado==='valida' && Number.isFinite(m.valor) && m.fecha instanceof Date && Number.isFinite(m.fecha.getTime()) && n && igual(n.cicloEstadisticoId,ciclo._id) && n.claveEstadistica===ciclo.claveEstadistica && n.loteControl===ciclo.loteControl && ['departamentoId','analitoId','equipoId','versionConfiguracion'].every(k=>igual(c[k],ciclo[k])),'Medicion inicial definitiva inconsistente.');
+    }
+    let datos={prueba:analisis.prueba,equipo:analisis.equipo,nivelControl:ciclo.nivelControl,lote:ciclo.loteControl,media:analisis.media,desviacionEstandar:analisis.desviacionEstandar,version:parametro?.version,etapa:'seguimiento',alertas:[]};
+    if(seguimiento.length){
+        exigir(parametro && seguimiento.every(m=>igual(m.parametrosUtilizados?.parametroId,parametro._id) && m.parametrosUtilizados.version===parametro.version && m.parametrosUtilizados.media===parametro.media && m.parametrosUtilizados.desviacionEstandar===parametro.desviacionEstandar),'Seguimiento sin parametros definitivos compatibles.');
+        datos=prepararDatos(ciclo,seguimiento,corridas);
+    }
+    datos.resultados=mediciones.map(m=>({medicionId:String(m._id),fecha:m.fecha,valor:m.valor}));
+    datos.medicionesDestacadas=corridaId?mediciones.filter(m=>igual(m.corridaId,corridaId)).map(m=>String(m._id)):[datos.resultados.at(-1).medicionId];
+    exigir(datos.medicionesDestacadas.length,'Corrida ajena al conjunto definitivo.',404);
+    return datos;
+}
+
 async function generarGraficaCiclo(cicloId, corridaId, etapa = 'seguimiento') {
     exigir(idValido(cicloId) && (corridaId === undefined || idValido(corridaId)), 'Identificador invalido.',400);
     exigir(['seguimiento','preliminar','diana'].includes(etapa),'Etapa invalida.',400);
@@ -152,13 +180,24 @@ async function generarGraficaCiclo(cicloId, corridaId, etapa = 'seguimiento') {
         return {imagen:await generarGraficaDiana(datos),total:datos.resultados.length};
     }
     const filtro = construirConsultaEstadistica({...ciclo,cicloEstadisticoId:ciclo._id,lote:ciclo.loteControl});
-    const mediciones = await Medicion.find({...filtro,lote:ciclo.loteControl,tipoMedicion:etapa==='diana'?{$in:['inicial','seguimiento']}:etapa==='preliminar'?'inicial':'seguimiento',estado:etapa!=='seguimiento'?{$in:['valida','pendiente_revision']}:'valida'}).sort({fecha:1,ordenAnalitico:1,_id:1}).lean();
-    const corridas = await Corrida.find({_id:{$in:mediciones.map(m=>m.corridaId)}}).lean();
-    const datos = (etapa==='diana'?prepararDiana:etapa==='preliminar'?prepararPreliminar:prepararDatos)(ciclo,mediciones,corridas,corridaId);
+    let mediciones, datos;
     if(etapa==='seguimiento'){
+        const analisisDisponibles=await Analisis.find({...filtro,lote:ciclo.loteControl,estado:'completo'}).limit(2).lean();
+        exigir(analisisDisponibles.length,'Grubbs definitivo aun no disponible.',404);
+        exigir(analisisDisponibles.length===1,'Multiples analisis definitivos para el ciclo.');
+        const analisis=analisisDisponibles[0];
+        const parametros=await Parametro.find({...filtro,lote:ciclo.loteControl,analisisOrigenId:analisis._id,estado:'validado'}).limit(2).lean();
+        exigir(parametros.length<=1,'Multiples parametros definitivos para el analisis.');
+        mediciones=await Medicion.find({...filtro,lote:ciclo.loteControl,estado:'valida',$or:[{tipoMedicion:'inicial',analisisId:analisis._id},{tipoMedicion:'seguimiento'}]}).sort({fecha:1,ordenAnalitico:1,_id:1}).lean();
+        const corridas=await Corrida.find({_id:{$in:mediciones.map(m=>m.corridaId)}}).lean();
+        datos=prepararDefinitiva(ciclo,analisis,parametros[0],mediciones,corridas,corridaId);
         const eventos=await EventoMaterial.find({departamentoId:ciclo.departamentoId,analitoId:ciclo.analitoId,equipoId:ciclo.equipoId,nivelControl:ciclo.nivelControl,corridaOrigenId:{$in:corridas.map(c=>c._id)}}).lean();
         datos.eventos=prepararEventosMateriales(ciclo,mediciones,eventos);
+    }else{
+        mediciones=await Medicion.find({...filtro,lote:ciclo.loteControl,tipoMedicion:'inicial',estado:{$in:['valida','pendiente_revision']}}).sort({fecha:1,ordenAnalitico:1,_id:1}).lean();
+        const corridas=await Corrida.find({_id:{$in:mediciones.map(m=>m.corridaId)}}).lean();
+        datos=prepararPreliminar(ciclo,mediciones,corridas,corridaId);
     }
     return {imagen:await (etapa==='diana'?generarGraficaDiana:generarGraficaLeveyJennings)(datos),total:datos.resultados.length};
 }
-module.exports = {generarGraficaCiclo,prepararDatos,prepararPreliminar,prepararDiana,prepararDianaHistorica,prepararEventosMateriales};
+module.exports = {prepararDefinitiva,generarGraficaCiclo,prepararDatos,prepararPreliminar,prepararDiana,prepararDianaHistorica,prepararEventosMateriales};

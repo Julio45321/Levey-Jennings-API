@@ -66,3 +66,6 @@ credentials.json
 scripts/pruebaAutenticacionDemo_M17454.js
 scripts/pruebaRevocacionFirebase.js
 pruebas-graficas-precision/
+
+# archivos zip de desarrollo
+/archivosDesarrollo/

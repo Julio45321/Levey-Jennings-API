@@ -81,7 +81,7 @@
       graficas.className = "cci-hist-graficas-nivel";
       card.append(graficas);
       const base = `/api/control/jornadas/graficas/${encodeURIComponent(control.cicloEstadisticoId)}`;
-      for (const [etapa,nombre] of [["diana","Intervalo DIANA"],["preliminar","Levey-Jennings inicial"],["seguimiento","Levey-Jennings definitiva"]]) {
+      for (const [etapa,nombre] of [["diana","Intervalo DIANA"],["seguimiento","Levey-Jennings definitiva"]]) {
         if (turno !== turnoGraficasV2 || !panel.isConnected) return;
         const bloque = document.createElement("section");
         const encabezado = document.createElement("h4"); encabezado.textContent = nombre;
@@ -93,7 +93,7 @@
           // consultar el ciclo completo cuando la corrida pertenece a otra etapa
           if (r.status === 404) r = await window.ControlCalidadAuth.fetchAutenticado(url);
           if (turno !== turnoGraficasV2 || !panel.isConnected) return;
-          if (r.status === 404) { estado.textContent = "Sin mediciones disponibles para esta gráfica."; continue; }
+          if (r.status === 404) { estado.textContent = etapa === "seguimiento" ? "Pendiente de completar Grubbs con las mediciones iniciales válidas del ciclo (20 o 40, según su configuración)." : "Sin mediciones disponibles para esta gráfica."; continue; }
           if (!r.ok || !r.headers.get("Content-Type")?.includes("image/png")) throw new Error(`Gráfica no disponible (HTTP ${r.status}).`);
           const blob = await r.blob();
           if (turno !== turnoGraficasV2 || !panel.isConnected) return;
@@ -104,7 +104,7 @@
           img.addEventListener("load",()=>URL.revokeObjectURL(src),{once:true});
           img.addEventListener("error",()=>{URL.revokeObjectURL(src);estado.textContent="No se pudo mostrar la gráfica.";},{once:true});
           img.src = src;
-          estado.textContent = etapa === "diana" ? "Historial DIANA: conserva las mediciones y los intervalos del fabricante entre ciclos." : etapa === "preliminar" ? "Etapa inicial: consultar la referencia indicada en la gráfica." : "Seguimiento con parámetros propios establecidos.";
+          estado.textContent = etapa === "diana" ? "Historial DIANA: conserva las mediciones y los intervalos del fabricante entre ciclos." : "Mediciones iniciales válidas y seguimiento con parámetros propios establecidos.";
           bloque.append(img);
         } catch(e) { if (turno === turnoGraficasV2 && panel.isConnected) estado.textContent = e.message; }
       }
@@ -417,7 +417,7 @@
     }catch(e){if(turno===turnoRango)rangoResultados.textContent=e.message;}
   });
   let hm="diana", hc="";
-  const secciones=["Resumen de control de calidad","Conjunto de controles encontrados","Mediciones de parámetros DIANA","20 mediciones del analito","Gráfica de Levey-Jennings","Reglas de Westgard","Prueba de Grubbs"];
+  const secciones=["Resumen de control de calidad","Conjunto de controles encontrados","Mediciones de parámetros DIANA","Mediciones iniciales del analito","Gráficas de control","Reglas de Westgard","Prueba de Grubbs"];
   function nodo(tag,texto,padre){const n=document.createElement(tag);if(texto!==undefined)n.textContent=texto;if(padre)padre.append(n);return n;}
   function tablaHist(padre,headers,rows){const w=nodo("div",undefined,padre);w.className="tabla-contenedor";const t=nodo("table",undefined,w);t.className="cci-tabla";const r=t.createTHead().insertRow();headers.forEach(x=>nodo("th",x,r));const b=t.createTBody();rows.forEach(row=>{const r=b.insertRow();row.forEach(x=>r.insertCell().textContent=x);});}
   function cambiarHistU(){opciones(hd,opcionesD(hu.value));hd.disabled=!hu.value;cambiarHistD();}
@@ -486,7 +486,7 @@
         const d=actuales.find(m=>m.evaluacionDiana)?.evaluacionDiana;
         const objetivo=actuales.find(m=>m.parametrosUtilizados)?.parametrosUtilizados;
         const validas=c.mediciones.filter(m=>m.tipoMedicion==="inicial"&&m.estado==="valida");
-        tablaHist(controles,["Parámetro","Valor"],[["Mediciones iniciales válidas del ciclo",`${validas.length}/20`],...[ ["Mínimo DIANA",d?.minimo],["Media DIANA",d?.media],["Máximo DIANA",d?.maximo],["DE DIANA",d?.desviacionEstandarDiana],["Caducidad del control",fechaTexto(d?.fechaCaducidad)],["Media objetivo utilizada",objetivo?.media],["DE objetivo utilizada",objetivo?.desviacionEstandar]].map(([k,v])=>[k,mostrar(v)])]);
+        tablaHist(controles,["Parámetro","Valor"],[["Mediciones iniciales válidas del ciclo",`${validas.length}${[20,40].includes(c.analisis[0]?.medicionesRequeridas)?`/${c.analisis[0].medicionesRequeridas}`:""}`],...[ ["Mínimo DIANA",d?.minimo],["Media DIANA",d?.media],["Máximo DIANA",d?.maximo],["DE DIANA",d?.desviacionEstandarDiana],["Caducidad del control",fechaTexto(d?.fechaCaducidad)],["Media objetivo utilizada",objetivo?.media],["DE objetivo utilizada",objetivo?.desviacionEstandar]].map(([k,v])=>[k,mostrar(v)])]);
         nodo("p","Historial completo del ciclo seleccionado; incluye fechas posteriores si existen.",mediciones);
         const columnas=["Fecha","Medición","Tipo","Estado","DIANA","Z","Corrida seleccionada"];
         const filas=ms=>ms.map(m=>[fechaTexto(m.fecha),mostrar(m.valor),mostrar(m.tipoMedicion),mostrar(m.estado),mostrar(m.evaluacionDiana?.estado),mostrar(m.zScore),String(m.corridaId)===datos.corridaId?"Sí":"No"]);
@@ -501,9 +501,9 @@
           nodo("h4","Trazabilidad de revisión y reemplazo",mediciones);
           tablaHist(mediciones,["Valor","Estado","Observaciones","Motivo de exclusión","Responsable","Fecha de revisión","Valor original reemplazado"],evidenciaRevision.map(m=>[mostrar(m.valor),mostrar(m.estado),mostrar(m.investigacion?.observaciones||null),mostrar(m.exclusion?.motivo||null),mostrar(m.exclusion?.autorizadoPor||m.investigacion?.revisadoPor),fechaTexto(m.investigacion?.fechaRevision),mostrar(iniciales.find(o=>String(o._id)===String(m.reemplazaMedicionId))?.valor)]));
         }
-        if(!c.analisis.length) nodo("p",`Recolección inicial: ${validas.length}/20 mediciones válidas. Sin análisis guardado.`,grubbs);
+        if(!c.analisis.length) nodo("p",`Recolección inicial: ${validas.length} mediciones válidas. Sin análisis guardado.`,grubbs);
         for(const a of c.analisis){
-          nodo("p",`Estado: ${a.estado} · ${a.totalMedicionesValidas ?? 0}/${a.medicionesRequeridas ?? 20} válidas`,grubbs);
+          nodo("p",`Estado: ${a.estado} · ${a.totalMedicionesValidas ?? 0}/${a.medicionesRequeridas ?? "—"} válidas`,grubbs);
           accionesGrubbs(grubbs,c,a);
           const g=a.analisisGrubbs;
           if(!g){nodo("p","Sin resultado de Grubbs guardado; no se interpreta como aprobado.",grubbs);continue;}
@@ -540,7 +540,7 @@
       nodo("h4","Evaluación inicial — Parámetros DIANA",panelInicial);
       for(const c of datos.controles) {
         const validas=c.mediciones.filter(m=>m.tipoMedicion==="inicial"&&m.estado==="valida").length;
-        nodo("p",`${c.nivel} · ${c.lote}: ${validas}/20 mediciones iniciales válidas del ciclo (actualizado al consultar).`,panelInicial);
+        nodo("p",`${c.nivel} · ${c.lote}: ${validas} mediciones iniciales válidas del ciclo (actualizado al consultar).`,panelInicial);
       }
       const wi=datos.westgardInicial;
       if(!wi?.estado) nodo("p","Sin evaluación inicial registrada.",panelInicial);
@@ -577,7 +577,7 @@
       nodo("h4","Evaluación definitiva — Parámetros propios",panelDefinitivo);
       for(const c of datos.controles) {
         const validas=c.mediciones.filter(m=>m.tipoMedicion==="inicial"&&m.estado==="valida").length;
-        nodo("p",`${c.nivel} · ${c.lote}: ${validas}/20 mediciones iniciales válidas.`,panelDefinitivo);
+        nodo("p",`${c.nivel} · ${c.lote}: ${validas} mediciones iniciales válidas.`,panelDefinitivo);
       }
       const w=datos.westgard;
       if(!w?.estado) nodo("p","Westgard no evaluado en esta corrida.",panelDefinitivo);
