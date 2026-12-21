@@ -2,6 +2,7 @@ const express = require('express');
 const jornadas = require('../services/registrosDiarios.service');
 const { registrarCapturaTransaccional } = require('../services/capturaRegistroDiario.service');
 const router = express.Router();
+const calibradores = require('../services/usoCalibradores.service');
 
 router.use((req, res, next) => {
     if (typeof req.usuarioFirebase?.uid !== 'string' || !req.usuarioFirebase.uid.trim()) {
@@ -177,14 +178,63 @@ router.get('/:id/historial/:analitoId', async (req,res) => {
 });
 
 router.get('/graficas/:cicloEstadisticoId', async (req, res) => {
-    const { corridaId, etapa } = req.query;
-    if (!idValido(req.params.cicloEstadisticoId) || Object.keys(req.query).some(k=>!['corridaId','etapa'].includes(k)) || (etapa !== undefined && !['preliminar','seguimiento','diana'].includes(etapa)) || (corridaId !== undefined && !idValido(corridaId))) return invalido(res);
+    const { corridaId, etapa, formato } = req.query;
+    if (!idValido(req.params.cicloEstadisticoId) || Object.keys(req.query).some(k=>!['corridaId','etapa','formato'].includes(k)) || (formato !== undefined && formato !== 'interactivo') || (etapa !== undefined && !['preliminar','seguimiento','diana'].includes(etapa)) || (corridaId !== undefined && !idValido(corridaId))) return invalido(res);
     try {
         const { generarGraficaCiclo } = require('../services/graficasCCI_V2.service');
-        const {imagen,total} = await generarGraficaCiclo(req.params.cicloEstadisticoId,corridaId,etapa);
+        const {imagen,total,marcasCalibrador} = await generarGraficaCiclo(req.params.cicloEstadisticoId,corridaId,etapa);
+        if(formato==='interactivo'){
+            return res.set('Cache-Control','no-store').json({imagen:imagen.toString('base64'),total,marcasCalibrador});
+        }
         res.set({'Cache-Control':'no-store','Content-Type':'image/png','X-Total-Mediciones':String(total)});
         return res.send(imagen);
     } catch (error) { return manejarError(res,error); }
+});
+
+// catalogo de calibradores independiente por departamento
+router.get('/calibradores/:departamentoId', async (req, res) => {
+    try {
+        const datos = await calibradores.listarCalibradores(req.params.departamentoId);
+        return res.json({ calibradores: datos });
+    } catch (error) {
+        return res.status(error.status || 500).json({ mensaje: error.message || 'Error al consultar calibradores.' });
+    }
+});
+
+router.post('/calibradores', async (req, res) => {
+    try {
+        const dato = await calibradores.crearCalibrador(req.body || {}, req.usuarioFirebase.uid);
+        return res.status(201).json({ calibrador: dato });
+    } catch (error) {
+        return res.status(error.status || 500).json({ mensaje: error.message || 'Error al crear calibrador.' });
+    }
+});
+
+router.post('/:id/usos-calibrador', async (req, res) => {
+    try {
+        const dato = await calibradores.registrarUsoCalibrador({
+            ...(req.body || {}),
+            registroDiarioId: req.params.id
+        }, req.usuarioFirebase.uid);
+        return res.status(201).json({ uso: dato });
+    } catch (error) {
+        return res.status(error.status || 500).json({ mensaje: error.message || 'Error al registrar uso de calibrador.' });
+    }
+});
+
+router.get('/:id/usos-calibrador/:analitoId', async (req, res) => {
+    try {
+        const dato = await calibradores.listarUsosCalibrador({
+            departamentoId: req.query.departamentoId,
+            analitoId: req.params.analitoId,
+            equipoId: req.query.equipoId,
+            desde: req.query.desde,
+            hasta: req.query.hasta
+        });
+        return res.json({ usos: dato });
+    } catch (error) {
+        return res.status(error.status || 500).json({ mensaje: error.message || 'Error al consultar usos de calibrador.' });
+    }
 });
 
 module.exports = router;

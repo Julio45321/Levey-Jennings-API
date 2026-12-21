@@ -38,6 +38,28 @@
   const formulario = document.getElementById("qc-login-form");
   const boton = document.getElementById("qc-login-boton");
   const salir = document.getElementById("qc-salir");
+  const clave = document.getElementById("qc-clave");
+  const visible = document.getElementById("qc-clave-visible");
+  const textoBoton = document.getElementById("qc-login-boton-texto");
+  const indicador = boton?.querySelector(".qc-login-spinner");
+
+  // controlar la visibilidad sin modificar las credenciales
+  function mostrarClave(mostrar) {
+    if (!clave || !visible) return;
+    clave.type = mostrar ? "text" : "password";
+    visible.textContent = mostrar ? "Ocultar" : "Mostrar";
+    visible.setAttribute("aria-label", mostrar ? "Ocultar contraseña" : "Mostrar contraseña");
+    visible.setAttribute("aria-pressed", String(mostrar));
+  }
+  visible?.addEventListener("click", () => mostrarClave(clave.type === "password"));
+
+  // reflejar el estado de autenticacion en la interfaz
+  function estadoCarga(cargando, deshabilitado = cargando) {
+    boton.disabled = deshabilitado;
+    if (indicador) indicador.hidden = !cargando;
+    if (textoBoton) textoBoton.textContent = cargando ? "Verificando…" : "Iniciar sesión";
+    formulario?.setAttribute("aria-busy", String(cargando));
+  }
   function bloquearWeb(texto) {
     autorizadoWeb = false;
     contenido.hidden = true;
@@ -53,7 +75,7 @@
   }
   async function iniciarWeb() {
     bloquearWeb("Comprobando sesion...");
-    boton.disabled = true;
+    estadoCarga(true);
     try {
       authWeb = sdk.getAuth(sdk.initializeApp({
   apiKey: 'AIzaSyBZVxi3zTpn2S05i7_swyyAvmtWf117MrI',
@@ -66,12 +88,13 @@
       await sdk.setPersistence(authWeb, sdk.browserSessionPersistence);
       formulario.addEventListener("submit", async evento => {
         evento.preventDefault();
-        boton.disabled = true;
+        if (boton.disabled) return;
+        estadoCarga(true);
         mensaje.textContent = "Verificando credenciales...";
         try {
           await sdk.signInWithEmailAndPassword(authWeb, document.getElementById("qc-correo").value.trim(), document.getElementById("qc-clave").value);
-        } catch { mensaje.textContent = "No se pudo iniciar sesion. Verifica tus credenciales."; boton.disabled = false; }
-        finally { document.getElementById("qc-clave").value = ""; }
+        } catch { mensaje.textContent = "No se pudo iniciar sesion. Verifica tus credenciales."; estadoCarga(false); }
+        finally { document.getElementById("qc-clave").value = ""; mostrarClave(false); }
       });
       salir.addEventListener("click", cerrarWeb);
       sdk.onAuthStateChanged(authWeb, async usuario => {
@@ -79,10 +102,11 @@
         if (cerrada) return;
         if (!usuario) {
           bloquearWeb("Ingresa con tu cuenta autorizada.");
-          boton.disabled = false;
+          estadoCarga(false);
           resolverInicio();
           return;
         }
+        estadoCarga(true);
         bloquearWeb("Verificando autorizacion...");
         try {
           const token = await usuario.getIdToken();
@@ -90,6 +114,9 @@
           if (!respuesta.ok) throw new Error("Acceso no autorizado.");
           if (cerrada || authWeb.currentUser !== usuario) return;
           autorizadoWeb = true;
+          const nombreVisible = document.getElementById("cciUsuarioV2");
+          if (nombreVisible) { nombreVisible.textContent = usuario.displayName || ""; nombreVisible.hidden = !usuario.displayName; }
+          estadoCarga(false);
           panel.hidden = true;
           contenido.hidden = false;
           salir.hidden = false;
@@ -98,10 +125,11 @@
           bloquearWeb("Acceso no autorizado o servicio no disponible.");
           try { await sdk.signOut(authWeb); } catch {}
           mensaje.textContent = "Acceso no autorizado o servicio no disponible.";
-          boton.disabled = false;
+          estadoCarga(false);
         } finally { resolverInicio(); }
       });
     } catch {
+      estadoCarga(false, true);
       bloquearWeb("No se pudo inicializar la autenticacion.");
       resolverInicio();
     }

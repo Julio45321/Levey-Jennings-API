@@ -17,6 +17,39 @@ const chartJSNodeCanvas = new ChartJSNodeCanvas({
   backgroundColour: "white"
 });
 
+// dibujar usos de calibrador como eventos independientes y guardar su zona tactil
+function pluginUsosCalibrador(datos) {
+  return {id:'usosCalibradorCCI',afterDatasetsDraw(chart){
+    const {ctx,chartArea:a,scales}=chart;
+    const usos=datos.usosCalibrador || [], resultados=datos.resultados || [];
+    if(!a || !usos.length || !resultados.length)return;
+    const grupos=new Map();
+    for(const e of usos){
+      if(!Number.isInteger(e.antesDe)||e.antesDe<0||e.antesDe>=resultados.length)continue;
+      if(!grupos.has(e.antesDe))grupos.set(e.antesDe,[]);
+      grupos.get(e.antesDe).push(e);
+    }
+    const marcas=[];
+    const unica=resultados.length===1;
+    ctx.save();
+    ctx.strokeStyle='#000000';ctx.lineWidth=2;ctx.setLineDash([]);
+    for(const [i,grupo] of grupos){
+      const j=unica?1:i;
+      const der=scales.x.getPixelForValue(j);
+      const izq=j>0?scales.x.getPixelForValue(j-1):a.left;
+      grupo.forEach((e,k)=>{
+        // la primera fecha se representa junto al borde; las restantes antes de su primera medicion
+        const fraccion=0.60+0.30*(k+1)/(grupo.length+1);
+        const x=Math.max(a.left+2,Math.min(a.right-2,der>izq?izq+(der-izq)*fraccion:a.left+3+k*4));
+        ctx.beginPath();ctx.moveTo(x,a.top);ctx.lineTo(x,a.bottom);ctx.stroke();
+        marcas.push({...e,x:x/chart.width,arriba:a.top/chart.height,abajo:a.bottom/chart.height});
+      });
+    }
+    ctx.restore();
+    if(Array.isArray(datos.marcasCalibrador))datos.marcasCalibrador.splice(0,datos.marcasCalibrador.length,...marcas);
+  }};
+}
+
 async function generarGraficaLeveyJennings(datos) {
 
   const {
@@ -308,7 +341,7 @@ const linea = valor =>
   const configuracion = {
 
     type: "line",
-    plugins: [marcas],
+    plugins: [marcas,pluginUsosCalibrador(datos)],
 
     data: {
 
@@ -519,7 +552,7 @@ async function generarGraficaDiana(datos) {
     ctx.restore();
   }};
   const linea=(label,v,color)=>({label:`${label} (${v})`,data:labels.map(()=>v),borderColor:color,borderWidth:1.5,pointRadius:0,borderDash:[5,3],order:2});
-  return chartJSNodeCanvas.renderToBuffer({type:'line',plugins:[banda],data:{labels,datasets:[
+  return chartJSNodeCanvas.renderToBuffer({type:'line',plugins:[banda,pluginUsosCalibrador(datos)],data:{labels,datasets:[
     {label:'Resultados DIANA',data:unica?[null,valores[0],null]:valores,borderColor:'#64748b',pointBackgroundColor:unica?colores[0]:colores,pointBorderColor:unica?colores[0]:colores,pointRadius:unica?[0,8,0]:resultados.map(r=>medicionesDestacadas.includes(String(r.medicionId))?9:5),tension:0,showLine:true,order:1},
     linea('Maximo',maximo,'#16a34a'),linea('Media',media,'#15803d'),linea('Minimo',minimo,'#16a34a')
   ]},options:{responsive:false,animation:false,plugins:{title:{display:true,text:`DIANA - ${datos.prueba||'Control'} - ${datos.nivelControl||''}`,font:{size:20}},subtitle:{display:true,text:[`Lote: ${datos.lote||''} | Equipo: ${datos.equipo||''}`,'Verde: dentro del intervalo | Rojo: fuera del intervalo | No equivale a Westgard'],padding:{bottom:15}},legend:{position:'bottom'}},scales:{x:{title:{display:true,text:'Fecha de procesamiento'},ticks:{maxTicksLimit:30}},y:{min:inferior-margen,max:superior+margen,title:{display:true,text:datos.unidadMedida||'Valor del control'}}}}});
@@ -578,7 +611,7 @@ async function generarDianaHistorica(datos){
     ctx.restore();
   }};
   const linea=(label,k,color)=>({label,data:serie(k),borderColor:color,borderWidth:1.5,pointRadius:0,borderDash:[5,3],stepped:'middle',order:2});
-  return chartJSNodeCanvas.renderToBuffer({type:'line',plugins:[banda,marcas],data:{labels,datasets:[
+  return chartJSNodeCanvas.renderToBuffer({type:'line',plugins:[banda,marcas,pluginUsosCalibrador(datos)],data:{labels,datasets:[
     {label:'Resultados DIANA',data:unica?[null,resultados[0].valor,null]:serie('valor'),borderColor:'#64748b',pointBackgroundColor:unica?colores[0]:colores,pointBorderColor:unica?colores[0]:colores,pointRadius:unica?[0,8,0]:resultados.map(r=>medicionesDestacadas.includes(String(r.medicionId))?9:5),tension:0,showLine:true,order:1},
     linea('Maximo','maximo','#16a34a'),linea('Media','media','#15803d'),linea('Minimo','minimo','#16a34a')
   ]},options:{responsive:false,animation:false,plugins:{title:{display:true,text:`DIANA - ${datos.prueba||'Control'} - ${datos.nivelControl||''}`,font:{size:20}},subtitle:{display:true,text:[`Historial DIANA | Equipo: ${datos.equipo||''}`,'Verde: dentro del intervalo | Rojo: fuera del intervalo | No equivale a Westgard',...leyendaMateriales],padding:{bottom:15}},legend:{position:'bottom'}},scales:{x:{title:{display:true,text:'Fecha de procesamiento'},ticks:{maxTicksLimit:30}},y:{min:inferior-margen,max:superior+margen,title:{display:true,text:datos.unidadMedida||'Valor del control'}}}}});

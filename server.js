@@ -121,7 +121,7 @@ const conectarDB = require("./config/database");
 const PORT = Number(process.env.PORT || 3000);
 // seleccionar la interfaz de red segun el entorno
 const ENTORNO_DEMO = process.env.ENTORNO_DEMO === "true";
-const HOST = process.env.HOST || "127.0.0.1"; // permitir configurar el acceso segun el entorno
+const HOST = process.env.RENDER === "true" ? "0.0.0.0" : (process.env.HOST || "127.0.0.1"); // permitir configurar el acceso segun el entorno
 
 // consultar el estado real de la conexion sin modificar datos
 app.get("/api/sistema/estado", (req, res) => {

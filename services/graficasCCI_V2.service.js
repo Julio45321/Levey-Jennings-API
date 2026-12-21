@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Ciclo = require('../models/cicloEstadistico');
 const Medicion = require('../models/medicion');
 const EventoMaterial = require('../models/eventoMaterial');
+const { listarUsosCalibrador } = require('./usoCalibradores.service');
 const Analisis = require('../models/analisis');
 const Parametro = require('../models/parametroControl');
 const Corrida = require('../models/corridaControl');
@@ -165,6 +166,38 @@ function prepararDefinitiva(ciclo, analisis, parametro, mediciones, corridas, co
     return datos;
 }
 
+// ubicar el uso por fecha de jornada, sin alterar mediciones o eventos de materiales
+function prepararMarcasCalibrador(resultados, usos, analito) {
+    if (!resultados.length) return [];
+    const dias = resultados.map(r=>new Date(r.fecha).toISOString().slice(0,10));
+    return usos.map(uso=>{
+        const fecha= new Date(uso.fechaUso).toISOString().slice(0,10);
+        const antesDe=dias.findIndex(d=>d>=fecha);
+        if (fecha<dias[0] || antesDe<0) return null;
+        return {eventoId:String(uso._id),antesDe,fecha,analito,
+            calibradores:uso.calibradores.map(c=>c.nombre)};
+    }).filter(Boolean);
+}
+
+async function adjuntarUsosCalibrador(ciclo, datos) {
+    const fechas=datos.resultados.map(r=>new Date(r.fecha).toISOString().slice(0,10));
+    const usos=await listarUsosCalibrador({
+        departamentoId:String(ciclo.departamentoId),
+        analitoId:String(ciclo.analitoId),
+        equipoId:String(ciclo.equipoId),
+        desde:fechas[0],hasta:fechas.at(-1)
+    });
+    datos.usosCalibrador=prepararMarcasCalibrador(datos.resultados,usos,datos.prueba);
+    datos.marcasCalibrador=[];
+}
+
+// conservar el contrato de imagen y devolver las coordenadas aparte
+async function renderizarConCalibradores(ciclo, datos, generar) {
+    await adjuntarUsosCalibrador(ciclo,datos);
+    const imagen=await generar(datos);
+    return {imagen,total:datos.resultados.length,marcasCalibrador:datos.marcasCalibrador};
+}
+
 async function generarGraficaCiclo(cicloId, corridaId, etapa = 'seguimiento') {
     exigir(idValido(cicloId) && (corridaId === undefined || idValido(corridaId)), 'Identificador invalido.',400);
     exigir(['seguimiento','preliminar','diana'].includes(etapa),'Etapa invalida.',400);
@@ -180,7 +213,7 @@ async function generarGraficaCiclo(cicloId, corridaId, etapa = 'seguimiento') {
         const datos=prepararDianaHistorica(ciclo,ciclos,mediciones,corridas,corridaId);
         const eventos=await EventoMaterial.find({departamentoId:ciclo.departamentoId,analitoId:ciclo.analitoId,equipoId:ciclo.equipoId,nivelControl:ciclo.nivelControl,corridaOrigenId:{$in:corridas.map(c=>c._id)}}).lean();
         datos.eventos=prepararEventosMateriales(ciclo,mediciones,eventos);
-        return {imagen:await generarGraficaDiana(datos),total:datos.resultados.length};
+        return renderizarConCalibradores(ciclo,datos,generarGraficaDiana);
     }
     const filtro = construirConsultaEstadistica({...ciclo,cicloEstadisticoId:ciclo._id,lote:ciclo.loteControl});
     let mediciones, datos;
@@ -201,6 +234,6 @@ async function generarGraficaCiclo(cicloId, corridaId, etapa = 'seguimiento') {
         const corridas=await Corrida.find({_id:{$in:mediciones.map(m=>m.corridaId)}}).lean();
         datos=prepararPreliminar(ciclo,mediciones,corridas,corridaId);
     }
-    return {imagen:await (etapa==='diana'?generarGraficaDiana:generarGraficaLeveyJennings)(datos),total:datos.resultados.length};
+    return renderizarConCalibradores(ciclo,datos,generarGraficaLeveyJennings);
 }
-module.exports = {prepararDefinitiva,generarGraficaCiclo,prepararDatos,prepararPreliminar,prepararDiana,prepararDianaHistorica,prepararEventosMateriales};
+module.exports = {prepararDefinitiva,generarGraficaCiclo,prepararDatos,prepararPreliminar,prepararDiana,prepararDianaHistorica,prepararEventosMateriales,prepararMarcasCalibrador};
