@@ -1,0 +1,6 @@
+# Ajuste 3.2.1 — medición histórica sin numeración
+El diagnóstico real del 22 de diciembre de 2026 encontró 10 corridas, 41 mediciones y una sola medición con numeroMedicion ausente o nulo, sin otros campos resumidos inválidos.
+
+El modelo CCI existente permite numeroMedicion nulo. El lector CCE distingue ese caso de un número inválido: conserva el historial, reconoce la evidencia incompleta y registra la corrida afectada y sus exclusiones. No asigna número, no elimina ni modifica mediciones y no calcula estadísticos de la ventana con una corrida relevante incompleta. La numeración nula en otro nivel de esa corrida también bloquea el resultado. Cualquier número no nulo distinto del entero 1 o 2 sigue siendo error de respuesta. Un conflicto HTTP 409 del detalle de una corrida impide la evaluación de la ventana y queda registrado como conflicto de evidencia. Otros errores y discrepancias de resumen/detalle siguen bloqueados.
+
+El ajuste no cambia la política estadística, no introduce rutas ni realiza escrituras. La prueba simulada incluye ambos formatos de número no informado, otros niveles, números inválidos y el 409. El diagnóstico real muestra el recuento de corridas afectadas y el motivo controlado. No realizar una evaluación clínica a partir de datos sin trazabilidad.

@@ -57,61 +57,8 @@ informe.pre('validate', function () {
 });
 informe.index({ rondaId: 1, codigo: 1, version: 1 }, { unique: true, collation: { locale: 'es', strength: 2 }, name: 'informe_version_unica' });
 
-const medicion = new Schema({ medicionId: id(), fecha: fecha(), valor: num() }, sub);
-const insumosCCI = new Schema({
-    cicloEstadisticoId: id(), parametroId: id(), parametroVersion: version(), versionConfiguracionCCI: version(),
-    nivelControl: { type: String, enum: ['Nivel 1', 'Nivel 2', 'Nivel 3'], required: true },
-    loteControl: t(100), unidadMedida: t(80),
-    periodoInicio: fecha(), periodoFin: fecha(),
-    mediciones: { type: [medicion], default: undefined, required: true,
-        validate: v => Array.isArray(v) && v.length >= 2 && v.length <= 2000 && v.every(m => m && m.medicionId) && new Set(v.map(m => String(m.medicionId))).size === v.length
-    },
-    media: num(), desviacionEstandar: num(0), cvPorcentual: num(0),
-    criterioCompatibilidad: t(4000)
-}, sub);
-insumosCCI.pre('validate', function () {
-    if (this.periodoFin < this.periodoInicio) this.invalidate('periodoFin', 'Periodo invalido.');
-    if (this.mediciones?.some(m => m && (m.fecha < this.periodoInicio || m.fecha > this.periodoFin)))
-        this.invalidate('mediciones', 'Medicion fuera del periodo.');
-});
-const insumosPEEC = new Schema({
-    informeId: id(), valorReportado: num(), valorAsignado: num(), unidadMedida: t(80)
-}, sub);
-// Para la primera implementacion del motor se preve ETa porcentual.
-// Catalogo completo y compatibilidad de las unidades se completaran en 1.7.
-const insumosETa = new Schema({
-    especificacionId: id(), version: version(), etaPorcentual: num(Number.MIN_VALUE), fuente: t(1000)
-}, sub);
-const metricas = new Schema({
-    sesgoPorcentual: num(), errorTotalEstimadoPorcentual: num(0),
-    sigmaMetrico: num(), cumpleEta: { type: Boolean, required: true }
-}, sub);
-// Instantanea de una evaluacion. El motor, no el cliente, generara estos valores.
-const evaluacion = new Schema({
-    procedimientoId: id(), resultadoId: id(), versionCalculo: t(100),
-    estado: { type: String, required: true, enum: ['evaluada', 'no_evaluable'] },
-    motivoNoEvaluable: opt(4000),
-    cci: { type: insumosCCI, default: null },
-    peec: { type: insumosPEEC, default: null },
-    eta: { type: insumosETa, default: null },
-    metricas: { type: metricas, default: null },
-    creadoPor: uid()
-}, opts('cce_v2_evaluaciones'));
-evaluacion.pre('validate', function () {
-    if (this.estado === 'evaluada') {
-        for (const campo of ['cci', 'peec', 'eta', 'metricas']) if (!this[campo]) this.invalidate(campo, 'Insumos de evaluacion incompletos.');
-        if (this.motivoNoEvaluable !== null) this.invalidate('motivoNoEvaluable', 'Motivo no aplicable.');
-        if (this.cci && this.peec && this.cci.unidadMedida !== this.peec.unidadMedida)
-            this.invalidate('peec', 'Unidades incompatibles.');
-        if (this.peec && this.peec.valorAsignado === 0) this.invalidate('peec', 'Sin denominador para sesgo porcentual.');
-        if (this.cci && (this.cci.media === 0 || !(this.cci.cvPorcentual > 0))) this.invalidate('cci', 'Sin denominador para metricas.');
-    } else {
-        if (!this.motivoNoEvaluable) this.invalidate('motivoNoEvaluable', 'Indique el motivo.');
-        if (this.metricas !== null) this.invalidate('metricas', 'No publicar metricas completas de una evaluacion no evaluable.');
-    }
-});
-evaluacion.index({ procedimientoId: 1, createdAt: -1 });
-evaluacion.index({ resultadoId: 1, createdAt: -1 });
+// EVALUACION VERSIONADA CCE V2 - BLOQUE 3.7
+const { schema: evaluacion } = require('./evaluacionVersionada');
 
 // Planificacion en CCE: una estrategia autorizada aqui no cambia el CCI.
 const estrategia = new Schema({

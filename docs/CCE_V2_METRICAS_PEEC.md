@@ -1,0 +1,13 @@
+# Bloque 3.3 — diferencia PEEC y Z-score
+Versión de criterios CCE-V2-ET-SIGMA-1.0.0-DEMO. Se implementan las fórmulas del documento de criterios aprobado en 3.1. No se publican umbrales de aceptación, no se genera un dictamen de competencia.
+
+`calcularMetricasPEEC(resultado, informeVigente, procedimiento, confirmaciones)` es una función pura destinada a documentos persistidos recuperados por el servidor. Comprueba revisión documental, versión de informe referenciada, versión de procedimiento, correspondencia de fila, fechas y unidad exacta. En el punto 3.8 se verificará además la última versión real mediante consulta al servidor, las relaciones de la muestra/ronda y la autenticación; el cliente no podrá suministrar documentos ni métricas precalculadas.
+
+## Operaciones
+Diferencia firmada en unidades originales = informado - asignado.
+Diferencia porcentual firmada = diferencia / asignado * 100 (sólo asignado positivo y escala de razón confirmada). Magnitud porcentual = valor absoluto de esa diferencia porcentual.
+Z calculado = diferencia / DE de evaluación del proveedor (positiva y confirmada documentalmente como la DE empleada para evaluar). El Z informado por el proveedor y su clasificación se conservan separados, sin sustituirlos, recalcular dictámenes ni asumir concordancia.
+Una diferencia de una sola ronda no demuestra sesgo sistemático. Se mantiene el signo y se genera adicionalmente la magnitud para las posteriores fórmulas exploratorias ET/Sigma. La DE del proveedor no es la DE de control interno.
+Los cálculos usan Decimal.js (precisión de trabajo de 50 dígitos, redondeo a mitad par). Se conservan números finitos y sus representaciones decimales de trabajo para cálculos posteriores, sin redondeo visual previo. Los valores originales documentales se conservan como texto. Si falta un original, su cifra no se usa; si contradice la cifra almacenada, se rechaza la fuente. No se convierte una unidad en otra.
+Las confirmaciones de escala y de DE son independientes; cada confirmación positiva exige justificación técnica de la fuente. Son documentación de una futura evaluación, no una autorización clínica. En ausencia de una confirmación se dejan nulas las métricas correspondientes.
+Se conserva una diferencia descriptiva válida incluso cuando no se dispone de CV CCI, DE de evaluación, valor relativo o ETa. El motor distingue métricas PEEC completas, parciales, no evaluables y no aplicables a cualitativos. No produce un ET o sigma hasta que sus propios insumos se validen. Para cualitativos conserva textos sin forzar equivalencias. No escribe en ninguna base ni cambia rutas.

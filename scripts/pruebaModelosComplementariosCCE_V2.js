@@ -32,31 +32,16 @@ async function main() {
         await no(I, { ...i, origen: 'transcripcion_pdf' }, 'referenciaDocumento');
         await ok(I, { ...i, version: 2, anteriorId: inf._id, origen: 'transcripcion_pdf', referenciaDocumento: 'Documento ficticio' });
         console.log('CORRECTO: informes versionados y referencia de evidencia');
-        const cci = {
-            cicloEstadisticoId: oid(), parametroId: oid(), parametroVersion: 1, versionConfiguracionCCI: 1,
-            nivelControl: 'Nivel 1', loteControl: 'FICTICIO', unidadMedida: 'mg/dL',
-            periodoInicio: d(1), periodoFin: d(3),
-            mediciones: [{ medicionId: oid(), fecha: d(2), valor: 99 }, { medicionId: oid(), fecha: d(3), valor: 101 }],
-            media: 100, desviacionEstandar: 1, cvPorcentual: 1, criterioCompatibilidad: 'Ejemplo ficticio de estructura'
-        };
-        const peec = { informeId: inf._id, valorReportado: 101, valorAsignado: 100, unidadMedida: 'mg/dL' };
-        const eta = { especificacionId: oid(), version: 1, etaPorcentual: 10, fuente: 'FICTICIA, NO USAR' };
-        // Valores de prueba de esquema; no se valida ningun algoritmo clinico.
-        const metricas = { sesgoPorcentual: 1, errorTotalEstimadoPorcentual: 2.65, sigmaMetrico: 9, cumpleEta: true };
-        const e = { procedimientoId, resultadoId, versionCalculo: 'prueba-esquema', estado: 'evaluada', cci, peec, eta, metricas, creadoPor };
-        const ev = await ok(E, e);
-        await no(E, { ...e, eta: null }, 'eta');
-        await no(E, { ...e, peec: { ...peec, unidadMedida: 'mmol/L' } }, 'peec');
-        await no(E, { ...e, peec: { ...peec, valorAsignado: 0 } }, 'peec');
-        await no(E, { ...e, cci: { ...cci, cvPorcentual: 0 } }, 'cci');
-        await no(E, { ...e, cci: { ...cci, mediciones: [cci.mediciones[0], cci.mediciones[0]] } }, 'cci.mediciones');
-        await no(E, { ...e, cci: { ...cci, periodoFin: d(2) } }, 'cci.mediciones');
-        const omitida = { procedimientoId, resultadoId, versionCalculo: 'prueba-esquema', estado: 'no_evaluable', motivoNoEvaluable: 'Datos insuficientes', creadoPor };
-        await ok(E, omitida);
-        await no(E, { ...omitida, motivoNoEvaluable: null }, 'motivoNoEvaluable');
-        await no(E, { ...omitida, metricas }, 'metricas');
-        console.log('CORRECTO: trazabilidad CCI, PEEC, ETa y evaluaciones no evaluables');
-        const p = { procedimientoId, version: 1, evaluacionesIds: [ev._id], numeroMediciones: 2,
+        const {fixture,metadatos}=require('./fixtures/evaluacionCCE_V2');
+        const {crearDocumentoEvaluacionCCE}=require('../utils/instantaneaEvaluacionCCE_V2');
+        const e=crearDocumentoEvaluacionCCE(fixture(),metadatos());
+        const ev=await ok(E,e);
+        await no(E,{...e,metricas:{...e.metricas,sigmaMetrico:999}},'evidenciaJSON');
+        const omitida=crearDocumentoEvaluacionCCE(fixture({positivoCCI:false}),metadatos());
+        await ok(E,omitida);
+        await no(E,{...omitida,metricas:e.metricas},'evidenciaJSON');
+        console.log('CORRECTO: trazabilidad CCI, PEEC, ETa y evaluaciones versionadas no evaluables');
+        const p = { procedimientoId: ev.procedimientoId, version: 1, evaluacionesIds: [ev._id], numeroMediciones: 2,
             reglasPropuestas: ['1-3s'], metodoSeleccion: 'revision_tecnica', referencia: 'FICTICIA', justificacion: 'Prueba', creadoPor };
         await ok(P, p);
         await no(P, { ...p, reglasPropuestas: [] }, 'reglasPropuestas');
