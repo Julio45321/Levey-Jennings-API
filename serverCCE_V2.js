@@ -32,6 +32,10 @@ function crearAppCCE_V2() {
     app.use('/api/cce/v2/informes', require('./routes/informesPEEC_CCE_V2.routes'));
     app.use('/api/cce/v2/seguimiento', require('./routes/seguimientoPEEC_CCE_V2.routes'));
     app.use('/api/cce/v2/evaluaciones', require('./routes/evaluacionesCCE_V2.routes'));
+    app.use('/api/cce/v2/graficas', require('./routes/graficasDesempenoCCE_V2.routes'));
+    app.use('/api/cce/v2/estrategias', require('./routes/estrategiasCCE_V2.routes'));
+    app.use('/api/cce/v2/acciones-correctivas', require('./routes/accionesCorrectivasCCE_V2.routes'));
+    app.use('/api/cce/v2/desempeno', require('./routes/resumenDesempenoCCE_V2.routes'));
     app.use((req, res) => res.status(404).json({ mensaje: 'Ruta no encontrada.' }));
     app.use((err, req, res, next) => {
         if (res.headersSent) return next(err);

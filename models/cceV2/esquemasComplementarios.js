@@ -62,6 +62,12 @@ const { schema: evaluacion } = require('./evaluacionVersionada');
 
 // Planificacion en CCE: una estrategia autorizada aqui no cambia el CCI.
 const estrategia = new Schema({
+    anteriorId: { type: Schema.Types.ObjectId, default: null, immutable: true },
+    planificacionJSON: { type: String, default: null, immutable: true, maxlength: 2097152 },
+    huellaPlanificacion: { type: String, default: null, immutable: true, match: /^[a-f0-9]{64}$/ },
+    solicitadoRevisionPor: opt(128), fechaSolicitudRevision: fecha(false), motivoSolicitudRevision: opt(1000),
+    motivoAutorizacion: opt(1000), sustituidaPorId: { type: Schema.Types.ObjectId, default: null },
+    sustituidaPorUid: opt(128), motivoSustitucion: opt(1000),
     procedimientoId: id(), version: version(), evaluacionesIds: ids(100),
     numeroMediciones: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
     reglasPropuestas: { type: [String], default: undefined, required: true,
@@ -71,6 +77,15 @@ const estrategia = new Schema({
     autorizadoPor: opt(128), fechaAutorizacion: fecha(false), fechaSustitucion: fecha(false), creadoPor: uid()
 }, opts('cce_v2_estrategias'));
 estrategia.pre('validate', function () {
+    // Los esquemas historicos sin instantanea se conservan solo para compatibilidad de pruebas previas.
+    // El servicio nuevo exige siempre la instantanea y no admite autorizacion de registros legados.
+    if (this.planificacionJSON !== null || this.huellaPlanificacion !== null || this.anteriorId !== null) {
+        try {
+            require('../../utils/propuestasEstrategiaCCE_V2').verificarPropuesta(this.toObject());
+            require('../../utils/revisionEstrategiaCCE_V2').validarEstadoDocumental(this.toObject());
+        }
+        catch (e) { this.invalidate('planificacionJSON', 'Evidencia de propuesta incompatible.'); }
+    }
     const autorizada = ['autorizada', 'sustituida'].includes(this.estado);
     if (autorizada && (!this.autorizadoPor || !this.fechaAutorizacion)) this.invalidate('autorizadoPor', 'Falta autorizacion.');
     if (!autorizada && (this.autorizadoPor !== null || this.fechaAutorizacion !== null)) this.invalidate('autorizadoPor', 'Autorizacion incompatible con el estado.');
@@ -81,6 +96,12 @@ estrategia.index({ procedimientoId: 1, version: 1 }, { unique: true, name: 'estr
 estrategia.index({ procedimientoId: 1 }, { unique: true, partialFilterExpression: { estado: 'autorizada' }, name: 'estrategia_autorizada_unica' });
 
 const accion = new Schema({
+    origenJSON: { type: String, default: null, immutable: true, maxlength: 500000 },
+    huellaOrigen: { type: String, default: null, immutable: true, match: /^[a-f0-9]{64}$/ },
+    versionPlan: { type: Number, default: 0, min: 0, max: 30, validate: Number.isSafeInteger },
+    historialPlan: { type: [String], default: [], validate: v => Array.isArray(v) && v.length <= 30 },
+    versionSeguimiento: { type: Number, default: 0, min: 0, max: 100, validate: Number.isSafeInteger },
+    historialSeguimiento: { type: [String], default: [], validate: v => Array.isArray(v) && v.length <= 100 },
     procedimientoId: id(), resultadoId: id(),
     motivo: t(2000), responsableUid: t(128), fechaApertura: fecha(),
     investigacion: opt(8000), causa: opt(4000), accion: opt(8000), fechaSeguimiento: fecha(false),
@@ -90,7 +111,10 @@ const accion = new Schema({
     cerradoPor: opt(128), fechaCierre: fecha(false), creadoPor: uid()
 }, opts('cce_v2_acciones_correctivas'));
 accion.pre('validate', function () {
-    if (this.fechaSeguimiento && this.fechaSeguimiento < this.fechaApertura) this.invalidate('fechaSeguimiento', 'Anterior a apertura.');
+    if (this.origenJSON !== null || this.huellaOrigen !== null || this.versionPlan !== 0 || this.historialPlan.length !== 0 || this.versionSeguimiento !== 0 || this.historialSeguimiento.length !== 0) {
+        try { require('../../utils/seguimientoAccionesCCE_V2').verificarSeguimiento(this.toObject()); }
+        catch(e) { this.invalidate('origenJSON', 'Evidencia de accion incompatible.'); }
+    } else if (this.fechaSeguimiento && this.fechaSeguimiento < this.fechaApertura) this.invalidate('fechaSeguimiento', 'Anterior a apertura.');
     if (this.eficacia !== 'pendiente' && (!this.evidenciaEficacia || !this.verificadoPor || !this.fechaVerificacion || this.fechaVerificacion < this.fechaApertura))
         this.invalidate('eficacia', 'Falta evidencia de verificacion.');
     if (this.eficacia === 'pendiente' && (this.evidenciaEficacia || this.verificadoPor || this.fechaVerificacion)) this.invalidate('eficacia', 'Verificacion no aplicable.');
