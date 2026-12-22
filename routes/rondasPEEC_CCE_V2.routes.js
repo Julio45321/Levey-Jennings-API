@@ -1,0 +1,10 @@
+'use strict';
+const express = require('express');
+const { rondas } = require('../services/rondasPEEC_CCE_V2.service');
+const router = express.Router();
+router.get('/', async (req, res) => res.json(await rondas.listar(req.query)));
+router.get('/:id', async (req, res) => res.json(await rondas.consultar(req.params.id)));
+router.post('/', async (req, res) => res.status(201).json(await rondas.crear(req.body, req.usuarioFirebase.uid, req.get('Authorization'))));
+router.patch('/:id/plazo', async (req, res) => res.json(await rondas.cambiarPlazo(req.params.id, req.body, req.usuarioFirebase.uid)));
+router.post('/:id/cancelar', async (req, res) => res.json(await rondas.cancelar(req.params.id, req.body, req.usuarioFirebase.uid)));
+module.exports = router;

@@ -1,0 +1,10 @@
+'use strict';
+const express = require('express');
+const { resultados } = require('../services/resultadosPEEC_CCE_V2.service');
+const r = express.Router();
+const auth = req => req.get('Authorization');
+r.get('/muestra/:muestraId', async (req, res) => res.json(await resultados.progreso(req.params.muestraId)));
+r.post('/muestra/:muestraId', async (req, res) => res.status(201).json(await resultados.crear(req.params.muestraId, req.body, req.usuarioFirebase.uid, auth(req))));
+r.get('/:id', async (req, res) => res.json(await resultados.consultar(req.params.id)));
+r.patch('/:id', async (req, res) => res.json(await resultados.editar(req.params.id, req.body, req.usuarioFirebase.uid, auth(req))));
+module.exports = r;

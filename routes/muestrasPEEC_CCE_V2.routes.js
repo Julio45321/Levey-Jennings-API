@@ -1,0 +1,10 @@
+'use strict';
+const express = require('express');
+const s = require('../services/muestrasPEEC_CCE_V2.service');
+const r = express.Router();
+r.get('/ronda/:rondaId', async (req, res) => res.json(await s.listar(req.params.rondaId, req.query)));
+r.post('/ronda/:rondaId', async (req, res) => res.status(201).json(await s.crear(req.params.rondaId, req.body, req.usuarioFirebase.uid)));
+r.get('/:id', async (req, res) => res.json(await s.consultar(req.params.id)));
+r.patch('/:id', async (req, res) => res.json(await s.editar(req.params.id, req.body, req.usuarioFirebase.uid)));
+r.post('/:id/anular', async (req, res) => res.json(await s.anular(req.params.id, req.body, req.usuarioFirebase.uid)));
+module.exports = r;

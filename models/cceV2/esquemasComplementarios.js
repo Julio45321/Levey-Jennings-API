@@ -21,7 +21,8 @@ const filaInforme = new Schema({
     tipoResultado: { type: String, required: true, enum: ['cuantitativo', 'cualitativo'] },
     unidadMedida: opt(80), valorAsignado: numeroOpcional(), desviacionEstandarPEEC: numeroOpcional(),
     resultadoEsperado: opt(200), clasificacionProveedor: opt(200), criterioProveedor: opt(2000),
-    puntajeZProveedor: numeroOpcional()
+    puntajeZProveedor: numeroOpcional(),
+    valorAsignadoOriginal: opt(80), desviacionEstandarPEECOriginal: opt(80), puntajeZProveedorOriginal: opt(80)
 }, sub);
 filaInforme.pre('validate', function () {
     if (this.tipoResultado === 'cuantitativo') {
@@ -32,6 +33,10 @@ filaInforme.pre('validate', function () {
             if (this[campo] !== null) this.invalidate(campo, 'No aplica a cualitativo.');
     }
     if (this.desviacionEstandarPEEC !== null && !(this.desviacionEstandarPEEC > 0)) this.invalidate('desviacionEstandarPEEC', 'DE positiva requerida.');
+    for (const k of ['valorAsignado','desviacionEstandarPEEC','puntajeZProveedor']) {
+        const original = this[k + 'Original'];
+        if (original !== null && (this[k] === null || !/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(original) || Number(original) !== this[k])) this.invalidate(k + 'Original', 'Valor original incompatible.');
+    }
 });
 // Informe transcrito o evidencia externa. No implementa almacenamiento de archivos.
 const informe = new Schema({
@@ -41,7 +46,7 @@ const informe = new Schema({
     filas: { type: [filaInforme], required: true, default: undefined,
         validate: v => Array.isArray(v) && v.length > 0 && v.length <= 500 && v.every(x => x && x.resultadoId) && new Set(v.map(x => String(x.resultadoId))).size === v.length },
     origen: { type: String, enum: ['captura_manual', 'transcripcion_pdf', 'transcripcion_excel'], required: true },
-    referenciaDocumento: opt(500), observaciones: opt(5000), creadoPor: uid()
+    referenciaDocumento: opt(500), observaciones: opt(5000), motivoCorreccion: opt(1000), creadoPor: uid()
 }, opts('cce_v2_informes'));
 informe.pre('validate', function () {
     if ((this.version === 1 && this.anteriorId) || (this.version > 1 && !this.anteriorId) || this._id.equals(this.anteriorId))
