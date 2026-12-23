@@ -22,7 +22,7 @@ function coincide(doc, esperado) {
 }
 function comprobarEntorno() {
   const base = validarEntornoCCI_V2();
-  if (base !== 'cci_v2_integracion_test' || mongoose.connection.readyState !== 1 || mongoose.connection.name !== base) {
+  if (mongoose.connection.readyState !== 1 || mongoose.connection.name !== base) {
     throw errorRegistroL4(403, 'Base no autorizada.', 'BASE_NO_AUTORIZADA');
   }
 }

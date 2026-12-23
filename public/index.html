@@ -3,12 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="qc-auth-mode" content="basic" />
+    <meta name="cci-entorno" content="pruebas" />
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
     <title>Sistema de Control de Calidad</title>
 
-    <link rel="stylesheet" href="estilos.css?v=b250p1" />
+    <link rel="stylesheet" href="estilos.css?v=b250p2" />
   <style>
 #qc-login[hidden], #qc-contenido[hidden], #qc-salir[hidden] { display:none!important; }
 #qc-salir { margin:12px; }
@@ -99,7 +100,7 @@
         </div>
         <p id="contextoCapturaV2"></p>
         <div class="cci-capture-actions"><strong>Acciones del equipo</strong><button type="button" id="finalizarMaterialV2" disabled>Finalizar vial o lote</button><button type="button" id="abrirCalibracionV2" aria-haspopup="dialog" aria-controls="calibracionV2">Registrar uso de calibrador</button></div>
-        <div class="cci-capture-columns"><section class="cci-capture-pane"><h3>Materiales por nivel</h3><div id="pestanasNivelV2" class="cci-level-tabs" role="group" aria-label="Nivel de control"></div><select id="nivelV2" required hidden aria-label="Nivel de control"></select>
+        <div class="cci-capture-columns"><section class="cci-capture-pane"><h3>Introducción de datos de material de prueba</h3><div id="pestanasNivelV2" class="cci-level-tabs" role="group" aria-label="Nivel de control"></div><select id="nivelV2" required hidden aria-label="Nivel de control"></select>
         <div class="cci-modos-material"><button type="button" id="dianaNuevaV2">＋ Parámetros DIANA nuevos</button><button type="button" id="buscarLoteV2">⌕ Buscar lote registrado</button></div>
         <p id="avisoLoteV2" role="status"></p><section class="cci-diana-panel" aria-labelledby="tituloDianaV2"><h3 id="tituloDianaV2" class="cci-visually-hidden">Materiales del nivel seleccionado</h3><div id="parametrosDianaV2"></div></section></section>
         <section class="cci-capture-pane"><div class="cci-capture-heading"><h3>Resultados de control</h3><span id="unidadCapturaV2"></span></div><div id="nivelesCapturaV2"></div><p class="cci-capture-note">ⓘ La cantidad permanece fija durante el ciclo estadístico activo.</p></section></div>
@@ -163,5 +164,5 @@
 </div>
 <script src="firebase-web.bundle.js"></script>
 <script src="autenticacion.js?v=b21"></script>
-<script src="app.js?v=b250p1"></script>
+<script src="app.js?v=b250p3b"></script>
 </body></html>

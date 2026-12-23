@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { validarEntornoCCI_V2 } = require("../config/entornoCCI_V2");
 const Departamento = require("../models/departamento");
 const Ubicacion = require("../models/ubicacion");
 
@@ -7,8 +8,11 @@ function errorServicio(status, mensaje) {
 }
 
 function verificarEntorno() {
+    let base;
+    try { base = validarEntornoCCI_V2(); }
+    catch { throw errorServicio(503, "Entorno CCI V2 no disponible."); }
     if (mongoose.connection.readyState !== 1 ||
-        mongoose.connection.name !== "cci_v2_integracion_test") {
+        mongoose.connection.name !== base) {
         throw errorServicio(503, "Base de datos CCI V2 no disponible.");
     }
 }

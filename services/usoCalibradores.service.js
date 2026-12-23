@@ -5,7 +5,7 @@ const Equipo = require('../models/equipo');
 const Analito = require('../models/analito');
 const CatalogoCalibrador = require('../models/catalogoCalibrador');
 const UsoCalibrador = require('../models/usoCalibrador');
-const { validarEntornoCCI_V2 } = require('../config/entornoCCI_V2');
+const { validarEntornoCCI_V2, BASE_CCI_REAL } = require('../config/entornoCCI_V2');
 
 function errorServicio(status, mensaje) {
     return Object.assign(new Error(mensaje), { status });
@@ -80,12 +80,43 @@ async function crearCalibrador({ departamentoId, nombre }, uid) {
     if (!departamento) throw errorServicio(404, 'Departamento no encontrado o inactivo.');
 
     try {
+        // Reactivar el mismo documento para no duplicar el nombre ni perder su identidad.
+        const recuperado = await CatalogoCalibrador.findOneAndUpdate(
+            { departamentoId, nombre: nombre.trim(), activo: false },
+            { $set: { activo: true, actualizadoPor: uid } },
+            { new: true, runValidators: true, collation: { locale: 'es', strength: 2 } }
+        ).lean();
+        if (recuperado) return recuperado;
         const calibrador = await CatalogoCalibrador.create({
             departamentoId,
             nombre: nombre.trim(),
             creadoPor: uid
         });
         return calibrador.toObject();
+    } catch (error) {
+        throw traducirError(error);
+    }
+}
+
+// Retiro lógico: no se modifican ni eliminan los usos históricos.
+async function desactivarCalibrador({ departamentoId, calibradorId }, uid) {
+    verificarEntorno();
+    validarId(departamentoId, 'Departamento');
+    validarId(calibradorId, 'Calibrador');
+    uid = validarUid(uid);
+    const departamento = await Departamento.findOne({ _id: departamentoId, activo: true }).lean();
+    if (!departamento) throw errorServicio(404, 'Departamento no encontrado o inactivo.');
+    try {
+        const filtro = { _id: calibradorId, departamentoId };
+        const retirado = await CatalogoCalibrador.findOneAndUpdate(
+            { ...filtro, activo: true },
+            { $set: { activo: false, actualizadoPor: uid } },
+            { new: true, runValidators: true }
+        ).lean();
+        if (retirado) return retirado;
+        const existente = await CatalogoCalibrador.findOne({ ...filtro, activo: false }).lean();
+        if (existente) return existente;
+        throw errorServicio(404, 'Calibrador no encontrado en este departamento.');
     } catch (error) {
         throw traducirError(error);
     }
@@ -107,6 +138,10 @@ async function registrarUsoCalibrador({
     uid = validarUid(uid);
 
     const fecha = fechaUTC(fechaUso);
+    if (mongoose.connection.name === BASE_CCI_REAL &&
+        fechaUso !== require('../utils/fechasLaboratorio').obtenerFechaLaboratorio(new Date())) {
+        throw errorServicio(409, 'En el entorno real solo se registra el uso de calibrador de la jornada actual.');
+    }
     if (!Array.isArray(calibradorIds) || calibradorIds.length < 1 || calibradorIds.length > 20) {
         throw errorServicio(400, 'Selecciona entre uno y veinte calibradores.');
     }
@@ -220,6 +255,7 @@ async function listarUsosCalibrador({ departamentoId, analitoId, equipoId, desde
 module.exports = {
     listarCalibradores,
     crearCalibrador,
+    desactivarCalibrador,
     registrarUsoCalibrador,
     listarUsosCalibrador
 };

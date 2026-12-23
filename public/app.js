@@ -2,6 +2,22 @@
 (() => {
   // catalogos reales de solo lectura durante la integracion
   const el = id => document.getElementById(id);
+  const modalidadCCI = document.querySelector('meta[name="cci-entorno"]')?.content;
+  const realLectura = modalidadCCI === "real-lectura";
+  const realCaptura = modalidadCCI === "real-captura";
+  const realCCI = realLectura || realCaptura;
+  function comprobarEstadoCCI(estado, requiereEscritura = false){
+    if(realCCI){
+      if(estado.estado!=="operativo"||estado.modoPruebas!==false||
+         estado.baseDatos!=="cci_v2_laboratorio_real"||estado.entorno!==modalidadCCI||
+         estado.escriturasHabilitadas!==realCaptura||estado.mongoDBConectado!==true||
+         !/^\d{4}-\d{2}-\d{2}$/.test(estado.fechaLaboratorio)||
+         (requiereEscritura&&!realCaptura))throw new Error("No se pudo comprobar el entorno real autorizado.");
+      return;
+    }
+    if(estado.modoPruebas!==true||estado.baseDatos!=="cci_v2_integracion_test"||
+       estado.mongoDBConectado!==true||estado.estado!=="operativo")throw new Error("Solo se admite la base de pruebas configurada.");
+  }
   const selector = el("departamentoV2");
   const ubicacionPrincipal = el("ubicacionV2");
   const ubicaciones = [], departamentos = [], equipos = [], analitos = [];
@@ -13,6 +29,11 @@
     estadoCatalogos = "cargando";
     presentar();
     try {
+      if(realCCI){
+        const estado = await apiCaptura("/api/sistema/estado");
+        comprobarEstadoCCI(estado);
+        calendarioPrueba.value=fechaRealPrueba=estado.fechaLaboratorio;
+      }
       const datos = await Promise.all(["ubicaciones","departamentos","equipos","analitos"].map(async nombre=>{
         const respuesta = await window.ControlCalidadAuth.fetchAutenticado(`/api/${nombre}${nombre==="analitos"?"?incluirInactivos=true":""}`);
         if(!respuesta.ok) throw new Error(`No se pudo consultar ${nombre} (HTTP ${respuesta.status}).`);
@@ -55,8 +76,12 @@
   let consultaJornada = 0;
   let fechaRealPrueba = "";
   const calendarioPrueba = el("fechaPruebaV2");
-  calendarioPrueba.addEventListener("change",()=>{presentar();el("mensajeV2").querySelector("button")?.click();});
-  function cabeceraFechaPrueba(){return calendarioPrueba.value ? {"X-CCI-Fecha-Prueba":calendarioPrueba.value} : {};}
+  if(realCCI){
+    calendarioPrueba.disabled=true;
+    calendarioPrueba.readOnly=true;
+    calendarioPrueba.setAttribute("aria-label","Fecha real de la jornada");
+  }else calendarioPrueba.addEventListener("change",()=>{presentar();el("mensajeV2").querySelector("button")?.click();});
+  function cabeceraFechaPrueba(){return !realCCI && calendarioPrueba.value ? {"X-CCI-Fecha-Prueba":calendarioPrueba.value} : {};}
 
   // conservar la imagen original y revelar los datos solo al tocar una marca negra
   let leyendaCalActiva=null;
@@ -200,14 +225,18 @@
     actualizarResumenJornada(null);
     el("fechaV2").textContent = "—";
     function aviso(texto){const c=cuerpo.insertRow().insertCell();c.colSpan=8;c.textContent=texto;mensaje.textContent=texto;}
-    if(estadoCatalogos!=="listo" || !departamento){aviso("Selecciona una ubicación y departamento disponibles.");return;}
+    if(realLectura && estadoCatalogos==="listo"){aviso("Base real conectada · Solo lectura. No se pueden abrir jornadas ni registrar datos todavía.");return;}
+    if(estadoCatalogos!=="listo" || !departamento){aviso(realCaptura&&estadoCatalogos==="listo"?"Base real conectada. Registra o selecciona un laboratorio y departamento.":"Selecciona una ubicación y departamento disponibles.");return;}
     const boton = document.createElement("button");
     boton.type="button";boton.textContent="Abrir o recuperar jornada";
     mensaje.replaceChildren(boton);
     boton.addEventListener("click",async()=>{
       boton.disabled=true;
       try {
-        if(!fechaRealPrueba){const f=await apiCaptura("/api/control/jornadas/fecha-prueba");fechaRealPrueba=f.fecha;if(!calendarioPrueba.value)calendarioPrueba.value=f.fecha;}
+        if(realCaptura){
+          const estado=await apiCaptura("/api/sistema/estado");comprobarEstadoCCI(estado,true);
+          calendarioPrueba.value=fechaRealPrueba=estado.fechaLaboratorio;
+        }else if(!fechaRealPrueba){const f=await apiCaptura("/api/control/jornadas/fecha-prueba");fechaRealPrueba=f.fecha;if(!calendarioPrueba.value)calendarioPrueba.value=f.fecha;}
         if(turno!==consultaJornada)return;
         const r=await window.ControlCalidadAuth.fetchAutenticado("/api/control/jornadas/abrir",{method:"POST",headers:{"Content-Type":"application/json",...cabeceraFechaPrueba()},body:JSON.stringify({departamentoId:departamento.id})});
         const datos=await r.json();
@@ -261,8 +290,13 @@
   const formCat=el("catalogoFormV2"), modalU=el("ubicacionModalV2");
   function entrada(padre,nombre,titulo,tipo="input"){const l=document.createElement("label");l.textContent=titulo;const x=document.createElement(tipo);x.name=nombre;x.required=true;if(tipo==="input")x.maxLength=100;l.append(x);padre.append(l);return x;}
   function mostrarCatalogo(){
+    if(realLectura){
+      vistaCatalogo=false;
+      el("catalogoNuevoV2").disabled=true;
+      el("catalogoMensajeV2").textContent="Base real en solo lectura. Altas y modificaciones deshabilitadas.";
+    }
     const singular={departamentos:"departamento",equipos:"equipo",analitos:"analito"}[catalogo];
-    el("catalogoTituloV2").textContent=`Nuevo ${singular}`;el("catalogoNuevoV2").textContent=`+ Nuevo ${singular}`;el("catalogoGuardarV2").textContent=`Guardar ${singular}`;el("catalogoGuardarV2").disabled=guardandoDepartamento||estadoCatalogos!=="listo"||!ubicaciones.length;el("catalogoListaV2").textContent=`${catalogo[0].toUpperCase()+catalogo.slice(1)} registrados`;
+    el("catalogoTituloV2").textContent=`Nuevo ${singular}`;el("catalogoNuevoV2").textContent=`+ Nuevo ${singular}`;el("catalogoGuardarV2").textContent=`Guardar ${singular}`;el("catalogoGuardarV2").disabled=realLectura||guardandoDepartamento||estadoCatalogos!=="listo"||!ubicaciones.length;el("catalogoListaV2").textContent=`${catalogo[0].toUpperCase()+catalogo.slice(1)} registrados`;
     document.querySelectorAll("[data-catalogo]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.catalogo===catalogo)));
     const p=el("catalogoCamposV2");p.dataset.tipo=catalogo;p.replaceChildren();entrada(p,"nombre",`Nombre del ${singular}`);
     {const codigo=entrada(p,"codigo",`Código único del ${singular}`);codigo.maxLength=30;codigo.pattern="[A-Za-z0-9_\\-]+";}
@@ -302,7 +336,7 @@
       const filas=(catalogo==="departamentos"?departamentos:catalogo==="equipos"?equipos:analitos).filter(x=>x.u===u.value&&(!d?.value||x.d===d.value)&&(inactivos.checked||x.activo!==false)&&normal(`${x.nombre} ${x.codigo||""}`).includes(normal(q.value)));
       for(const x of filas){const r=body.insertRow();const vs=catalogo==="departamentos"?[x.nombre,x.codigo,nombreU(x.u)]:catalogo==="equipos"?[x.nombre,x.codigo,x.serie,x.modelo,x.marca,depNombre(x.d),nombreU(x.u)]:[x.nombre,x.codigo,x.unidad,equipos.find(e=>e.id===x.e)?.nombre,depNombre(x.d),nombreU(x.u)];for(const v of vs)r.insertCell().textContent=v??"—";
         const estado=document.createElement("span");estado.className="cci-cat-status "+(x.activo===false?"inactivo":x.activo===true?"activo":"");estado.textContent=x.activo===false?"Inactivo":x.activo===true?"✓ Activo":"Sin dato";r.insertCell().append(estado);
-        const c=r.insertCell();if(catalogo==="analitos"&&x.activo!==false){for(const [texto,accion] of [["✎ Editar",()=>editarAnalito(x)],["Desactivar",()=>eliminarAnalito(x)]]){const b=document.createElement("button");b.type="button";b.className="cci-cat-edit";b.textContent=texto;b.addEventListener("click",accion);c.append(b);}}else c.textContent="—";
+        const c=r.insertCell();if(!realLectura&&catalogo==="analitos"&&x.activo!==false){for(const [texto,accion] of [["✎ Editar",()=>editarAnalito(x)],["Desactivar",()=>eliminarAnalito(x)]]){const b=document.createElement("button");b.type="button";b.className="cci-cat-edit";b.textContent=texto;b.addEventListener("click",accion);c.append(b);}}else c.textContent="—";
       }
       if(!filas.length){const c=body.insertRow().insertCell();c.colSpan=titulos.length;c.textContent="No hay registros.";}el("catalogoTotalV2").textContent=`${filas.length} ${catalogo}`;
     }
@@ -403,7 +437,7 @@
   });
   for(const id of ["ubicacionXV2","ubicacionCancelarV2"])el(id).addEventListener("click",()=>modalU.close());
   document.querySelectorAll("[data-catalogo]").forEach(b=>b.addEventListener("click",()=>{if(guardandoDepartamento)return;vistaCatalogo=false;catalogo=b.dataset.catalogo;el("catalogoMensajeV2").textContent="";mostrarCatalogo();}));
-    el("catalogoNuevoV2").addEventListener("click",()=>{if(guardandoDepartamento)return;vistaCatalogo=true;mostrarCatalogo();el("catalogoMensajeV2").textContent="";});
+    el("catalogoNuevoV2").addEventListener("click",()=>{if(realLectura||guardandoDepartamento)return;vistaCatalogo=true;mostrarCatalogo();el("catalogoMensajeV2").textContent="";});
   for(const id of ["catalogoCancelarV2","catalogoVolverV2"])el(id).addEventListener("click",()=>{if(guardandoDepartamento)return;vistaCatalogo=false;mostrarCatalogo();el("catalogoMensajeV2").textContent="";});
   function navegar(config){historialV2.reiniciar();el("historialPanelV2").hidden=true;el("historialNavV2").removeAttribute("aria-current");el("configPanelV2").hidden=!config;el("registroPanelV2").hidden=config;ubicacionPrincipal.hidden=config;selector.hidden=config;el("configNavV2").setAttribute("aria-pressed",String(config));if(config){vistaCatalogo=false;el("registroNavV2").removeAttribute("aria-current");mostrarCatalogo();}else{el("registroNavV2").setAttribute("aria-current","page");actualizarPrincipal();}}
   el("configNavV2").addEventListener("click",()=>navegar(true));el("registroNavV2").addEventListener("click",ev=>{ev.preventDefault();navegar(false);});
@@ -454,9 +488,9 @@
     const previo=anteriores.get(nivelVisible), panel=el("parametrosDianaV2"), mediciones=el("nivelesCapturaV2"); panel.replaceChildren(); mediciones.replaceChildren();
     el("avisoLoteV2").textContent=previo?.materiales?"Materiales recuperados de la última corrida. Revisa los datos antes de guardar.":"Introduce los materiales de este nivel.";
     const disponibles=Object.keys(tipos).filter(t=>previo?.materiales?.[t]&&!previo.finalizados.includes(t));
-    for(const [i,tipo] of Object.keys(tipos).entries()) {
+    for(const [i,tipo] of ["calibrador","control","reactivo"].entries()) {
       const grupo=document.createElement("details"), titulo=document.createElement("summary"), cuerpo=document.createElement("div"), grid=document.createElement("div");
-      grupo.className="cci-material-card";grupo.open=tipo==="control";titulo.textContent=`${i+1}. ${tipos[tipo]}`;cuerpo.className="cci-material-body";grid.className="cci-diana-campos";grupo.append(titulo,cuerpo);cuerpo.append(grid);panel.append(grupo);
+      grupo.className="cci-material-card";grupo.open=tipo==="calibrador";titulo.textContent=`${i+1}. ${tipos[tipo]}`;cuerpo.className="cci-material-body";grid.className="cci-diana-campos";grupo.append(titulo,cuerpo);cuerpo.append(grid);panel.append(grupo);
       const campos=camposMaterial[tipo];
       for(const [k,texto,t] of campos.filter(([k])=>tipo!=="control"||!["minimo","media","maximo"].includes(k))) campo(grid,k==="fechaCaducidad"?"Fecha de caducidad":tipo==="control"&&k==="lote"?"Lote del material de control":texto,`${tipo}_${k}`,t,b.materiales[tipo][k]);
       if(tipo==="control") {const nivel=document.createElement("label");nivel.textContent="Nivel";const dato=document.createElement("input");dato.readOnly=true;dato.value=nivelSelect.selectedOptions[0].textContent;nivel.append(dato);grid.insertBefore(nivel,grid.lastElementChild);const h=document.createElement("h4"), d=document.createElement("div");h.textContent="Parámetros DIANA";d.className="cci-diana-triple";cuerpo.append(h,d);for(const [k,texto,t] of campos.slice(3))campo(d,texto,`${tipo}_${k}`,t,b.materiales[tipo][k]);}
@@ -491,7 +525,7 @@
     const nuevo = el("calNuevoV2"), texto = el("calTextoV2"), agregar = el("calAgregarV2");
     const confirmar=el("calConfirmarV2"), cancelar=el("calCancelarV2");
     const opcionesCal = catalogo.map(c=>({id:idCal(c),nombre:c.nombre}));
-    let actual = null, ocupado=false, incierto=false, mensaje="";
+    let actual = null, porRetirar=null, ocupado=false, incierto=false, mensaje="";
     el("calDepartamentoV2").textContent = departamento;
     el("calEquipoV2").textContent = equipo;
     el("calFechaV2").textContent = fecha;
@@ -534,6 +568,7 @@
       if (!actual) return;
       const fila = actual;
       actual = null;
+      porRetirar = null;
       fila.boton.setAttribute("aria-expanded", "false");
       menu.hidden = true;
       texto.value = "";
@@ -576,13 +611,16 @@
       const fila = actual, lista = el("calOpcionesV2");
       lista.replaceChildren();
       if(!fila)return;
-      if(!opcionesCal.length)nodo("p","No hay calibradores. Agrega uno al catálogo.",lista);
-      opcionesCal.forEach(({nombre}, indice) => {
-        const etiqueta = nodo("label", undefined, lista);
+      if(!opcionesCal.some(c=>!c.retirado))nodo("p","No hay calibradores. Agrega uno al catálogo.",lista);
+      opcionesCal.forEach(({nombre,retirado}, indice) => {
+        if(retirado)return;
+        const renglon = nodo("div", undefined, lista);
+        renglon.className="cal-opcion-catalogo";
+        const etiqueta = nodo("label", undefined, renglon);
         const check = nodo("input", undefined, etiqueta);
         check.type = "checkbox";
         check.checked = fila.usados.has(indice);
-        check.disabled=ocupado;
+        check.disabled=ocupado||incierto;
         etiqueta.append(nombre);
         check.onchange = () => {
           if(check.checked && fila.usados.size>=20){check.checked=false;mensaje="Máximo 20 calibradores por analito.";resumir();return;}
@@ -592,9 +630,38 @@
           pintarEtiquetas(fila);
           colocar();
         };
+        check.dataset.indiceCal=String(indice);
+        const eliminar=nodo("button",undefined,renglon);
+        eliminar.type="button";
+        eliminar.className="cal-eliminar-catalogo";
+        eliminar.disabled=ocupado||incierto;
+        eliminar.title="Eliminar "+nombre+" del catálogo";
+        eliminar.setAttribute("aria-label",eliminar.title);
+        eliminar.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>';
+        eliminar.onclick=()=>{
+          if(ocupado||incierto)return;
+          porRetirar=indice;pintarOpciones();
+          lista.querySelector(".cal-cancelar-retiro")?.focus({preventScroll:true});
+        };
+        if(porRetirar===indice){
+          const aviso=nodo("div",undefined,lista);
+          aviso.className="cal-confirmar-retiro";
+          aviso.setAttribute("role","group");
+          aviso.setAttribute("aria-label","Confirmar eliminación del catálogo");
+          nodo("p",`¿Eliminar «${nombre}» del catálogo? Se quitará de la lista del departamento. Los usos registrados se conservarán.`,aviso);
+          const acciones=nodo("div",undefined,aviso);
+          const volver=nodo("button","Cancelar",acciones);
+          volver.type="button";volver.className="cal-cancelar-retiro";
+          volver.onclick=()=>{porRetirar=null;pintarOpciones();lista.querySelector(`input[data-indice-cal="${indice}"]`)?.focus();};
+          const aceptar=nodo("button","Eliminar",acciones);
+          aceptar.type="button";aceptar.className="cal-aceptar-retiro";
+          aceptar.onclick=()=>retirarCalibrador(indice);
+          volver.disabled=aceptar.disabled=ocupado||incierto;
+        }
       });
       nuevo.hidden = true;
       agregar.hidden = false;
+      agregar.disabled=ocupado||incierto;
       texto.value = "";
       colocar();
     }
@@ -662,29 +729,73 @@
       ocupado=valor;
       buscar.disabled=cancelar.disabled=agregar.disabled=texto.disabled=el("calIncluirV2").disabled=el("calListoV2").disabled=valor;
       filas.forEach(presentarFila);
-      el("calOpcionesV2").querySelectorAll("input").forEach(n=>n.disabled=valor);
+      el("calOpcionesV2").querySelectorAll("input,button").forEach(n=>n.disabled=valor||incierto);
+      if(incierto)agregar.disabled=texto.disabled=el("calIncluirV2").disabled=true;
       resumir();
     }
 
+    function incorporarCalibrador(c){
+      if(!/^[a-f0-9]{24}$/i.test(idCal(c))||typeof c?.nombre!=="string"||!c.nombre.trim()||c.activo!==true)throw new Error("Respuesta inválida del catálogo.");
+      const opcion={id:idCal(c),nombre:c.nombre};
+      const indice=opcionesCal.findIndex(x=>x.id===opcion.id);
+      if(indice<0)return opcionesCal.push(opcion)-1;
+      opcionesCal[indice]=opcion;
+      return indice;
+    }
+
+    async function retirarCalibrador(indice){
+      if(ocupado||incierto||!actual||porRetirar!==indice||opcionesCal[indice]?.retirado)return;
+      const opcion=opcionesCal[indice], fila=actual;
+      let retirado=false;
+      mensaje="Retirando calibrador del catálogo…";bloquearModal(true);
+      try{
+        const d=await apiCaptura(`${apiCal}/calibradores/${encodeURIComponent(opcion.id)}/estado`,"PATCH",{departamentoId,activo:false});
+        if(idCal(d.calibrador)!==opcion.id||d.calibrador?.activo!==false)throw new Error("Respuesta inválida del catálogo.");
+        retirado=true;
+      }catch(e){
+        // Comprobar el estado sin repetir una escritura de resultado incierto.
+        try{
+          const d=await apiCaptura(`${apiCal}/calibradores/${departamentoId}`);
+          if(!Array.isArray(d.calibradores)||d.calibradores.some(c=>!/^([a-f0-9]{24})$/i.test(idCal(c))||c.activo!==true))throw new Error("Catálogo inválido.");
+          retirado=!d.calibradores.some(c=>idCal(c)===opcion.id);
+          if(!retirado)mensaje=e.message+" El calibrador sigue disponible.";
+        }catch{incierto=true;mensaje="No se pudo comprobar el retiro.";}
+      }finally{
+        if(!sesion.signal.aborted){
+          if(retirado){
+            opcion.retirado=true;
+            // Conservar índices estables y usos históricos; quitar solo selecciones pendientes.
+            filas.filter(f=>!f.guardado).forEach(f=>f.usados.delete(indice));
+            mensaje="Calibrador eliminado del catálogo. Usos registrados conservados.";
+          }
+          porRetirar=null;
+          bloquearModal(false);
+          if(actual===fila){
+            pintarOpciones();
+            (el("calOpcionesV2").querySelector("input:not(:disabled)")||(!agregar.disabled?agregar:el("calListoV2"))).focus({preventScroll:true});
+          }
+        }
+      }
+    }
+
     async function incluir() {
-      if(ocupado||!actual)return;
+      if(ocupado||incierto||!actual)return;
       const nombre=texto.value.trim(), fila=actual;
       if(nombre.length<2||nombre.length>150){mensaje="Introduce un nombre de 2 a 150 caracteres.";resumir();return texto.focus();}
       if(fila.usados.size>=20){mensaje="Máximo 20 calibradores por analito.";return resumir();}
-      let indice = opcionesCal.findIndex(x => normal(x.nombre) === normal(nombre));
+      let indice = opcionesCal.findIndex(x => !x.retirado && normal(x.nombre) === normal(nombre));
       if (indice < 0) {
         mensaje="Guardando calibrador en el catálogo…";bloquearModal(true);
         try{
           const d=await apiCaptura(`${apiCal}/calibradores`,"POST",{departamentoId,nombre});
           const c=d.calibrador;
-          if(!/^[a-f0-9]{24}$/i.test(idCal(c))||!c?.nombre)throw new Error("Respuesta inválida del catálogo.");
-          indice=opcionesCal.push({id:idCal(c),nombre:c.nombre})-1;
+          indice=incorporarCalibrador(c);
         }catch(e){
           // recuperar el catalogo si la respuesta de creacion fue incierta
           try{
             const d=await apiCaptura(`${apiCal}/calibradores/${departamentoId}`);
             const c=d.calibradores?.find(x=>normal(x.nombre)===normal(nombre));
-            if(c)indice=opcionesCal.push({id:idCal(c),nombre:c.nombre})-1;
+            if(c)indice=incorporarCalibrador(c);
           }catch{}
           if(indice<0){mensaje=e.message+" Consulta el catálogo antes de repetir.";return;}
         }finally{bloquearModal(false);}
@@ -694,12 +805,12 @@
       pintarEtiquetas(fila);
       if(actual===fila){
         pintarOpciones();
-        el("calOpcionesV2").querySelectorAll("input")[indice]?.focus();
+        el("calOpcionesV2").querySelector(`input[data-indice-cal="${indice}"]`)?.focus();
       }
     }
 
     async function guardarUsos(){
-      if(ocupado||confirmar.disabled)return;
+      if(ocupado||incierto||confirmar.disabled)return;
       const seleccion=filas.filter(f=>f.marca.checked&&!f.guardado);
       if(!seleccion.length||seleccion.some(f=>!f.usados.size||f.usados.size>20))return;
       cerrarMenu(false);
@@ -735,6 +846,8 @@
     escuchar(buscar, "input", filtrar);
     escuchar(el("calListoV2"), "click", () => cerrarMenu());
     escuchar(agregar, "click", () => {
+      if(ocupado||incierto)return;
+      porRetirar=null;pintarOpciones();
       agregar.hidden = true;
       nuevo.hidden = false;
       colocar();
@@ -831,7 +944,7 @@
       controles.push({nivelControl:nivel,loteControl:m.control.lote,cantidadMediciones:valores.length});materialesPorNivel.push(m);valores.forEach((v,i)=>mediciones.push({nivelControl:nivel,numeroMedicion:i+1,valor:Number(v)}));
     }
     if(!controles.length){error.textContent="Introduce al menos una medición.";return;}const {a,j}=capturaReal;bloquear(true);
-    try{const estado=await apiCaptura("/api/sistema/estado");if(!estado.modoPruebas||estado.baseDatos!=="cci_v2_integracion_test")throw new Error("Solo se admite la base de pruebas.");const resultado=await apiCaptura(`/api/control/jornadas/${j._id}/capturar`,"POST",{analitoId:String(a.analitoId),controles,materialesPorNivel,mediciones});dialogo.close();presentar();const mensaje=el("mensajeV2");const activados=(resultado.seguimientoIniciado||[]).map(n=>n.nivelControl);mensaje.prepend(document.createTextNode(`Captura registrada. Corrida: ${resultado.corridaId}. ${activados.length?`Parámetros propios activados automáticamente: ${activados.join(", ")}. `:""}`));mensaje.querySelector("button")?.click();}catch(e){error.textContent=e.message+" Si hubo un fallo de conexión, recupera la jornada antes de repetir.";}finally{bloquear(false);}
+    try{const estado=await apiCaptura("/api/sistema/estado");comprobarEstadoCCI(estado,true);const resultado=await apiCaptura(`/api/control/jornadas/${j._id}/capturar`,"POST",{analitoId:String(a.analitoId),controles,materialesPorNivel,mediciones});dialogo.close();presentar();const mensaje=el("mensajeV2");const activados=(resultado.seguimientoIniciado||[]).map(n=>n.nivelControl);mensaje.prepend(document.createTextNode(`Captura registrada. Corrida: ${resultado.corridaId}. ${activados.length?`Parámetros propios activados automáticamente: ${activados.join(", ")}. `:""}`));mensaje.querySelector("button")?.click();}catch(e){error.textContent=e.message+" Si hubo un fallo de conexión, recupera la jornada antes de repetir.";}finally{bloquear(false);}
   });
   function nodo(tag,texto,padre){const n=document.createElement(tag);if(texto!==undefined)n.textContent=texto;if(padre)padre.append(n);return n;}
 

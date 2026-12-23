@@ -1,5 +1,11 @@
 const grubbsIdentidadV2 = require("./utils/grubbsIdentidadCCI_V2");
 require("dotenv").config({ quiet: true });
+const mongoose = require("mongoose");
+if (["real","real-captura"].includes(process.env.CCI_V2_MODO)) {
+  mongoose.set("autoCreate", false);
+  mongoose.set("autoIndex", false);
+  mongoose.set("bufferCommands", false);
+}
 
 const express = require("express");
 const app = express();
@@ -7,7 +13,8 @@ const app = express();
 // proteger las solicitudes antes de procesar datos o servir archivos
 const { validarAccesoFirebaseDemo, autenticarFirebaseDemo } = require("./middleware/autenticacionFirebase");
 const path = require("node:path");
-const { BASE_CCI_V2, validarEntornoCCI_V2 } = require("./config/entornoCCI_V2");
+const { politicaLecturaReal } = require("./config/politicaLecturaCCIReal");
+const { BASE_CCI_V2, BASE_CCI_REAL, validarEntornoCCI_V2, escriturasRealesHabilitadas, esRenderReal } = require("./config/entornoCCI_V2");
 
 // seleccionar una modalidad sin permitir acceso alternativo en demo firebase
 function validarModalidadAcceso() {
@@ -29,9 +36,10 @@ const recursosDemo = new Map([
 ]);
 
 app.use((req, res, next) => {
-  let modalidad;
+  let modalidad, base;
   try {
     modalidad = validarModalidadAcceso();
+    base = validarEntornoCCI_V2();
   } catch {
     return res.status(503).set("Cache-Control", "no-store").json({ mensaje: "Demostracion no disponible." });
   }
@@ -39,7 +47,13 @@ app.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   res.set("X-Content-Type-Options", "nosniff");
   res.set("Referrer-Policy", "no-referrer");
- res.set("Content-Security-Policy", "frame-ancestors 'self' http://localhost:8101 https://localhost");
+  res.set("Content-Security-Policy", base === BASE_CCI_REAL ? "frame-ancestors 'none'" : "frame-ancestors 'self' http://localhost:8101 https://localhost");
+  // Salud publica minima para Render. Nunca incluye estado interno, datos ni identidad.
+  if (base === BASE_CCI_REAL && esRenderReal() && req.path === "/salud-cci-real" &&
+      ["GET", "HEAD"].includes(req.method)) {
+    const disponible = mongoose.connection.readyState === 1 && mongoose.connection.name === BASE_CCI_REAL;
+    return res.status(disponible ? 200 : 503).type("text").send(disponible ? "OK" : "NO DISPONIBLE");
+  }
   const archivo = recursosDemo.get(req.path);
   if (archivo && ["GET", "HEAD"].includes(req.method)) {
     // indicar la modalidad firebase en el documento servido
@@ -47,7 +61,13 @@ app.use((req, res, next) => {
       return require("node:fs").readFile(path.join(__dirname, "public", archivo), "utf8", (error, html) => {
         const marca = '<meta name="qc-auth-mode" content="basic" />';
         if (error || !html.includes(marca)) return res.status(503).end();
-        return res.type("html").send(html.replace(marca, '<meta name="qc-auth-mode" content="firebase" />'));
+        let salida = html.replace(marca, '<meta name="qc-auth-mode" content="firebase" />');
+        if (base === BASE_CCI_REAL) {
+          const etiqueta = '<meta name="cci-entorno" content="pruebas" />';
+          if (!salida.includes(etiqueta)) return res.status(503).end();
+          salida = salida.replace(etiqueta, escriturasRealesHabilitadas() ? '<meta name="cci-entorno" content="real-captura" />' : '<meta name="cci-entorno" content="real-lectura" />');
+        }
+        return res.type("html").send(salida);
       });
     }
     return res.sendFile(archivo, { root: path.join(__dirname, "public"), cacheControl: false, dotfiles: "deny" }, error => {
@@ -55,7 +75,10 @@ app.use((req, res, next) => {
       else if (error) next(error);
     });
   }
-  return autenticarFirebaseDemo(req, res, next);
+  return autenticarFirebaseDemo(req, res, () => {
+    if (base === BASE_CCI_REAL) return politicaLecturaReal(req, res, next, mongoose.connection, escriturasRealesHabilitadas());
+    return next();
+  });
 });
 app.use(express.json());
 // los recursos estaticos se sirven exclusivamente desde la lista autorizada
@@ -106,7 +129,7 @@ const {
 
 const { calcularZScoreDecimal, calcularLimiteControlDecimal } = require("./utils/precisionEstadistica");
 
-const mongoose = require("mongoose");
+
 
 
 const {
@@ -128,8 +151,10 @@ app.get("/api/sistema/estado", (req, res) => {
   const modoPruebas = process.env.MODO_PRUEBAS === "true";
   const mongoDBConectado = mongoose.connection.readyState === 1;
   const baseDatos = mongoose.connection.name || null;
-  const operativo = mongoDBConectado &&
-    modoPruebas && baseDatos === BASE_CCI_V2;
+  const baseEsperada = validarEntornoCCI_V2();
+  const real = baseEsperada === BASE_CCI_REAL;
+  const operativo = mongoDBConectado && baseDatos === baseEsperada &&
+    (real ? !modoPruebas : modoPruebas);
 
   res.set("Cache-Control", "no-store");
   return res.status(operativo ? 200 : 503).json({
@@ -137,6 +162,8 @@ app.get("/api/sistema/estado", (req, res) => {
     modoPruebas,
     baseDatos,
     mongoDBConectado,
+    ...(real ? { entorno: escriturasRealesHabilitadas() ? "real-captura" : "real-lectura", escriturasHabilitadas: escriturasRealesHabilitadas(),
+      fechaLaboratorio: obtenerFechaLaboratorio(new Date()) } : {}),
   });
 });
 
@@ -222,7 +249,7 @@ function errorRegistroL4(status, mensaje, codigo = null) {
 // preparar el inicio de seguimiento sin modificar el historial
 async function prepararInicioSeguimientoL4({ identificacion, clasificacion, session, responsable, confirmacion }) {
   validarEntornoCCI_V2();
-  const autorizado = mongoose.connection.readyState === 1 && mongoose.connection.name === BASE_CCI_V2 && typeof responsable === "string" && !!responsable.trim();
+  const autorizado = mongoose.connection.readyState === 1 && mongoose.connection.name === validarEntornoCCI_V2() && typeof responsable === "string" && !!responsable.trim();
   if (!autorizado) {
     if (confirmacion === undefined) return [];
     throw errorRegistroL4(403, "Inicio automatico no autorizado.", "SEGUIMIENTO_NO_AUTORIZADO");
@@ -2629,7 +2656,7 @@ async function confirmarTransaccion(session) {
 app.post("/api/control/agregar-reemplazo/:analisisId", async (req, res) => {
   const uid = req.usuarioFirebase?.uid;
   if (typeof uid !== "string" || !uid.trim()) return res.status(401).json({ mensaje: "Autenticacion requerida." });
-  if (mongoose.connection.readyState !== 1 || mongoose.connection.name !== BASE_CCI_V2 || process.env.MODO_PRUEBAS !== "true") return res.status(503).json({ mensaje: "Entorno de pruebas no disponible." });
+  if (mongoose.connection.readyState !== 1 || mongoose.connection.name !== validarEntornoCCI_V2()) return res.status(503).json({ mensaje: "Entorno CCI V2 no disponible." });
   let session = null;
 
   try {
@@ -3894,7 +3921,7 @@ app.patch("/api/control/resolver-empate/:analisisId", async (req, res) => {
 app.patch("/api/control/revisar-medicion/:id", async (req, res) => {
   const uid = req.usuarioFirebase?.uid;
   if (typeof uid !== "string" || !uid.trim()) return res.status(401).json({ mensaje: "Autenticacion requerida." });
-  if (mongoose.connection.readyState !== 1 || mongoose.connection.name !== BASE_CCI_V2 || process.env.MODO_PRUEBAS !== "true") return res.status(503).json({ mensaje: "Entorno de pruebas no disponible." });
+  if (mongoose.connection.readyState !== 1 || mongoose.connection.name !== validarEntornoCCI_V2()) return res.status(503).json({ mensaje: "Entorno CCI V2 no disponible." });
   let session = null;
 
   try {
@@ -6758,12 +6785,12 @@ app.post("/api/control/registrar-diario", async (req, res) => {
 
 // iniciar el servidor solamente despues de verificar la conexion
 const iniciarServidor = async () => {
-  validarEntornoCCI_V2();
+  const baseEsperada = validarEntornoCCI_V2();
   // rechazar configuraciones ambiguas del entorno
   if (![undefined, "false", "true"].includes(process.env.ENTORNO_DEMO)) {
     throw new Error("ENTORNO_DEMO debe ser true o false.");
   }
-  if (process.env.RENDER === "true" && !ENTORNO_DEMO) {
+  if (process.env.RENDER === "true" && !ENTORNO_DEMO && !esRenderReal()) {
     throw new Error("Render requiere ENTORNO_DEMO=true.");
   }
   if (ENTORNO_DEMO && process.env.MODO_PRUEBAS !== "true") {
@@ -6771,6 +6798,9 @@ const iniciarServidor = async () => {
   }
   // validar las credenciales antes de conectar mongodb
   validarModalidadAcceso();
+  if (esRenderReal()) {
+    require("./config/preparacionCCIRealRender").verificarArchivosRender(__dirname);
+  }
 
   // mantener las pruebas de autenticacion limitadas a la interfaz local
   if (ENTORNO_DEMO) {
@@ -6783,10 +6813,8 @@ const iniciarServidor = async () => {
 
   await conectarDB();
 
-  const modoPruebas = process.env.MODO_PRUEBAS === "true";
   const baseDatos = mongoose.connection.name;
-  if (mongoose.connection.readyState !== 1 || !baseDatos ||
-      !modoPruebas || baseDatos !== BASE_CCI_V2) {
+  if (mongoose.connection.readyState !== 1 || !baseDatos || baseDatos !== baseEsperada) {
     throw new Error("La conexion no corresponde al entorno configurado.");
   }
 

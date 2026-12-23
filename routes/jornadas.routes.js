@@ -210,6 +210,21 @@ router.post('/calibradores', async (req, res) => {
     }
 });
 
+router.patch('/calibradores/:calibradorId/estado', async (req, res) => {
+    if (!idValido(req.params.calibradorId) || !objeto(req.body) ||
+        Object.keys(req.body).length !== 2 || !idValido(req.body.departamentoId) ||
+        req.body.activo !== false) return invalido(res);
+    try {
+        const dato = await calibradores.desactivarCalibrador({
+            departamentoId: req.body.departamentoId,
+            calibradorId: req.params.calibradorId
+        }, req.usuarioFirebase.uid);
+        return res.json({ calibrador: dato });
+    } catch (error) {
+        return manejarError(res, error);
+    }
+});
+
 router.post('/:id/usos-calibrador', async (req, res) => {
     try {
         const dato = await calibradores.registrarUsoCalibrador({

@@ -2,12 +2,13 @@
 const mongoose = require("mongoose");
 
 const {
-    validarEntornoCCI_V2
+    validarEntornoCCI_V2, BASE_CCI_REAL, escriturasRealesHabilitadas, esRenderReal
 } = require("./entornoCCI_V2");
 
 // conectar exclusivamente con la base de pruebas cci v2
 
 const conectarDB = async () => {
+    let etapa = "validacion del entorno y URI";
 
     try {
 
@@ -16,8 +17,11 @@ const conectarDB = async () => {
         const baseDatos =
             validarEntornoCCI_V2();
 
-        const uri =
-            process.env.MONGODB_URI_CCI_V2;
+        const real = baseDatos === BASE_CCI_REAL;
+        const escrituras = real && escriturasRealesHabilitadas();
+        const uri = real
+            ? require("./politicaLecturaCCIReal").validarURIReal(process.env.MONGODB_URI_CCI_REAL)
+            : process.env.MONGODB_URI_CCI_V2;
 
         if (!uri || !uri.trim()) {
 
@@ -28,6 +32,7 @@ const conectarDB = async () => {
 
         // impedir la creacion automatica de colecciones e indices
 
+        etapa = "conexion exclusiva";
         await mongoose.connect(uri, {
 
             dbName: baseDatos,
@@ -36,7 +41,8 @@ const conectarDB = async () => {
 
             autoIndex: false,
 
-            serverSelectionTimeoutMS: 15000
+            serverSelectionTimeoutMS: 15000,
+            ...(real ? { tls: true, readPreference: "primary", authSource: "admin" } : {})
         });
 
         // verificar la conexion exclusiva
@@ -56,10 +62,16 @@ const conectarDB = async () => {
 
         // comprobar la comunicacion con mongodb
 
+        etapa = "ping";
         await mongoose.connection.db.command({
 
             ping: 1
         });
+
+        if (real) {
+            etapa = "rol exclusivo y estructura";
+            await require("./verificarBaseCCIReal").verificarBaseCCIReal(mongoose.connection, escrituras);
+        }
 
         console.log(
             "MongoDB conectado correctamente"
@@ -71,7 +83,7 @@ const conectarDB = async () => {
         );
 
         console.log(
-            "Modo de ejecucion: PRUEBAS CCI V2 LOCAL"
+            real ? ("Modo de ejecucion: CCI REAL " + (esRenderReal() ? "RENDER" : "LOCAL") + (escrituras ? " - CAPTURA AUTORIZADA" : " - SOLO LECTURA")) : "Modo de ejecucion: PRUEBAS CCI V2 (entorno conservado)"
         );
 
         console.log(
@@ -89,7 +101,7 @@ const conectarDB = async () => {
 
         console.error(
             "Error al conectar con MongoDB:",
-            error.name
+            error.name, "| Etapa:", etapa
         );
 
         throw new Error(
