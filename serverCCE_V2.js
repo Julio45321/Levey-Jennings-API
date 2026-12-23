@@ -16,6 +16,7 @@ function crearAppCCE_V2() {
         res.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
         next();
     });
+    require('./web/interfazCCE_V2').montarInterfazCCE_V2(app);
     app.use(autenticarCCE_V2);
     app.use(express.json({ limit: '32kb', strict: true }));
     app.get('/api/cce/v2/sistema/estado', (req, res) => {

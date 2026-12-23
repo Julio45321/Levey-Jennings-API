@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control externo de la calidad | Abarca Lab</title>
+<link rel="stylesheet" href="estilos.css">
+<script defer src="firebase-web.bundle.js"></script>
+<script defer src="api.js"></script>
+<script defer src="vistas.js"></script>
+<script defer src="configuracion.js"></script>
+<script defer src="flujoPEEC.js"></script>
+<script defer src="rondas.js"></script>
+<script defer src="desempeno.js"></script>
+<script defer src="planificacion.js"></script>
+<script defer src="archivo.js"></script>
+<script defer src="app.js"></script>
+<script defer src="autenticacion.js"></script>
+</head>
+<body>
+<header class="cabecera"><div class="marca"><span class="logotipo" aria-hidden="true">AL</span><div><strong>Abarca Lab</strong><h1>Control Interno y Externo de la Calidad</h1></div></div><div class="cuenta"><span class="etiqueta pruebas">Entorno de pruebas</span><span id="usuario" hidden></span><button type="button" id="salir" class="secundario compacto" hidden>Cerrar sesión</button></div></header>
+<main class="contenedor">
+<section id="login" class="acceso" aria-labelledby="titulo-login">
+  <div class="panel login-panel">
+    <h2 id="titulo-login">Iniciar sesión</h2>
+    <p class="muted">Utiliza tu cuenta autorizada de Abarca Lab.</p>
+    <form id="login-form" method="post" action="/cce-v2/">
+      <label for="correo">Correo electrónico</label>
+      <input id="correo" type="email" name="correo" autocomplete="username" required>
+      <label for="clave">Contraseña</label>
+      <div class="clave-campo"><input id="clave" type="password" name="clave" autocomplete="current-password" required><button id="mostrar-clave" type="button" class="secundario" aria-pressed="false">Mostrar</button></div>
+      <button id="entrar" type="submit" class="primario" disabled>Iniciar sesión</button>
+    </form>
+    <p id="login-mensaje" class="mensaje" role="status">Comprobando sesión…</p>
+  </div>
+</section>
+<section id="contenido" hidden>
+  <nav class="modulos-calidad" aria-label="Módulos de calidad">
+    <a href="http://127.0.0.1:3000/" target="_blank" rel="noopener noreferrer">Control interno (CCI)<span>Abre el servicio local de pruebas</span></a>
+    <a href="/cce-v2/" aria-current="page">Control externo (CCE)<span>Módulo actual</span></a>
+  </nav>
+  <nav class="navegacion" aria-label="Control externo">
+    <div class="grupo"><span>Registro y revisión</span><div>
+      <button type="button" data-seccion="rondas" aria-current="page">Rondas PEEC</button>
+      <button type="button" data-seccion="historial">Historial y revisión</button>
+    </div></div>
+    <div class="grupo"><span>Evaluación técnica</span><div>
+      <button type="button" data-seccion="desempeno">Desempeño analítico</button>
+      <button type="button" data-seccion="estrategias">Planificación CCI</button>
+      <button type="button" data-seccion="acciones">Acciones correctivas</button>
+    </div></div>
+    <div class="grupo"><span>Consulta y gestión</span><div>
+      <button type="button" data-seccion="archivo">Registros guardados</button>
+      <button type="button" data-seccion="configuracion">Configuración</button>
+    </div></div>
+  </nav>
+  <div class="barra-estado"><span id="estado-cce" class="conexion">Conexión sin verificar</span><span id="estado-cci" class="conexion">CCI no consultado</span><button id="verificar-conexion" type="button" class="secundario compacto">Verificar conexión</button></div>
+  <section id="vista" class="panel vista" aria-labelledby="vista-titulo" tabindex="-1">
+    <div class="encabezado-vista"><div><h2 id="vista-titulo">Rondas PEEC</h2><p id="vista-descripcion" class="muted"></p></div><button class="secundario compacto" id="actualizar" type="button">Actualizar</button></div>
+    <div id="filtros" class="filtros"></div>
+    <p id="vista-mensaje" class="mensaje" role="status"></p>
+    <div id="vista-cuerpo"></div>
+  </section>
+  <p class="pie">Datos de prueba · Las evaluaciones son exploratorias y no autorizan decisiones clínicas ni cambios automáticos en CCI.</p>
+</section>
+</main>
+<dialog id="editor-configuracion" aria-labelledby="editor-titulo"></dialog>
+<noscript>Activa JavaScript para utilizar el control externo.</noscript>
+</body>
+</html>
