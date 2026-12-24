@@ -10,6 +10,13 @@ function esRenderReal() {
         ["real", "real-captura"].includes(process.env.CCI_V2_MODO);
 }
 
+// Solo el origen Android confirmado; deshabilitado por defecto.
+function origenTabletaCCIReal() {
+    return esRenderReal() && process.env.CCI_V2_MODO === "real-captura" &&
+        process.env.CCI_REAL_TABLETA_ORIGEN === "https://localhost"
+        ? "https://localhost" : null;
+}
+
 function validarEntornoCCI_V2() {
     const modo = process.env.CCI_V2_MODO;
     if (modo === "real" || modo === "real-captura") {
@@ -28,6 +35,7 @@ function validarEntornoCCI_V2() {
               process.env.CCI_REAL_RENDER === undefined &&
               process.env.HOST === "127.0.0.1" && puerto === "3010";
         if (!destinoValido ||
+            (process.env.CCI_REAL_TABLETA_ORIGEN !== undefined && !origenTabletaCCIReal()) ||
             process.env.CCI_V2_ENABLED !== "true" ||
             process.env.MODO_PRUEBAS !== "false" ||
             process.env.ENTORNO_DEMO !== "false" ||
@@ -44,7 +52,8 @@ function validarEntornoCCI_V2() {
         }
         return BASE_CCI_REAL;
     }
-    if (process.env.CCI_REAL_RENDER !== undefined ||
+    if (process.env.CCI_REAL_TABLETA_ORIGEN !== undefined ||
+        process.env.CCI_REAL_RENDER !== undefined ||
         (modo !== undefined && modo !== "pruebas") ||
         (process.env.FIREBASE_REAL_ENABLED !== undefined && process.env.FIREBASE_REAL_ENABLED !== "false") ||
         (process.env.CCI_REAL_ESCRITURAS !== undefined && process.env.CCI_REAL_ESCRITURAS !== "false") ||
@@ -86,4 +95,4 @@ function escriturasRealesHabilitadas() {
     return validarEntornoCCI_V2() === BASE_CCI_REAL && process.env.CCI_V2_MODO === "real-captura";
 }
 
-module.exports = { BASE_CCI_V2, BASE_CCI_REAL, validarEntornoCCI_V2, escriturasRealesHabilitadas, esRenderReal };
+module.exports = { BASE_CCI_V2, BASE_CCI_REAL, validarEntornoCCI_V2, escriturasRealesHabilitadas, esRenderReal, origenTabletaCCIReal };

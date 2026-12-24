@@ -2,10 +2,16 @@
   "use strict";
 
   // limitar la comunicacion a los origenes ionic autorizados
-  const origenesIonic = new Set([
-    "http://localhost:8101",
-    "https://localhost"
-  ]);
+  const modalidadCCI = document.querySelector('meta[name="cci-entorno"]')?.content;
+  const realCCI = ["real-captura", "real-lectura"].includes(modalidadCCI);
+  const incrustadoReal = realCCI && window.parent !== window;
+  const tabletaHabilitada = modalidadCCI === "real-captura" &&
+    document.querySelector('meta[name="cci-tableta-origen"]')?.content === "https://localhost" &&
+    window.parent === window.top;
+  const origenesIonic = new Set(realCCI
+    ? (tabletaHabilitada ? ["https://localhost"] : [])
+    : ["http://localhost:8101", "https://localhost"]);
+  let autorizadoIonicReal = false;
 
   // identificar el origen de la ventana padre
   let origenIonic = null;
@@ -165,6 +171,7 @@
       cerrada = true;
       solicitudes.abort();
       finalizar(new Error("Sesion finalizada."));
+      if (incrustadoReal) bloquearIonicReal("Sesión finalizada. Regresa a AppAbarcaLab.");
       return;
     }
 
@@ -196,7 +203,7 @@
         return usuarioWeb.getIdToken();
       });
     }
-    if (cerrada || window.parent === window) {
+    if (cerrada || window.parent === window || !origenesIonic.size) {
       return Promise.reject(
         new Error("Acceso disponible desde ionic.")
       );
@@ -229,7 +236,8 @@
     try {
       const mensaje = {
         tipo: "QC_SOLICITAR_TOKEN",
-        id
+        id,
+        ...(incrustadoReal ? { entorno: "real-captura" } : {})
       };
 
       if (origenIonic) {
@@ -262,6 +270,11 @@
       throw new Error("Destino no autorizado.");
     }
 
+    if (incrustadoReal && !autorizadoIonicReal &&
+        (url.pathname !== "/api/sistema/estado" || url.search ||
+         (opciones.method || "GET") !== "GET")) {
+      throw new Error("Primero debe verificarse el entorno real.");
+    }
     const token = await obtenerToken();
 
     if (cerrada) {
@@ -289,13 +302,66 @@
     });
     if (directo && [401, 403].includes(respuesta.status)) {
       void cerrarWeb();
+    } else if (incrustadoReal && [401, 403].includes(respuesta.status)) {
+      cerrada = true;
+      solicitudes.abort();
+      finalizar(new Error("Sesion no autorizada."));
+      bloquearIonicReal("Acceso no autorizado. Regresa a AppAbarcaLab.");
     }
     return respuesta;
+  }
+
+  // En la tableta no se solicita contraseña en el iframe. Solo se valida el token
+  // recibido del padre y la base real que confirma la API.
+  function notificarEstadoIonic(estado) {
+    if (origenIonic === "https://localhost" && tabletaHabilitada) {
+      window.parent.postMessage({ tipo: "QC_ESTADO_REAL", entorno: "real-captura", estado }, origenIonic);
+    }
+  }
+
+  function bloquearIonicReal(texto) {
+    autorizadoIonicReal = false;
+    contenido.hidden = true;
+    panel.hidden = false;
+    formulario.hidden = true;
+    formulario.style.display = "none";
+    mensaje.textContent = texto;
+    notificarEstadoIonic("no_disponible");
+  }
+
+  async function iniciarIonicReal() {
+    contenido.hidden = true;
+    panel.hidden = false;
+    formulario.hidden = true;
+    formulario.style.display = "none";
+    mensaje.textContent = "Verificando sesión de AppAbarcaLab...";
+    try {
+      if (!tabletaHabilitada) throw new Error("Origen no autorizado.");
+      const respuesta = await fetchAutenticado("/api/sistema/estado");
+      if (!respuesta.ok) throw new Error("Acceso no autorizado.");
+      const estado = await respuesta.json();
+      if (cerrada || estado.estado !== "operativo" || estado.modoPruebas !== false ||
+          estado.baseDatos !== "cci_v2_laboratorio_real" || estado.entorno !== "real-captura" ||
+          estado.escriturasHabilitadas !== true || estado.mongoDBConectado !== true ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(estado.fechaLaboratorio)) {
+        throw new Error("Destino real no confirmado.");
+      }
+      autorizadoIonicReal = true;
+      panel.hidden = true;
+      contenido.hidden = false;
+      notificarEstadoIonic("operativo");
+    } catch {
+      cerrada = true;
+      solicitudes.abort();
+      finalizar(new Error("Sesion no disponible."));
+      bloquearIonicReal("Acceso no autorizado o servicio no disponible. Regresa a AppAbarcaLab e intenta de nuevo.");
+    }
   }
 
   window.ControlCalidadAuth = Object.freeze({
     fetchAutenticado
   });
   if (directo) void iniciarWeb();
+  else if (incrustadoReal) void iniciarIonicReal();
   else contenido.hidden = false;
 })();

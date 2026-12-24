@@ -14,7 +14,7 @@ const app = express();
 const { validarAccesoFirebaseDemo, autenticarFirebaseDemo } = require("./middleware/autenticacionFirebase");
 const path = require("node:path");
 const { politicaLecturaReal } = require("./config/politicaLecturaCCIReal");
-const { BASE_CCI_V2, BASE_CCI_REAL, validarEntornoCCI_V2, escriturasRealesHabilitadas, esRenderReal } = require("./config/entornoCCI_V2");
+const { BASE_CCI_V2, BASE_CCI_REAL, validarEntornoCCI_V2, escriturasRealesHabilitadas, esRenderReal, origenTabletaCCIReal } = require("./config/entornoCCI_V2");
 
 // seleccionar una modalidad sin permitir acceso alternativo en demo firebase
 function validarModalidadAcceso() {
@@ -47,7 +47,12 @@ app.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   res.set("X-Content-Type-Options", "nosniff");
   res.set("Referrer-Policy", "no-referrer");
-  res.set("Content-Security-Policy", base === BASE_CCI_REAL ? "frame-ancestors 'none'" : "frame-ancestors 'self' http://localhost:8101 https://localhost");
+  const documentoTableta = ["/", "/index.html"].includes(req.path) && ["GET", "HEAD"].includes(req.method);
+  const origenTableta = base === BASE_CCI_REAL && documentoTableta ? origenTabletaCCIReal() : null;
+  // Las API, archivos restantes, lectura y entorno local conservan el bloqueo de incrustacion.
+  res.set("Content-Security-Policy", base === BASE_CCI_REAL
+    ? "frame-ancestors " + (origenTableta || "'none'")
+    : "frame-ancestors 'self' http://localhost:8101 https://localhost");
   // Salud publica minima para Render. Nunca incluye estado interno, datos ni identidad.
   if (base === BASE_CCI_REAL && esRenderReal() && req.path === "/salud-cci-real" &&
       ["GET", "HEAD"].includes(req.method)) {
@@ -65,7 +70,9 @@ app.use((req, res, next) => {
         if (base === BASE_CCI_REAL) {
           const etiqueta = '<meta name="cci-entorno" content="pruebas" />';
           if (!salida.includes(etiqueta)) return res.status(503).end();
-          salida = salida.replace(etiqueta, escriturasRealesHabilitadas() ? '<meta name="cci-entorno" content="real-captura" />' : '<meta name="cci-entorno" content="real-lectura" />');
+          const marcaReal = escriturasRealesHabilitadas() ? '<meta name="cci-entorno" content="real-captura" />' : '<meta name="cci-entorno" content="real-lectura" />';
+          salida = salida.replace(etiqueta, marcaReal + (origenTableta ? '\n    <meta name="cci-tableta-origen" content="https://localhost" />' : ''));
+          salida = salida.replace("autenticacion.js?v=b21", "autenticacion.js?v=b21p5a");
         }
         return res.type("html").send(salida);
       });
