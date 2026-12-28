@@ -17,10 +17,13 @@ function campos(obj, permitidos) {
     exigir(obj && typeof obj === 'object' && !Array.isArray(obj) && Object.keys(obj).every(k => permitidos.includes(k)), 'Campos de captura invalidos.');
 }
 function validarSolicitudCaptura(datos) {
-    campos(datos, ['registroDiarioId','analitoId','reactivoIds','codigoReactivo','loteControl','parametrosDiana','controles','mediciones','confirmacionSeguimiento','materialesPorNivel']);
+    campos(datos, ['registroDiarioId','analitoId','reactivoIds','codigoReactivo','loteControl','parametrosDiana','controles','mediciones','confirmacionSeguimiento','materialesPorNivel','preparacionRevision']);
     exigir(datos.confirmacionSeguimiento === undefined || Array.isArray(datos.confirmacionSeguimiento), 'Confirmacion de seguimiento invalida.');
     exigir(idValido(datos.registroDiarioId) && idValido(datos.analitoId), 'Identificador invalido.');
     const nuevo = Object.hasOwn(datos, 'materialesPorNivel');
+    if(Object.hasOwn(datos,'preparacionRevision')){
+        exigir(nuevo&&(datos.preparacionRevision===null||(typeof datos.preparacionRevision==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(datos.preparacionRevision))), 'Revision de materiales invalida.');
+    }
     if (nuevo) exigir(datos.controles !== undefined && datos.codigoReactivo === undefined && datos.reactivoIds === undefined, 'No mezclar formatos de materiales.');
     const directo = datos.codigoReactivo !== undefined;
     exigir(!directo || (datos.reactivoIds === undefined && typeof datos.codigoReactivo === 'string' && datos.codigoReactivo.trim().length > 0 && datos.codigoReactivo.trim().length <= 100), 'Codigo de reactivo invalido.');
@@ -79,6 +82,19 @@ async function prepararCapturaRegistroDiario({ datos, uid, session } = {}) {
     exigir(registro.estado === 'abierto' && registro.fechaRegistro.toISOString().slice(0,10) === hoy, 'Jornada cerrada o fuera de fecha.', 409);
     const fila = registro.analitos.find(f => igual(f.analitoId, solicitud.analitoId));
     exigir(fila && fila.estado === 'pendiente', 'Analito no disponible para captura.', 409);
+    if(Object.hasOwn(solicitud,'preparacionRevision')){
+        exigir((fila.preparacionMateriales?.revision??null)===solicitud.preparacionRevision,'Los materiales cambiaron. Recupera la jornada.',409);
+        if(fila.preparacionMateriales){
+            const p=require('./preparacionMateriales.service').serializarPreparacion(fila.preparacionMateriales);
+            const canon=v=>JSON.stringify(v,(_k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort(([a],[b])=>a.localeCompare(b))):x);
+            const ordenar=(arr,fn)=>[...arr].sort((a,b)=>fn(a).localeCompare(fn(b)));
+            exigir(canon(ordenar(p.controles,c=>c.nivelControl))===canon(ordenar(solicitud.controles,c=>c.nivelControl))&&
+                canon(ordenar(p.materialesPorNivel,m=>m.control.nivelControl))===canon(ordenar(solicitud.materialesPorNivel,m=>m.control.nivelControl)),
+                'Los materiales no coinciden con la preparacion guardada.',409);
+        }
+        exigir(solicitud.controles.length===fila.nivelesControl.length&&solicitud.controles.every(c=>fila.nivelesControl.some(n=>n.nivelControl===c.nivelControl)),
+            'Completa las mediciones de todos los niveles configurados.');
+    }
     const analito = await Analito.findById(fila.analitoId).session(session).lean();
     exigir(analito?.activo && igual(analito.departamentoId, registro.departamentoId) && igual(analito.equipoId, fila.equipoId) && analito.versionConfiguracion === fila.versionConfiguracion, 'Configuracion del analito incompatible.', 409);
     const departamento = await Departamento.findById(registro.departamentoId).session(session).lean();

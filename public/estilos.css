@@ -1428,7 +1428,7 @@ td input {
 .cci-reg-filters label {display:grid;gap:5px;font-weight:600;color:#142e48;font-size:13px;}
 #registroPanelV2 .cci-reg-filters :is(select,input) {width:100%;min-width:0;margin:0;border:1px solid #bfcbd6;border-radius:6px;padding:7px 10px;min-height:36px;background:white;}
 #registroPanelV2 .cci-tabla {min-width:780px;}
-#registroPanelV2 .cci-tabla :is(th,td) {padding:9px 8px;font-size:13px;}
+#registroPanelV2 .cci-tabla :is(th,td) {padding:9px 8px;font-size:13px;text-align:center;vertical-align:middle;}
 #registroPanelV2 .cci-tabla th {background:#103c5c;color:white;}
 #registroPanelV2 .cci-tabla td:first-child {font-weight:600;}
 #registroPanelV2 .cci-reg-status {display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:5px;font-size:12px;font-weight:600;white-space:nowrap;}
@@ -1774,3 +1774,26 @@ td input {
 #calibracionV2 #calOpcionesV2 .cal-confirmar-retiro button {min-height:36px;padding:6px 10px;border:1px solid #cbd7e1;border-radius:5px;background:white;color:#102e47}
 #calibracionV2 #calOpcionesV2 .cal-confirmar-retiro .cal-aceptar-retiro {background:#a32929;border-color:#a32929;color:white}
 #calibracionV2 #calOpcionesV2 .cal-confirmar-retiro .cal-aceptar-retiro:not(:disabled):hover {background:#872222}
+
+/* CCI V2 — captura tabular por analito. */
+#registroPanelV2 .cci-tabla {min-width:1040px;}
+#registroPanelV2 .cci-tabla td:nth-child(7) {white-space:nowrap;}
+/* El área de mediciones es parte de la celda de la tabla, no una tarjeta. */
+#registroPanelV2 .cci-tabla td:nth-child(8) {position:relative;box-sizing:border-box;min-width:516px;height:66px;padding:0;vertical-align:middle;}
+#registroPanelV2 .cci-tabla .cci-mediciones-fila {position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:0;min-width:0;background-image:repeating-linear-gradient(to right,transparent 0,transparent calc(100% / 3 - 1px),#dce5ee calc(100% / 3 - 1px),#dce5ee calc(100% / 3));}
+#registroPanelV2 .cci-mediciones-nivel {display:grid;grid-template-rows:20px minmax(0,1fr);min-width:0;justify-items:stretch;gap:0;padding:0;border:0;border-right:1px solid #dce5ee;border-radius:0;background:transparent;}
+#registroPanelV2 .cci-mediciones-nivel > strong {display:block;text-align:center;padding:2px 4px;line-height:16px;font-size:12px;color:white;background:#103c5c;border-bottom:1px solid #dce5ee;}
+#registroPanelV2 .cci-mediciones-valores {display:flex;align-items:stretch;min-height:0;gap:0;}
+#registroPanelV2 .cci-mediciones-valores label {box-sizing:border-box;flex:1 1 0;width:auto;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:stretch;gap:0;color:#34495e;font-size:11px;line-height:15px;text-align:center;margin:0;background:transparent;}
+#registroPanelV2 .cci-mediciones-valores label+label {border-left:1px solid #dce5ee;}
+#registroPanelV2 .cci-mediciones-valores input {box-sizing:border-box;flex:1 1 0;width:100%;min-width:0;min-height:28px;padding:3px 5px;border:0;border-top:1px solid #dce5ee;border-radius:0;text-align:center;font-size:15px;font-weight:600;margin:0;background:transparent;color:#34495e;appearance:textfield;-moz-appearance:textfield;}
+#registroPanelV2 .cci-mediciones-valores input::-webkit-inner-spin-button,#registroPanelV2 .cci-mediciones-valores input::-webkit-outer-spin-button {-webkit-appearance:none;margin:0;}
+#registroPanelV2 .cci-mediciones-valores input:disabled {background:transparent;color:#526477;opacity:1;}
+#registroPanelV2 .cci-mediciones-valores input:focus-visible {position:relative;outline:2px solid #087acb;outline-offset:-2px;box-shadow:none;z-index:1;background:white;}
+@media(pointer:coarse){#registroPanelV2 .cci-tabla td:nth-child(8) {height:74px;}#registroPanelV2 .cci-mediciones-valores input {min-height:36px;}}
+#registroPanelV2 .cci-reg-acciones {display:flex;gap:9px;align-items:center;flex-wrap:wrap;}
+#guardarMedicionesTablaV2 {background:#087acb;color:white;border:1px solid #087acb;border-radius:6px;padding:9px 13px;white-space:nowrap;margin:0;font-weight:600;}
+#guardarMedicionesTablaV2:disabled {opacity:.5;cursor:not-allowed;}
+#capturaV2 {width:min(820px,96vw);}
+#capturaV2 .cci-capture-columns {grid-template-columns:minmax(0,1fr);}
+@media(max-width:700px){#registroPanelV2 .cci-reg-acciones {justify-content:flex-end;}}

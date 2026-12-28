@@ -362,14 +362,14 @@ async function obtenerOCrearCicloEstadistico({
 }
 
 // finalizar exclusivamente el ciclo seleccionado en una jornada vigente
-async function finalizarLoteEnSesion({ jornadaId, analitoId, cicloId, uid, session, material = "control", permitirCierrePrevio = false }) {
+async function finalizarLoteEnSesion({ jornadaId, analitoId, cicloId, uid, session, material = "control", permitirCierrePrevio = false, permitirFilaRegistrada = false }) {
     verificarEntorno();
     uid = validarResponsable(uid);
     if (![jornadaId, analitoId, cicloId].every(v => typeof v === "string" && /^[a-f0-9]{24}$/i.test(v))) throw errorServicio(400, "Identificador invalido.");
     if (!session || !session.inTransaction()) throw errorServicio(500, "Transaccion activa requerida.");
     const jornada = await require('../models/registroDiario').findById(jornadaId).session(session);
     const fila = jornada?.analitos.find(a => String(a.analitoId) === analitoId);
-    if (!fila || jornada.estado !== 'abierto' || fila.estado !== 'pendiente' || jornada.fechaRegistro.toISOString().slice(0,10) !== require('../utils/fechasLaboratorio').obtenerFechaLaboratorio()) throw errorServicio(409, "Captura no disponible.");
+    if (!fila || jornada.estado !== 'abierto' || (fila.estado !== 'pendiente' && !(permitirFilaRegistrada && fila.estado === 'registrado')) || jornada.fechaRegistro.toISOString().slice(0,10) !== require('../utils/fechasLaboratorio').obtenerFechaLaboratorio()) throw errorServicio(409, "Captura no disponible.");
     const ciclo = await CicloEstadistico.findOne({_id:cicloId, analitoId, departamentoId:jornada.departamentoId, equipoId:fila.equipoId, versionConfiguracion:fila.versionConfiguracion, nivelControl:{$in:['Nivel 1','Nivel 2','Nivel 3']}}).session(session);
     if (!ciclo || !fila.nivelesControl.some(n=>n.nivelControl===ciclo.nivelControl)) throw errorServicio(404, "Ciclo no encontrado.");
     const motivos = { control: 'finalizacion_lote', reactivo: 'finalizacion_lote_reactivo', calibrador: 'finalizacion_lote_calibrador' };

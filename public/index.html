@@ -9,7 +9,7 @@
 
     <title>Sistema de Control de Calidad</title>
 
-    <link rel="stylesheet" href="estilos.css?v=b250p2" />
+    <link rel="stylesheet" href="estilos.css?v=cci-tabla-01e" />
   <style>
 #qc-login[hidden], #qc-contenido[hidden], #qc-salir[hidden] { display:none!important; }
 #qc-salir { margin:12px; }
@@ -49,8 +49,8 @@
       <section class="tarjeta" id="registroPanelV2">
         <div class="cci-reg-title"><h2>Registro diario de mediciones</h2></div>
         <div class="cci-reg-body"><div class="cci-reg-filters"><label>Laboratorio<select id="ubicacionV2" aria-label="Ubicación"></select></label><label>Departamento<select id="departamentoV2" aria-label="Departamento"><option>Química Clínica</option><option>Hematología</option></select></label><label for="fechaPruebaV2">Fecha de la jornada <strong id="fechaV2" class="cci-visually-hidden"></strong><input type="date" id="fechaPruebaV2" aria-label="Fecha de jornada de pruebas"></label></div>
-        <div class="tabla-contenedor"><table class="cci-tabla"><thead><tr><th>Analito</th><th>Equipo</th><th>N.º de serie</th><th>Modelo</th><th>Marca</th><th>Ubicación</th><th>Estado</th><th>Medición</th></tr></thead><tbody id="filasV2"></tbody></table></div>
-        <div class="cci-reg-footer"><span id="estadoJornadaV2" data-estado="sin">Sin jornada</span><div class="cci-reg-progress"><span id="progresoV2">0 de 0 analitos registrados</span><div class="cci-reg-track"><progress id="barraJornadaV2" max="100" value="0" aria-label="Avance de jornada"></progress><strong id="porcentajeJornadaV2">0 %</strong></div></div><button id="cerrarJornadaV2" disabled type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4"/></svg> Cerrar jornada</button></div>
+        <div class="tabla-contenedor"><table class="cci-tabla"><thead><tr><th>Analito</th><th>Equipo</th><th>N.º de serie</th><th>Modelo</th><th>Marca</th><th>Ubicación</th><th>Estado</th><th>Mediciones</th></tr></thead><tbody id="filasV2"></tbody></table></div>
+        <div class="cci-reg-footer"><span id="estadoJornadaV2" data-estado="sin">Sin jornada</span><div class="cci-reg-progress"><span id="progresoV2">0 de 0 analitos registrados</span><div class="cci-reg-track"><progress id="barraJornadaV2" max="100" value="0" aria-label="Avance de jornada"></progress><strong id="porcentajeJornadaV2">0 %</strong></div></div><div class="cci-reg-acciones"><button id="guardarMedicionesTablaV2" disabled type="button">Guardar mediciones</button><button id="cerrarJornadaV2" disabled type="button"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4"/></svg> Cerrar jornada</button></div></div>
         </div>
         <p id="mensajeV2" role="status">Selecciona un analito para ensayar la captura.</p>
       </section>
@@ -103,8 +103,8 @@
         <div class="cci-capture-columns"><section class="cci-capture-pane"><h3>Introducción de datos de material de prueba</h3><div id="pestanasNivelV2" class="cci-level-tabs" role="group" aria-label="Nivel de control"></div><select id="nivelV2" required hidden aria-label="Nivel de control"></select>
         <div class="cci-modos-material"><button type="button" id="dianaNuevaV2">＋ Parámetros DIANA nuevos</button><button type="button" id="buscarLoteV2">⌕ Buscar lote registrado</button></div>
         <p id="avisoLoteV2" role="status"></p><section class="cci-diana-panel" aria-labelledby="tituloDianaV2"><h3 id="tituloDianaV2" class="cci-visually-hidden">Materiales del nivel seleccionado</h3><div id="parametrosDianaV2"></div></section></section>
-        <section class="cci-capture-pane"><div class="cci-capture-heading"><h3>Resultados de control</h3><span id="unidadCapturaV2"></span></div><div id="nivelesCapturaV2"></div><p class="cci-capture-note">ⓘ La cantidad permanece fija durante el ciclo estadístico activo.</p></section></div>
-        <p id="errorCapturaV2" role="alert"></p><div class="cci-capture-footer"><p id="totalMedicionesV2" role="status">Total de mediciones: 0</p><div class="cci-meta"><button type="button" id="cancelarCapturaV2">Cancelar</button><button type="submit">Registrar mediciones</button></div></div>
+        </div>
+        <p id="errorCapturaV2" role="alert"></p><div class="cci-capture-footer"><p id="totalMedicionesV2" role="status">Niveles preparados: 0</p><div class="cci-meta"><button type="button" id="cancelarCapturaV2">Cancelar</button><button type="button" id="verRegistroCapturaV2" hidden>Ver registro</button><button type="submit">Guardar materiales</button></div></div>
       </form>
     </dialog>
     <dialog id="confirmarLoteV2" class="cci-confirmar-lote" aria-labelledby="tituloFinalizarV2" aria-describedby="preguntaFinalizarV2">
@@ -164,5 +164,5 @@
 </div>
 <script src="firebase-web.bundle.js"></script>
 <script src="autenticacion.js?v=b21"></script>
-<script src="app.js?v=b250p3b"></script>
+<script src="app.js?v=cci-tabla-01d"></script>
 </body></html>

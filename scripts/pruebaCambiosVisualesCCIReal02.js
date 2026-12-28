@@ -172,7 +172,7 @@ async function probarSelector(){
 (async()=>{
     const html=read('public/index.html'), app=read('public/app.js'), css=read('public/estilos.css');
     assert.ok(html.includes('<h3>Introducción de datos de material de prueba</h3>'));
-    assert.ok((html.includes('app.js?v=b250p2')||html.includes('app.js?v=b250p3a')||html.includes('app.js?v=b250p3b'))&&html.includes('estilos.css?v=b250p2'));
+    assert.ok((html.includes('app.js?v=b250p2')||html.includes('app.js?v=b250p3a')||html.includes('app.js?v=b250p3b')||html.includes('app.js?v=cci-tabla-01'))&&(html.includes('estilos.css?v=b250p2')||html.includes('estilos.css?v=cci-tabla-01')));
     assert.ok(app.includes('["calibrador","control","reactivo"].entries()'));
     assert.ok(app.includes('grupo.open=tipo==="calibrador"'));
     assert.ok(app.includes('const tipos = {control:"Control",calibrador:"Calibrador",reactivo:"Reactivo"}'));

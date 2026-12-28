@@ -99,27 +99,21 @@ router.get('/:id/contexto/:analitoId', async (req,res) => {
     } catch(error) {return manejarError(res,error);}
 });
 
-// consultar materiales de la ultima corrida de cada nivel
+// Recuperar materiales de la corrida vigente y preparaciones independientes.
 router.get('/:id/materiales/:analitoId', async (req,res) => {
     if (!idValido(req.params.id) || !idValido(req.params.analitoId) || Object.keys(req.query).length) return invalido(res);
     try {
-        const mongoose = require('mongoose');
-        const base = require('../config/entornoCCI_V2').validarEntornoCCI_V2();
-        if (mongoose.connection.readyState !== 1 || mongoose.connection.name !== base) return res.status(503).json({mensaje:'Base no disponible.'});
-        const jornada = await require('../models/registroDiario').findById(req.params.id).lean();
-        const fila = jornada?.analitos.find(a=>String(a.analitoId)===req.params.analitoId.toLowerCase());
-        if (!fila || jornada.estado !== 'abierto' || fila.estado !== 'pendiente' || jornada.fechaRegistro.toISOString().slice(0,10) !== require('../utils/fechasLaboratorio').obtenerFechaLaboratorio()) return res.status(409).json({mensaje:'Captura no disponible.'});
-        const identidad = {departamentoId:jornada.departamentoId,analitoId:fila.analitoId,equipoId:fila.equipoId};
-        const niveles = await Promise.all(fila.nivelesControl.map(async ({nivelControl})=>{
-            const corrida = await require('../models/corridaControl').findOne({...identidad,versionConfiguracion:fila.versionConfiguracion,fechaCorrida:{$lt:jornada.fechaRegistro},'controles.nivelControl':nivelControl}).sort({fechaCorrida:-1,createdAt:-1,_id:-1}).lean();
-            const materiales = corrida?.materialesPorNivel?.find(m=>m.control.nivelControl===nivelControl) || null;
-            const eventos = materiales ? await require('../models/eventoMaterial').find({...identidad,nivelControl,corridaOrigenId:corrida._id,tipo:'lote'}).select('material -_id').lean() : [];
-            const cantidad = corrida?.niveles?.find(n=>n.nombre===nivelControl)?.cantidadMediciones ?? corrida?.medicionesPorNivel ?? null;
-            if(corrida && ![1,2].includes(cantidad)) throw new Error("Cantidad diaria anterior invalida.");
-            return {nivelControl,materiales,finalizados:eventos.map(e=>e.material),cantidadDiaria:cantidad};
-        }));
-        return res.json({niveles});
+        const datos=await require('../services/preparacionMateriales.service').consultarPreparacion(req.params.id,req.params.analitoId);
+        return res.set('Cache-Control','no-store').json(datos);
     } catch(error) { return manejarError(res,error); }
+});
+
+router.patch('/:id/preparar-materiales', async (req,res) => {
+    if (!idValido(req.params.id) || !objeto(req.body) || Object.keys(req.query).length) return invalido(res);
+    try {
+        const preparacion=await require('../services/preparacionMateriales.service').guardarPreparacion({jornadaId:req.params.id,datos:req.body,uid:req.usuarioFirebase.uid});
+        return res.json({mensaje:'Materiales guardados sin registrar mediciones.',preparacion});
+    } catch(error) {return manejarError(res,error);}
 });
 
 router.patch('/:id/finalizar-material', async (req,res) => {
@@ -152,6 +146,24 @@ router.patch('/:id/cerrar', async (req, res) => {
         const jornada = await jornadas.cerrarRegistroDiario(req.params.id, req.usuarioFirebase.uid);
         return res.json({ mensaje: 'Jornada cerrada correctamente.', jornada });
     } catch (error) { return manejarError(res, error); }
+});
+
+// Solo las mediciones originales de esta corrida, sin cargar el histórico del ciclo.
+router.get('/:id/mediciones-tabla/:analitoId', async (req,res)=>{
+    if(!idValido(req.params.id)||!idValido(req.params.analitoId)||Object.keys(req.query).length)return invalido(res);
+    try{
+        const mongoose=require('mongoose');
+        const base=require('../config/entornoCCI_V2').validarEntornoCCI_V2();
+        if(mongoose.connection.readyState!==1||mongoose.connection.name!==base)return res.status(503).json({mensaje:'Base no disponible.'});
+        const jornada=await require('../models/registroDiario').findById(req.params.id).lean();
+        const fila=jornada?.analitos.find(f=>String(f.analitoId)===req.params.analitoId.toLowerCase()&&f.estado==='registrado');
+        if(!fila?.corridaId)return res.status(404).json({mensaje:'Registro no encontrado.'});
+        const identidad={departamentoId:jornada.departamentoId,analitoId:fila.analitoId,equipoId:fila.equipoId,versionConfiguracion:fila.versionConfiguracion};
+        const corrida=await require('../models/corridaControl').findOne({...identidad,_id:fila.corridaId,registroDiarioId:jornada._id}).select('_id').lean();
+        if(!corrida)return res.status(409).json({mensaje:'Corrida no encontrada.'});
+        const mediciones=await require('../models/medicion').find({...identidad,corridaId:corrida._id,reemplazaMedicionId:null}).select('nivelControl numeroMedicion valor -_id').sort({nivelControl:1,numeroMedicion:1}).lean();
+        return res.set('Cache-Control','no-store').json({corridaId:String(corrida._id),mediciones});
+    }catch(error){return manejarError(res,error);}
 });
 
 // consultar evidencia persistida por jornada y analito sin modificar registros

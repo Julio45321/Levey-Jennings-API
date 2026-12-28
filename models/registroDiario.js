@@ -24,6 +24,18 @@ const controlSchema = new Schema({
     loteControl: texto(100), cicloEstadisticoId: id('CicloEstadistico'),
     claveEstadistica: { type: String, required: true, match: /^[a-f0-9]{64}$/ }
 }, opciones);
+// Preparación de materiales sin corrida ni mediciones asociadas.
+const preparacionSchema = new Schema({
+    revision: { type: String, required: true, match: /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/ },
+    actualizadoPor: texto(128),
+    actualizadoEn: { type: Date, required: true },
+    controles: { type: [new Schema({
+        nivelControl: { type: String, required: true, enum: ['Nivel 1','Nivel 2','Nivel 3'] },
+        loteControl: texto(100),
+        cantidadMediciones: { type: Number, required: true, enum: [1,2] }
+    }, opciones)], required: true, default: undefined },
+    materialesPorNivel: { type: [materialesCorridaSchema], required: true, default: undefined }
+}, opciones);
 const filaSchema = new Schema({
     analitoId: id('Analito'), equipoId: id('Equipo'),
         // identidad estadistica de la fila registrada
@@ -64,6 +76,7 @@ const filaSchema = new Schema({
     }, opciones)], default: [] },
     controles: { type: [controlSchema], default: [] },
     materialesPorNivel: { type: [materialesCorridaSchema], default: undefined },
+    preparacionMateriales: { type: preparacionSchema, default: undefined },
     codigoReactivo: { type: String, trim: true, maxlength: 100, default: null, minlength: 1 },
     reactivos: { type: [reactivoSchema], default: [] },
     loteControl: { type: String, trim: true, maxlength: 100, default: null },
@@ -95,6 +108,18 @@ registroSchema.pre('validate', function () {
         if (process.env.CCI_V2_ENABLED === "true" &&
             (!Number.isSafeInteger(f.versionConfiguracion) || f.versionConfiguracion < 1)) {
             this.invalidate(`analitos.${i}.versionConfiguracion`, 'La version de configuracion es obligatoria.');
+        }
+        const preparacion = f.preparacionMateriales;
+        if (preparacion) {
+            const configurados = new Set(f.nivelesControl.map(n => n.nivelControl));
+            const controles = preparacion.controles || [], materiales = preparacion.materialesPorNivel || [];
+            if (controles.length !== configurados.size || materiales.length !== configurados.size ||
+                new Set(controles.map(c => c.nivelControl)).size !== configurados.size ||
+                new Set(materiales.map(m => m.control?.nivelControl)).size !== configurados.size ||
+                controles.some(c => !configurados.has(c.nivelControl) ||
+                    !materiales.some(m => m.control?.nivelControl === c.nivelControl && m.control.lote === c.loteControl))) {
+                this.invalidate(`analitos.${i}.preparacionMateriales`, 'Preparación incompatible con los niveles configurados.');
+            }
         }
         const reactivos = f.reactivos || [];
         if (new Set(reactivos.map(r => String(r?.reactivoId))).size !== reactivos.length) this.invalidate(`analitos.${i}.reactivos`, 'Reactivo duplicado.');

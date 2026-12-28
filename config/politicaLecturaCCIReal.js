@@ -41,7 +41,7 @@ const consultas = [
     /^\/api\/(?:ubicaciones|departamentos|equipos|analitos|reactivos)(?:\/[a-f0-9]{24})?$/i,
     /^\/api\/control\/jornadas(?:\/rango)?$/,
     /^\/api\/control\/jornadas\/(?:graficas|calibradores)\/[a-f0-9]{24}$/i,
-    /^\/api\/control\/jornadas\/[a-f0-9]{24}\/(?:contexto|materiales|historial|usos-calibrador)\/[a-f0-9]{24}$/i
+    /^\/api\/control\/jornadas\/[a-f0-9]{24}\/(?:contexto|materiales|historial|usos-calibrador|mediciones-tabla)\/[a-f0-9]{24}$/i
 ];
 function verificarRolLectura(estado) { return verificarRolReal(estado, false); }
 
@@ -56,7 +56,7 @@ const escriturasPermitidas = {
     ],
     PATCH: [
         /^\/api\/(?:ubicaciones|departamentos|equipos|analitos|reactivos)\/[a-f0-9]{24}(?:\/estado)?$/i,
-        /^\/api\/control\/jornadas\/[a-f0-9]{24}\/(?:finalizar-material|cerrar)$/i,
+        /^\/api\/control\/jornadas\/[a-f0-9]{24}\/(?:finalizar-material|cerrar|preparar-materiales)$/i,
         /^\/api\/control\/jornadas\/calibradores\/[a-f0-9]{24}\/estado$/i,
         /^\/api\/control\/revisar-medicion\/[a-f0-9]{24}$/i
     ]

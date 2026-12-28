@@ -68,7 +68,12 @@ async function abrirRegistroDiario(departamentoId, uid) {
                 for (const anterior of existente.analitos) {
                     if (anterior.estado === 'registrado') actualizadas.push(anterior.toObject());
                     else if (porId.has(String(anterior.analitoId))) {
-                        actualizadas.push(porId.get(String(anterior.analitoId)));
+                        const nueva=porId.get(String(anterior.analitoId));
+                        if(anterior.preparacionMateriales && String(anterior.equipoId)===String(nueva.equipoId) &&
+                            anterior.versionConfiguracion===nueva.versionConfiguracion) {
+                            nueva.preparacionMateriales=anterior.preparacionMateriales.toObject();
+                        }
+                        actualizadas.push(nueva);
                         porId.delete(String(anterior.analitoId));
                     }
                 }
