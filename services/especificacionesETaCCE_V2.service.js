@@ -151,4 +151,58 @@ async function vigente(procedimientoId) {
     if (!d) throw error(404, 'No hay ETa vigente.');
     return d;
 }
-module.exports = { crear, editar, autorizar, retirar: (i, b, u) => cerrar(i, b, u, 'retirada'), descartar: (i, b, u) => cerrar(i, b, u, 'descartada'), consultar, listar, vigente };
+
+// Alta o sustitución explícita del ETa porcentual uniforme. No cambia los criterios
+// complejos ni propuestas anteriores. El bloqueo y la auditoría son los mismos del CCE.
+async function guardarVersionSimple(body, usuario, auth) {
+    uid(usuario);
+    claves(body, ['procedimientoId', 'procedimientoVersion', 'vigenteId', 'ultimaId',
+        'porcentaje', 'fuente', 'motivo', 'confirmar']);
+    if (body.confirmar !== true || !Number.isSafeInteger(body.procedimientoVersion) ||
+        body.procedimientoVersion < 1 || !(typeof body.porcentaje === 'number' &&
+        Number.isFinite(body.porcentaje) && body.porcentaje > 0)) throw error(400, 'Confirme el porcentaje y el procedimiento.');
+    const vigenteId = body.vigenteId === null ? null : id(body.vigenteId);
+    const ultimaId = body.ultimaId === null ? null : id(body.ultimaId);
+    const motivo = texto(body.motivo, 1000);
+    const contenido = validarContenido({
+        procedimientoId: body.procedimientoId, fuente: body.fuente,
+        criterio: 'ETa porcentual uniforme, aplicabilidad a niveles confirmada por el usuario.',
+        justificacion: motivo,
+        tramos: [{ tipo: 'porcentual', porcentaje: body.porcentaje }]
+    }, true);
+    const compat = await require('./procedimientosCCI_CCE_V2.service').procedimientos.compatibilidad(contenido.procedimientoId, auth);
+    if (compat?.compatible !== true) throw error(409, 'El procedimiento ya no es compatible con CCI.');
+    return tx(async (M, E, ses) => {
+        const p = await bloquear(M, ses, contenido.procedimientoId, true);
+        if (p.version !== body.procedimientoVersion) throw error(409, 'La version del procedimiento cambio.');
+        if (await E.exists({ procedimientoId: p._id, estado: 'propuesta' }).session(ses))
+            throw error(409, 'Hay una propuesta pendiente. Resuelvala en la configuracion anterior.');
+        const anterior = await E.findOne({ procedimientoId: p._id }).sort({ version: -1 }).session(ses);
+        const actual = await E.findOne({ procedimientoId: p._id, estado: 'autorizada' }).session(ses);
+        if ((anterior ? String(anterior._id) : null) !== ultimaId ||
+            (actual ? String(actual._id) : null) !== vigenteId)
+            throw error(409, 'La especificacion cambio. Consulte nuevamente antes de guardar.');
+        const ahora = new Date();
+        if (!Number.isSafeInteger((anterior?.version ?? 0) + 1)) throw error(409, 'Version no disponible.');
+        if (actual) {
+            const t = actual.tramos?.[0];
+            if (actual.procedimientoVersion !== p.version || actual.unidadMedida !== p.unidadMedida ||
+                actual.tramos.length !== 1 || t?.tipo !== 'porcentual' || t.minimoIncluido != null ||
+                t.maximoExcluido != null || t.valorAbsoluto != null || t.seleccion != null ||
+                !(t.porcentaje > 0) || !(ahora > actual.fechaInicioVigencia))
+                throw error(409, 'ETa complejo o vigencia incompatible. Use la configuracion anterior.');
+            actual.estado = 'sustituida';
+            actual.cerradoPor = usuario; actual.motivoCierre = motivo;
+            actual.fechaCierre = ahora; actual.fechaFinVigencia = ahora;
+            await actual.save({ session: ses });
+            await audit(M, ses, actual, 'sustitucion_eta', usuario, motivo);
+        }
+        const [d] = await E.create([{ ...contenido, procedimientoVersion: p.version, unidadMedida: p.unidadMedida,
+            version: (anterior?.version ?? 0) + 1, anteriorId: anterior?._id ?? null,
+            creadoPor: usuario, estado: 'autorizada', autorizadoPor: usuario,
+            motivoAutorizacion: motivo, fechaInicioVigencia: ahora }], { session: ses });
+        await audit(M, ses, d, 'autorizacion_eta', usuario, motivo);
+        return d.toObject();
+    });
+}
+module.exports = { guardarVersionSimple, crear, editar, autorizar, retirar: (i, b, u) => cerrar(i, b, u, 'retirada'), descartar: (i, b, u) => cerrar(i, b, u, 'descartada'), consultar, listar, vigente };

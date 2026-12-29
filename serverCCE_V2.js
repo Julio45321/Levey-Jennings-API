@@ -25,6 +25,8 @@ function crearAppCCE_V2() {
     });
     app.use('/api/cce/v2/catalogos', require('./routes/catalogosPEEC_CCE_V2.routes'));
     app.use('/api/cce/v2/especificaciones-eta', require('./routes/especificacionesETaCCE_V2.routes'));
+    app.use('/api/cce/v2/pacal', require('./routes/registrosPACALCCE_V2.routes'));
+    app.use('/api/cce/v2/analisis-preventivos', require('./routes/analisisPreventivosCCE_V2.routes'));
     app.use('/api/cce/v2/cci', require('./routes/catalogosCCI_CCE_V2.routes'));
     app.use('/api/cce/v2/rondas', require('./routes/rondasPEEC_CCE_V2.routes'));
     app.use('/api/cce/v2/muestras', require('./routes/muestrasPEEC_CCE_V2.routes'));

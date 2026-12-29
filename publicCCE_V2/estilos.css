@@ -110,3 +110,155 @@ dialog .flujo-resumen .tarjeta strong{font-size:17px;overflow-wrap:anywhere}
 .modulos-calidad a:hover{border-color:var(--blue)}
 .modulos-calidad a:focus-visible{outline:3px solid #60a5dc;outline-offset:2px}
 @media(max-width:560px){.modulos-calidad a{font-size:13px;padding:8px}.modulos-calidad a span{font-size:11px}}
+
+/* Bloque 6.1a: identidad del CCI aplicada exclusivamente al CCE.
+   Referencia: public/estilos.css del CCI (huella LF 607b71eb43bdb9e8...).
+   No importamos estilos en CCI, ni cambiamos sus selectores, vistas o procesos.
+   Conservamos los siete módulos, los controles y las clases del CCE V2. */
+:root {
+    color-scheme:light;
+    font:14px/1.6 Arial,Helvetica,sans-serif;
+    --navy:#103c5c; --text:#102d48; --muted:#526779;
+    --blue:#087acb; --light:#eaf2fa; --bg:#f3f6fa;
+    --line:#dce5ee; --white:#fff; --green:#18742b; --red:#b91c1c;
+    --shadow:0 4px 16px rgba(25,55,85,.06);
+}
+body {margin:0;padding:30px 16px;background:#f3f6fa;color:#243447;font-family:Arial,Helvetica,sans-serif}
+.contenedor {width:100%;max-width:1500px;margin:0 auto;padding:0}
+#contenido {max-width:1500px;margin:auto;background:#eaf2fa;border:1px solid #dce5ee;border-radius:16px;overflow:hidden}
+#contenido .cabecera {margin:0;padding:12px 20px;gap:12px;border:0;background:#fff;align-items:center}
+#contenido .marca {display:flex;gap:14px;align-items:center;min-width:0}
+#contenido .logotipo {display:grid;place-items:center;flex:0 0 34px;width:34px;height:44px;background:none;color:#087acb;border-radius:0}
+#contenido .logotipo svg {width:34px;height:44px}
+#contenido .cabecera h1 {color:#102d48;font-size:clamp(17px,2vw,23px);line-height:1.25;margin:0;min-width:0;overflow-wrap:anywhere}
+#contenido .cuenta {display:flex;align-items:center;gap:14px;font-weight:600;min-width:0;max-width:100%}
+#contenido #salir {margin:0;width:auto;min-height:36px;background:#fff;color:#123b5d;border:1px solid #526b82;border-radius:8px;padding:6px 12px;display:flex;align-items:center;gap:6px;flex:none}
+#contenido #salir:hover:not(:disabled) {background:#eaf1f8}
+#contenido #salir svg,.modulos-calidad svg,.grupo button svg {width:18px;height:18px;flex:none;vertical-align:middle}
+#contenido .pruebas {background:#fff2d8;color:#986000;border-radius:5px;padding:3px 7px;font-size:12px}
+
+/* Navegación superior: el patrón subrayado es exactamente el del CCI.
+   Todavía se mantienen los orígenes independientes de pruebas. */
+#contenido .modulos-calidad {margin:0;padding:0;gap:0;background:#fff;border:1px solid #dce5ee;border-width:1px 0;border-radius:0}
+#contenido .modulos-calidad a {display:flex;flex-direction:row;align-items:center;justify-content:center;gap:8px;text-align:center;background:#fff;color:#123b5d;min-height:46px;margin:0;padding:8px 12px;border:0;border-radius:0;border-bottom:3px solid transparent;font:inherit;font-weight:600}
+#contenido .modulos-calidad a+a {border-left:1px solid #e4eaf0}
+#contenido .modulos-calidad a:hover {background:#e4edf5}
+#contenido .modulos-calidad a[aria-current=page] {color:#0076ce;background:#fff;border-bottom-color:#0076ce}
+#contenido .modulos-calidad .nombre-modulo {font-size:14px;font-weight:600;color:inherit;min-width:0}
+#contenido .modulos-calidad .detalle-modulo {display:block;color:#526779;font-size:11px;font-weight:400}
+
+/* Subsecciones del CCE: mismo patrón que los catálogos del CCI. */
+#contenido .navegacion {margin:14px 18px 0;gap:10px}
+#contenido .grupo {padding:0;overflow:hidden;border:1px solid #dce5ee;border-radius:7px;background:#fff}
+#contenido .grupo>span {background:#f1f6fc;color:#102d48;padding:5px 8px;font-size:12px;font-weight:600;border-bottom:1px solid #dce5ee}
+#contenido .grupo>div {display:flex;gap:0;min-width:0}
+#contenido .grupo button {display:flex;justify-content:center;align-items:center;gap:5px;min-height:46px;padding:8px 5px;color:#102d48;background:#fff;border:0;border-radius:0;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+#contenido .grupo button+button {border-left:1px solid #dce5ee}
+#contenido .grupo button:hover:not(:disabled) {background:#e4edf5}
+#contenido .grupo button[aria-current=page] {background:#103c5c;color:#fff}
+#contenido .barra-estado {margin:12px 18px 0}
+#contenido .barra-estado .conexion {font-size:12px;color:#526779}
+#contenido .vista {min-height:310px;background:transparent;border:0;border-radius:0;box-shadow:none;margin:0;padding:18px}
+#contenido .encabezado-vista {margin-bottom:14px}
+#contenido .encabezado-vista h2 {font-size:clamp(19px,2vw,25px);font-weight:700;color:#102d48;margin:0}
+#contenido .encabezado-vista .muted {font-size:13px;color:#526779}
+.cce-contenido-panel {min-width:0;background:#fff;border:1px solid #dce5ee;border-radius:10px;padding:12px}
+.cce-contenido-panel .filtros {margin:0 0 12px;gap:16px}
+.cce-contenido-panel #vista-mensaje:empty {display:none}
+#contenido .pie {margin:0 18px 14px;font-size:12px;text-align:left}
+
+/* Controles, tablas y estados con proporciones de registro/catálogos CCI. */
+button,input,select,textarea {font-family:inherit;font-size:13px}
+button {border:1px solid #79b3e0;border-radius:6px;color:#0876c8;background:#fff;min-height:36px;padding:8px 12px;font-weight:600;transition:background .2s ease}
+button:hover:not(:disabled) {background:#eaf1f8;border-color:#087acb}
+button.primario {background:#087acb;color:white;border-color:#087acb}
+button.primario:hover:not(:disabled) {background:#125c91;color:white}
+button.compacto {min-height:34px;padding:6px 9px}
+button.peligro {color:#b91c1c;border-color:#b91c1c;background:white}
+button.peligro:hover:not(:disabled) {background:#fce8e7;border-color:#b91c1c}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible,.modulos-calidad a:focus-visible {outline:3px solid #1976b9;outline-offset:2px}
+input,select,.editor-form textarea {border:1px solid #bfcbd6;border-radius:6px;color:#243447;padding:7px 10px;min-height:36px;background:white}
+input[type=checkbox],input[type=radio] {min-height:18px;width:18px;padding:0;border-radius:3px}
+.filtros label,.editor-form label,.flujo-filtro,.desempeno-filtros label,.archivo-controles label {color:#142e48;font-size:13px;font-weight:600}
+.tabla-scroll {border-color:#dce5ee;border-radius:8px}
+table {font-size:13px}
+.tabla-scroll th,.tabla-scroll td {border:1px solid #dce5ee;padding:9px 8px;font-size:13px;text-align:left}
+.tabla-scroll thead th {background:#103c5c;color:white;font-weight:700;white-space:normal}
+.tabla-scroll tbody td {color:#34495e;overflow-wrap:anywhere}
+.tabla-scroll tbody tr:nth-child(even) {background:#f3f6fa}
+.tabla-scroll tbody tr:hover {background:#f4f9fd}
+.tabla-scroll tbody tr:last-child td {border-bottom:0}
+.tabla-scroll tbody td:first-child {font-weight:600}
+.tabla-scroll th:first-child,.tabla-scroll td:first-child {border-left:0}
+.tabla-scroll th:last-child,.tabla-scroll td:last-child {border-right:0}
+.tabla-scroll thead tr:first-child th {border-top:0}
+.tabla-scroll button,.acciones-fila button {min-height:32px;padding:6px 9px;border-radius:6px;font-size:12px}
+.estado {background:#f0f2f5;color:#526779;padding:3px 7px;border-radius:5px;font-weight:600}
+.estado.positiva {background:#e8f7e9;color:#18742b}
+.estado.neutra {background:#fff2d8;color:#986000}
+.tarjeta,.flujo-resumen .tarjeta {background:#f3f7fc;border:1px solid #dce5ee;border-radius:8px;padding:10px 12px}
+.tarjeta strong {color:#102d48}
+.panel-peec,.plan-historial article {background:#f1f6fc;border-color:#dce5ee}
+.peec-subpanel,.contexto-peec>div,.informe-fila {border-color:#dce5ee;border-radius:8px}
+.informe-fila,.tramo {background:#f5f8fc}
+.flujo-pestanas button[aria-pressed=true] {background:#103c5c;color:#fff;border-color:#103c5c}
+
+/* Ventanas: superficies y controles del mismo patrón de captura CCI.
+   Sin cambiar validación, comportamiento, dimensiones funcionales ni campos. */
+dialog {border:1px solid #ccd9e6;border-radius:12px;box-shadow:0 16px 56px #10294424;color:#102d48;background:#f1f6fc}
+dialog::backdrop {background:rgba(22,49,75,.47)}
+.editor-cabecera {background:#f1f6fc;border-color:#dce5ee}
+.editor-cabecera h2 {font-size:22px;font-weight:700;color:#102d48}
+.editor-cuerpo {background:white}
+.editor-form {gap:12px}
+.editor-form textarea {min-height:85px}
+.editor-form .advertencia {background:#fff2d8;color:#986000}
+.editor-form input[readonly],.editor-form input:disabled,.editor-form select:disabled,.editor-form textarea:disabled {background:#edf3fa;color:#526779}
+.editor-acciones {border-color:#dce5ee}
+
+/* Acceso: se reutiliza el logotipo original de Laboratorios Abarca,
+   servido como un recurso estático local explícito, sin ampliar CSP. */
+#login.acceso {display:block;min-height:0}
+#login .login-panel {width:100%;max-width:460px;margin:clamp(16px,7vh,72px) auto;padding:clamp(18px,5vw,36px);background:#fff;color:#123b5d;border:1px solid #d5e1ed;border-radius:14px;box-shadow:0 4px 16px rgba(25,55,85,.06)}
+#login .logo-acceso {display:block;width:min(100%,260px);height:auto;margin:0 auto 24px;border-radius:8px}
+#login h1 {text-align:center;font-size:clamp(21px,4vw,26px);line-height:1.3;margin:0 0 26px;color:#123b5d}
+#login form {margin:0;display:grid;gap:8px}
+#login label {font-size:14px;font-weight:600}
+#login input {width:100%;min-width:0;min-height:48px;font-size:16px;margin:0 0 12px}
+#login .clave-campo {align-items:stretch;gap:8px;margin-bottom:12px}
+#login .clave-campo input {flex:1;margin:0}
+#login #mostrar-clave {flex:0 0 auto;min-height:48px;margin:0;padding:0 12px;background:#eaf1f8;color:#123b5d;border:1px solid #cbd5e1}
+#login #entrar {width:100%;min-height:50px;margin:4px 0 0;font-size:16px;background:#1976b9;color:white;border-color:#1976b9}
+#login #entrar:hover:not(:disabled) {background:#125c91}
+#login .acceso-aviso,#login-mensaje {text-align:center;margin:16px 0 0;overflow-wrap:anywhere;font-size:13px}
+#login .acceso-aviso {color:#526779}
+
+@media(max-width:700px) {
+    body {padding:12px}
+    #contenido .cabecera {padding:12px;gap:9px}
+    #contenido .cuenta {width:100%;justify-content:flex-start;gap:8px}
+    #contenido .modulos-calidad a {padding:8px 4px;gap:5px}
+    #contenido .modulos-calidad .nombre-modulo {font-size:13px}
+    #contenido .modulos-calidad .detalle-modulo {font-size:11px}
+    #contenido .navegacion {margin:12px 12px 0;gap:8px;grid-template-columns:1fr}
+    #contenido .grupo:last-child {grid-column:auto}
+    #contenido .grupo button {flex-direction:column;font-size:12px;min-height:44px;gap:2px;padding:6px 3px}
+    #contenido .barra-estado {margin:12px 12px 0}
+    #contenido .vista {padding:12px}
+    #contenido .cce-contenido-panel {padding:10px}
+    #contenido .encabezado-vista h2 {font-size:19px}
+    #contenido .pie {margin:0 12px 12px}
+    .tabla-scroll th,.tabla-scroll td {padding:8px 6px;font-size:12px}
+}
+@media(max-width:380px) {
+    body {padding:8px}
+    #contenido .cuenta {font-size:12px}
+    #contenido .modulos-calidad svg {display:none}
+    #contenido .modulos-calidad .nombre-modulo {font-size:12px}
+    #contenido .grupo button {font-size:11px}
+}
+@media(pointer:coarse) {
+    button,.tabla-scroll button,.acciones-fila button,button.compacto,#contenido #salir {min-height:44px}
+    input:not([type=checkbox]):not([type=radio]),select,textarea {min-height:44px;font-size:16px}
+    #contenido .modulos-calidad a {min-height:48px}
+}

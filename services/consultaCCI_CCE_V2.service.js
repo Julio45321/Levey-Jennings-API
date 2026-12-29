@@ -24,6 +24,15 @@ function proyectar(tipo, x) {
         if (!Number.isSafeInteger(x.versionConfiguracion) || x.versionConfiguracion < 1) throw error(502, 'Version CCI invalida.');
         Object.assign(out, { departamentoId: idOrigen(x.departamentoId), equipoId: idOrigen(x.equipoId), codigo: texto(x.codigo, 30),
             unidadMedida: texto(x.unidadMedida, 50), metodo: texto(x.metodo, 200, true), versionConfiguracion: x.versionConfiguracion });
+        if (x.nivelesControl !== undefined) {
+            const ns = x.nivelesControl;
+            if (!Array.isArray(ns) || ns.length < 1 || ns.length > 3 ||
+                ns.some(n => !n || !['Nivel 1','Nivel 2','Nivel 3'].includes(n.nivelControl) || !['bajo','normal','alto'].includes(n.tipoNivel)) ||
+                new Set(ns.map(n => n.nivelControl)).size !== ns.length || ![1,2].includes(x.medicionesPorNivel))
+                throw error(502, 'Niveles de control CCI incompatibles.');
+            out.nivelesControl = ns.map(n => ({ nivelControl: n.nivelControl, tipoNivel: n.tipoNivel }));
+            out.medicionesPorNivel = x.medicionesPorNivel;
+        }
     }
     return out;
 }
@@ -121,6 +130,15 @@ function crearConsultaCCI(fetchImpl = globalThis.fetch) {
             versionConfiguracionCCI: a.versionConfiguracion, laboratorio: u.nombre, departamento: d.nombre,
             equipo: e.nombre, analito: a.nombre, numeroSerie: e.numeroSerie, metodoCCI: a.metodo, unidadCCI: a.unidadMedida };
     }
-    return Object.freeze({ verificar, ubicaciones, departamentos, equipos, analitos, identidad });
+    async function configuracion(analitoId, auth) {
+        const info = await identidad(analitoId, auth);
+        const a = activo(await uno('analitos', info.analitoId, auth));
+        if (a.versionConfiguracion !== info.versionConfiguracionCCI || a.departamentoId !== info.departamentoId ||
+            a.equipoId !== info.equipoId || a.unidadMedida !== info.unidadCCI || a.metodo !== info.metodoCCI || a.nombre !== info.analito)
+            throw error(409, 'La configuracion del analito cambio. Repita la consulta.');
+        if (!a.nivelesControl) throw error(409, 'El analito no tiene niveles de control disponibles.');
+        return { identidadCCI: info, nivelesControl: a.nivelesControl, medicionesPorNivel: a.medicionesPorNivel };
+    }
+    return Object.freeze({ verificar, ubicaciones, departamentos, equipos, analitos, identidad, configuracion });
 }
 module.exports = { crearConsultaCCI, consultaCCI: crearConsultaCCI() };

@@ -1,0 +1,70 @@
+'use strict';
+// Servicio, snapshots y comparación reales; almacenamiento y catálogo simulados.
+const fs=require('node:fs'),path=require('node:path');
+const assert=require('node:assert/strict'),U=require('../utils/registroPACALCCE_V2'),P=require('../utils/instantaneaPreventivaCCE_V2');
+const {crearServicio}=require('../services/registrosPACALCCE_V2.service'),{crearPreventivo}=require('../services/preventivoCCE_V2.service');
+const uid='UID-FICTICIO',auth='FICTICIO',ctx={ubicacionId:'1'.repeat(24),departamentoId:'2'.repeat(24),equipoId:'3'.repeat(24),analitoId:'4'.repeat(24)};
+const ident={...ctx,versionConfiguracionCCI:1,laboratorio:'FICTICIO',departamento:'FICTICIO',equipo:'FICTICIO',analito:'Glucosa ficticia',numeroSerie:'S',metodoCCI:'M',unidadCCI:'mg/dL'};
+const proc={_id:'5'.repeat(24),familiaId:'6'.repeat(24),version:1,activo:true,tipoResultado:'cuantitativo',identidadCCI:ident,metodologia:'M',matriz:'SUERO FICTICIO',unidadMedida:'mg/dL',fechaInicioVigencia:new Date('2026-11-01T18:00:00Z')};
+const eta={_id:'7'.repeat(24),procedimientoId:proc._id,procedimientoVersion:1,version:1,estado:'autorizada',unidadMedida:'mg/dL',tramos:[{tipo:'porcentual',porcentaje:10}],fuente:{tipo:'otra',nombre:'FICTICIA',version:'1',referencia:'PRUEBA'},fechaInicioVigencia:new Date('2026-11-01T18:00:00Z'),fechaFinVigencia:null,autorizadoPor:uid,motivoAutorizacion:'FICTICIA'};
+const cfg={identidadCCI:ident,nivelesControl:[{nivelControl:'Nivel 1',tipoNivel:'bajo'}]},periodo={desde:'2026-11-01',hasta:'2026-11-30',fechaCorte:'2026-12-01',escala:'true',comparabilidad:'true',justificacion:'Solo prueba'};
+const prev=crearPreventivo({configuracion:async()=>cfg},{consultar:async()=>({estado:'precision_observada_disponible',grupos:[{jornadas:12,loteControl:'FICTICIO',materiales:{control:{media:100,referencia:'R'}}}],estadisticos:{media:100,cvPorcentual:2.206709137469482,n:24},motivos:[],mediciones:[]})});
+const aid='8'.repeat(24),now=new Date('2026-12-28T21:00:00Z');
+let archivado,docs=[],write=0,estructura=true,cambio=false,contador=100;
+const repo={verificar:async()=>{if(!estructura)throw U.error(503,'Estructura pendiente.');},procedimiento:async id=>id===proc._id?proc:null,analisis:async id=>id===aid?archivado:null,
+    insertar:async d=>{
+        const old=docs.find(x=>x.claveCaso===d.claveCaso&&x.tipo===d.tipo&&x.version===d.version);
+        if(old){if(old.contenidoJSON!==d.contenidoJSON)throw U.error(409,'Conflicto.');return {doc:old,reutilizado:true};}
+        const doc={_id:(contador++).toString(16).padStart(24,'0'),...d};U.verificar(doc);docs.push(doc);write++;return {doc,reutilizado:false};
+    },porId:async id=>docs.find(x=>x._id===id),informes:async k=>docs.filter(x=>x.claveCaso===k&&x.tipo==='informe').sort((a,b)=>a.version-b.version),
+    listar:async(c,p,l)=>{const xs=docs.filter(x=>x.tipo==='envio'&&U.mismoContexto(c,x));return {docs:xs.slice((p-1)*l,p*l),total:xs.length};}};
+const svc=crearServicio({repo,catalogo:{identidad:async(id,h)=>{assert.equal(id,ctx.analitoId);assert.equal(h,auth);return cambio?{...ident,versionConfiguracionCCI:2}:ident;}},reloj:()=>now});
+(async()=>{
+    const p=P.proceder(proc),e=P.etaVigente(eta,p,now),capt=await prev.capturar(ident.analitoId,{...periodo,nivelControl:'Nivel 1'},auth),v=capt.vista;
+    const nivel=P.construirNivel(capt,{nivelControl:'Nivel 1',huellaEvidencia:v.huellaEvidencia,referencia:{valor:101,documento:'CERT FICTICIO',confirmada:true}},p,e,v.periodo,v.criterio);
+    const contenido=P.construirContenido({p,eta:e,periodo:v.periodo,criterio:v.criterio,niveles:[nivel],referenciaEvaluacion:'R-01',declaracionPreInforme:true});
+    archivado={_id:aid,...P.documento(contenido,uid,new Date('2026-12-01T16:00:00Z'))};
+    const original=archivado.contenidoJSON;
+    const b={contexto:ctx,procedimientoId:proc._id,procedimientoVersion:1,analisisId:aid,ronda:'R-01',muestra:'M-01',fechaProcesamiento:'2026-12-01',fechaEnvio:'2026-12-02',resultadoEnviado:'105.0',unidad:'mg/dL',observaciones:null,confirmar:true};
+    for(const x of [{confirmar:false},{resultadoEnviado:'1,2'},{resultadoEnviado:'Infinity'},{resultadoEnviado:'1e-400'},{fechaEnvio:'2026-12-30'},{unidad:'mmol/L'},{contexto:{...ctx,analitoId:'a'.repeat(24)}},{analisisId:'a'.repeat(24)},{procedimientoVersion:2},{sigma:10}])await assert.rejects(svc.guardarEnvio({...b,...x},uid,auth),x=>[400,409].includes(x.status));
+    assert.equal(write,0);
+    estructura=false;await assert.rejects(svc.guardarEnvio(b,uid,auth),e=>e.status===503);estructura=true;
+    cambio=true;await assert.rejects(svc.guardarEnvio(b,uid,auth),e=>e.status===409);cambio=false;
+    const [r1,r2]=await Promise.all([svc.guardarEnvio(b,uid,auth),svc.guardarEnvio(b,uid,auth)]);assert.equal(r1.envio._id,r2.envio._id);assert.equal(write,1);
+    assert.equal(r1.envio.analisis.niveles[0].metricas.sigma,nivel.metricas.sigma);
+    await assert.rejects(svc.guardarEnvio({...b,ronda:'r-01',resultadoEnviado:'106'},uid,auth),x=>x.status===409);
+    const id=r1.envio._id,report={contexto:ctx,anteriorId:null,codigoInforme:'INFORME-01',fechaRecepcion:'2026-12-28',documento:'INFORME FICTICIO',unidad:'mg/dL',resultadoLaboratorio:'105.0',valorAsignado:'100.0',desviacionProveedor:'2.5',zProveedor:'2.0',pivProveedor:'32',clasificacionProveedor:'DICTAMEN FICTICIO TRANSCRITO',criterioProveedor:'Criterio ficticio',observaciones:null,motivoCorreccion:null,confirmar:true};
+    for(const x of [{confirmar:false},{unidad:'mmol/L'},{fechaRecepcion:'2026-11-30'},{desviacionProveedor:'0'},{anteriorId:'a'.repeat(24)},{contexto:{...ctx,analitoId:'a'.repeat(24)}},{sigma:5}])await assert.rejects(svc.guardarInforme(id,{...report,...x},uid),e=>[400,404,409].includes(e.status));
+    assert.equal(write,1);
+    const i1=await svc.guardarInforme(id,report,uid);assert.equal(i1.informe.datos.pivProveedor.original,'32');assert.equal(i1.informe.datos.clasificacionProveedor,report.clasificacionProveedor);
+    assert.equal(i1.informe.comparacion.diferenciaPorcentual,5);assert.equal(i1.informe.comparacion.zCalculado,2);
+    assert.equal(i1.informe.comparacion.temporal,'mismo_dia_sin_hora_documental');
+    const dup=await svc.guardarInforme(id,report,uid);assert.equal(dup.reutilizado,true);assert.equal(write,2);
+    await assert.rejects(svc.guardarInforme(id,{...report,clasificacionProveedor:'OTRA'},uid),e=>e.status===409);
+    const b2={...report,anteriorId:i1.informe._id,resultadoLaboratorio:'106',valorAsignado:'102',pivProveedor:null,motivoCorreccion:'Corrección ficticia'};
+    const v2=await svc.guardarInforme(id,b2,uid);assert.equal(v2.informe.version,2);assert.equal(v2.informe.datos.pivProveedor,null);assert.equal(v2.informe.comparacion.coincideResultadoInforme,false);
+    await assert.rejects(svc.guardarInforme(id,{...b2,motivoCorreccion:null},uid),e=>e.status===400);
+    const h=await svc.listar(ctx),detalle=await svc.detalle(id,ctx);assert.equal(h.total,1);assert.equal(h.registros[0].informe.version,2);assert.equal(detalle.informes.length,2);assert.equal(detalle.informes[0].datos.valorAsignado.valor,100);
+    assert.equal(archivado.contenidoJSON,original);assert.equal(detalle.envio.analisis.eta.porcentaje,10);assert.equal(detalle.envio.datos.resultadoEnviado.original,'105.0');
+    await assert.rejects(svc.detalle(id,{...ctx,analitoId:'a'.repeat(24)}),e=>e.status===404);
+    assert.throws(()=>U.verificar({...docs[1],contenidoJSON:docs[1].contenidoJSON.replace('105.0','900.0')}));
+    assert.throws(()=>U.verificarInforme(docs[2],docs[0],null),/Versión/);
+    const otro=await svc.guardarEnvio({...b,muestra:'M-02',analisisId:null,resultadoEnviado:'0'},uid,auth);assert.equal(otro.envio.analisis,null);
+    const fal=await svc.guardarInforme(otro.envio._id,{...report,resultadoLaboratorio:null,valorAsignado:null,desviacionProveedor:null,zProveedor:null,pivProveedor:null},uid);
+    assert.equal(fal.informe.comparacion.diferencia,null);assert.equal(fal.informe.comparacion.zCalculado,null);assert.equal(fal.informe.comparacion.temporal,'sin_analisis_vinculado');
+    archivado={_id:aid,...P.documento({...contenido,referenciaEvaluacion:'Análisis con nombre',declaracionPreInforme:false},uid,new Date('2026-12-01T16:00:00Z'))};
+    const nombrado=await svc.guardarEnvio({...b,muestra:'M-03'},uid,auth);assert.equal(nombrado.envio.analisis.declaracionPreInforme,false);
+    const informeNombrado=await svc.guardarInforme(nombrado.envio._id,report,uid);
+    assert.equal(informeNombrado.informe.comparacion.temporal,'sin_declaracion_pre_informe');
+    assert.equal(informeNombrado.informe.comparacion.noDictamen,true);
+    assert.equal((await svc.detalle(id,ctx)).envio.analisis.declaracionPreInforme,true);
+    console.log('CORRECTO: un guardado confirmado no se clasifica como declaración previa a PACAL; historial anterior intacto.');
+    const root=path.join(__dirname,'..'),server=fs.readFileSync(path.join(root,'serverCCE_V2.js'),'utf8'),rutas=fs.readFileSync(path.join(root,'routes/registrosPACALCCE_V2.routes.js'),'utf8'),web=fs.readFileSync(path.join(root,'web/interfazCCE_V2.js'),'utf8');
+    assert.ok(server.indexOf('app.use(autenticarCCE_V2)')<server.indexOf("app.use('/api/cce/v2/pacal'")&&server.includes("app.use('/api/cce/v2/pacal'"));
+    assert.ok(rutas.includes("req.usuarioFirebase.uid")&&rutas.includes("req.get('Authorization')")&&!/r\.(?:patch|delete|put)\(/.test(rutas));
+    assert.ok(web.includes("'pacalRedisenio.js':'publicCCE_V2/pacalRedisenio.js'"));
+    console.log('CORRECTO: rutas bajo middleware existente, recurso enumerado y sin rutas de edición o eliminación de envíos.');
+    console.log('CORRECTO: identidad, autorización, envío separado, análisis archivado, idempotencia y números originales.');
+    console.log('CORRECTO: informe manual, unidades, faltantes sin imputar, contraste local sin dictamen, fechas, corrección versionada, integridad y vínculo exacto.');
+    console.log('PRUEBA REGISTROS PACAL CCE V2 04 APROBADA. Simulación sin red ni bases de datos.');
+})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control externo de la calidad | Abarca Lab</title>
+<link rel="stylesheet" href="estilos.css">
+<script defer src="firebase-web.bundle.js"></script>
+<script defer src="api.js"></script>
+<link rel="stylesheet" href="redisenio.css">
+<script defer src="indicadoresPreventivos.js"></script>
+<script defer src="etaRedisenio.js"></script>
+<script defer src="opspecsCartas.js"></script>
+<script defer src="historialDetalle.js"></script>
+<script defer src="archivarPreventivo.js"></script>
+<script defer src="pacalRedisenio.js"></script>
+<script defer src="redisenio.js"></script>
+<script defer src="autenticacion.js"></script>
+</head>
+<body>
+<main class="contenedor">
+<section id="login" class="acceso" aria-labelledby="titulo-login">
+  <div class="panel login-panel">
+    <img class="logo-acceso" src="logo-abarca.webp" alt="Laboratorios Abarca" width="1280" height="659">
+    <h1 id="titulo-login">Control Interno y Externo de la Calidad</h1>
+    <form id="login-form" method="post" action="/cce-v2/">
+      <label for="correo">Correo electrónico</label>
+      <input id="correo" type="email" name="correo" autocomplete="username" required>
+      <label for="clave">Contraseña</label>
+      <div class="clave-campo"><input id="clave" type="password" name="clave" autocomplete="current-password" required><button id="mostrar-clave" type="button" class="secundario" aria-pressed="false">Mostrar</button></div>
+      <button id="entrar" type="submit" class="primario" disabled>Iniciar sesión</button>
+    </form>
+    <p class="acceso-aviso">Acceso exclusivo para personal autorizado · CCE de pruebas</p>
+    <p id="login-mensaje" class="mensaje" role="status">Comprobando sesión…</p>
+  </div>
+</section>
+<section id="contenido" hidden>
+  <header class="cabecera"><div class="marca"><span class="logotipo" aria-hidden="true"><svg aria-hidden="true" viewBox="0 0 36 44"><path d="M13 12h10m-8 0v12L5 38q-1 3 3 3h20q4 0 3-3L21 24V12" fill="#e3f5ff" stroke="#07538a" stroke-width="2" stroke-linejoin="round"/><path d="M11 30h14l6 9H5z" fill="#1599e5"/><circle cx="18" cy="34" r="2" fill="white"/><circle cx="21" cy="6" r="3" fill="#1aa9ed"/><circle cx="29" cy="2" r="2" fill="#1aa9ed"/></svg></span><h1>Control Interno y Externo de la Calidad</h1></div><div class="cuenta"><span class="etiqueta pruebas">Entorno de pruebas</span><button type="button" id="salir" class="secundario compacto" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5m5 5H3m9-9h8v18h-8"/></svg> Cerrar sesión</button></div></header>
+  <nav class="modulos-calidad red-modulos" aria-label="Módulos de calidad">
+    <a href="http://127.0.0.1:3000/" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="2" width="6" height="5" rx="1"/><path d="M9 12h6m-6 4h6"/></svg><span class="nombre-modulo">Control interno (CCI) <span class="detalle-modulo">Abre el servicio local de pruebas</span></span></a>
+    <a href="/cce-v2/redisenio.html" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h6m-5 0v14a2 2 0 0 0 4 0V3m3 0h6m-5 0v14a2 2 0 0 0 4 0V3"/></svg><span class="nombre-modulo">Control externo (CCE) <span class="detalle-modulo">Módulo actual</span></span></a>
+  </nav>
+  <nav class="red-tabs" aria-label="Control externo">
+    <button type="button" data-tab="metodo" aria-current="page">Análisis del método</button>
+    <button type="button" data-tab="datos">Datos</button>
+    <button type="button" data-tab="pacal">Evaluación externa PACAL</button>
+    <button type="button" data-tab="historial">Historial</button>
+  </nav>
+  <section class="red-contexto panel">
+    <div class="red-head"><h2 id="red-titulo">Análisis individual del método</h2><span id="red-estado" class="conexion" role="status">CCI no consultado</span><button type="button" id="red-recargar" class="secundario compacto">Actualizar catálogos</button></div>
+    <div class="red-filtros">
+      <label>Laboratorio<select id="red-lab"></select></label>
+      <label>Departamento<select id="red-dep"></select></label>
+      <label>Equipo<select id="red-equipo"></select></label>
+      <label>Analito<select id="red-analito"></select></label>
+    </div>
+    <p id="red-identidad" class="muted red-identidad"></p>
+  </section>
+  <p id="red-mensaje" class="mensaje" role="status"></p>
+  <section id="red-metodo" class="red-seccion">
+    <article class="panel red-eta-panel">
+      <h3>ETa del método</h3>
+      <div id="red-eta-resumen"></div>
+      <p class="muted red-nota">Especificación vigente al consultar; no se presume vigente en fechas históricas.</p>
+    </article>
+    <div class="panel red-periodo">
+      <h3>Evidencia del control interno</h3>
+      <div class="red-filtros red-fechas">
+        <label>Desde<input id="red-desde" type="date"></label>
+        <label>Hasta<input id="red-hasta" type="date"></label>
+        <label>Fecha de corte / procesamiento previsto<input id="red-corte" type="date"></label>
+      </div>
+      <div class="red-confirmaciones">
+        <label title="Confirma que la escala de razón es apropiada para cálculos relativos."><input type="checkbox" id="red-escala"> Confirmar escala para cálculos relativos</label>
+        <label title="Confirma que las condiciones analíticas del periodo son comparables."><input type="checkbox" id="red-comparable"> Confirmar condiciones analíticas del periodo</label>
+      </div>
+      <label class="red-campo">Justificación técnica de la selección<input id="red-justificacion" maxlength="500" placeholder="Indica por qué el periodo es representativo; sin datos personales."></label>
+      <div class="red-head red-acciones"><span class="muted">Criterio exploratorio: mínimo 20 mediciones válidas y 10 jornadas.</span><button type="button" id="red-consultar" class="primario" disabled>Consultar CCI</button></div>
+    </div>
+    <div class="panel red-niveles-panel">
+      <div class="red-head"><h3>Desempeño por nivel</h3><span class="etiqueta pruebas" id="red-eta-distintivo">ETa pendiente</span></div>
+      <div id="red-niveles" class="red-niveles"></div>
+    </div>
+    <div class="red-graficas">
+      <article class="panel"><h3>Cartas OPSpecs</h3><div id="red-plano"></div></article>
+      <article class="panel"><h3>Sigma métrico y error sistemático crítico</h3><div id="red-barras"></div><p class="muted red-nota">ΔEScrit = Sigma − 1,65 (en DE). Resultados exploratorios.</p></article>
+    </div>
+    <article class="panel red-archivo-guardar">
+      <h3>Guardar análisis del método</h3>
+      <div class="red-archivo-form">
+        <label class="red-campo">Nombre del guardado<input id="red-analisis-nombre" maxlength="120" required placeholder="Ej. Análisis de glucosa · diciembre"></label>
+        <label class="red-confirmar"><input type="checkbox" id="red-analisis-confirmar"> Confirmar guardado.</label>
+        <button type="button" class="primario" id="red-analisis-guardar" disabled>Guardar análisis</button>
+      </div>
+      <p id="red-analisis-estado" class="mensaje" role="status">Consulta CCI y documenta una referencia independiente para al menos un nivel.</p>
+      <p id="red-analisis-listo" class="muted red-nota" hidden>Análisis listo para ser guardado</p>
+    </article>
+  </section>
+  <section id="red-datos" class="red-seccion" hidden>
+    <article class="panel red-eta-panel">
+      <div class="red-head"><h3>Especificaciones de error total permitido (ETa)</h3><button type="button" class="secundario compacto" id="red-eta-recargar">Actualizar ETa</button></div>
+      <div id="red-eta-tabla"></div>
+    </article>
+    <article class="panel red-eta-panel" id="red-eta-editor">
+      <div class="red-head"><h3>Configuración ETa</h3></div>
+      <div id="red-eta-contenido"></div>
+    </article>
+    <article class="panel"><div class="red-head"><h3>Desempeño por analito</h3><span class="etiqueta">Consultas de esta sesión</span></div>
+      <p class="muted">Selecciona un analito en la tabla para recuperar su evidencia CCI. No se reutilizan resultados de otras configuraciones.</p>
+      <div id="red-tabla-datos"></div>
+    </article>
+  </section>
+  <section id="red-pacal" class="red-seccion" hidden>
+    <div id="red-pacal-nuevo" class="pacal-montaje"></div>
+  </section>
+  <section id="red-historial" class="red-seccion" hidden>
+    <nav class="hist-accesos" aria-label="Secciones del historial"><a href="#red-analisis-historial">Análisis y gráficas</a><a href="#red-pacal-historial">Comparativa PACAL</a><a href="#red-eta-historial">Versiones ETa</a></nav>
+    <article class="panel"><div class="red-head"><h3>Historial completo del análisis del método</h3><button type="button" id="red-analisis-recargar" class="secundario compacto">Consultar análisis</button></div><p class="muted">Selecciona el analito para recuperar el análisis más reciente. Elige otro registro para ver sus datos y gráficas originales.</p><div id="red-analisis-historial"></div></article>
+    <article class="panel"><h3>Historial de versiones ETa</h3><div id="red-eta-historial"></div></article>
+    <div id="red-pacal-historial" class="pacal-montaje"></div>
+  </section>
+  <p class="pie">Control externo de la calidad (CCE) · Entorno de pruebas</p>
+</section>
+</main>
+<noscript>Activa JavaScript para utilizar el control externo.</noscript>
+</body>
+</html>

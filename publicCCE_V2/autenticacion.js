@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id),sdk=window.ControlCalidadFirebase,api=wi
 let auth=null,epoca=0,control=null,saliendo=false,cargando=false,bloqueo='';
 function ocupado(v){cargando=v;$('entrar').disabled=v||!auth;$('login-form').setAttribute('aria-busy',String(v));$('entrar').textContent=v?'Verificando…':'Iniciar sesión';}
 function mensaje(t,error=false){$('login-mensaje').textContent=t;$('login-mensaje').classList.toggle('error',error);}
-function bloquear(t,error=false){api.cerrar();window.CCEApp.bloquear();$('contenido').hidden=true;$('salir').hidden=true;$('usuario').hidden=true;$('usuario').textContent='';$('login').hidden=false;mensaje(t,error);}
+function bloquear(t,error=false){api.cerrar();window.CCEApp.bloquear();$('contenido').hidden=true;$('salir').hidden=true;const etiqueta=$('usuario');if(etiqueta){etiqueta.hidden=true;etiqueta.textContent='';}$('login').hidden=false;mensaje(t,error);}
 function cancelar(){epoca++;control?.abort();control=null;}
 function mostrar(v){$('clave').type=v?'text':'password';$('mostrar-clave').textContent=v?'Ocultar':'Mostrar';$('mostrar-clave').setAttribute('aria-pressed',String(v));}
 async function salir(t='Sesión cerrada.'){
@@ -32,7 +32,7 @@ async function observar(usuario){
         await api.comprobar(usuario,control.signal);
         if(epoca!==actual||auth.currentUser!==usuario||saliendo)return;
         api.abrir(usuario,()=>void salir('Sesión vencida. Vuelve a iniciar sesión.'));
-        $('usuario').textContent=usuario.displayName||usuario.email||'Usuario autorizado';$('usuario').hidden=false;
+        const etiqueta=$('usuario');if(etiqueta){etiqueta.textContent=usuario.displayName||usuario.email||'Usuario autorizado';etiqueta.hidden=false;}
         $('login').hidden=true;$('contenido').hidden=false;$('salir').hidden=false;ocupado(false);
         window.CCEApp.iniciar();
     }catch(e){

@@ -1,0 +1,161 @@
+/* Nuevas vistas CCE: solo este documento importa estas reglas. */
+.red-modulos{margin-bottom:0;border:1px solid var(--line);border-radius:10px 10px 0 0;overflow:hidden;gap:0;background:white}
+.red-modulos a{border:0!important;border-radius:0!important;border-bottom:3px solid transparent!important;padding:12px!important}
+.red-modulos a[aria-current=page]{color:var(--blue)!important;background:white!important;border-bottom-color:var(--blue)!important}
+.red-modulos a[aria-current=page] span{color:var(--muted)!important}
+.red-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:white;border:1px solid var(--line);border-top:0;margin-bottom:16px;border-radius:0 0 10px 10px;overflow:hidden}
+.red-tabs button{border-radius:0;border:0;border-right:1px solid var(--line);border-bottom:3px solid transparent;font-size:14px;padding:11px 8px}
+.red-tabs button[aria-current=page]{background:var(--light);border-bottom-color:var(--blue);color:var(--blue)}
+.red-tabs button:last-child{border-right:0}
+.red-contexto,.red-seccion .panel{padding:17px 20px}
+.red-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+.red-head h2,.red-head h3{margin:0}
+.red-head h2{flex:1 1 280px}
+.red-seccion{display:grid;gap:12px}
+.red-seccion h3{font-size:17px;margin:0 0 8px}
+.red-filtros{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px}
+.red-filtros label,.red-campo{display:grid;gap:5px;font-size:13px;font-weight:650}
+.red-fechas{grid-template-columns:1fr 1fr 1.5fr}
+.red-identidad{font-size:13px;margin-bottom:0}
+.red-confirmaciones{display:flex;gap:14px;flex-wrap:wrap;margin:12px 0;font-size:13px}
+.red-confirmaciones label,.red-confirmar{display:flex;gap:8px;align-items:flex-start}
+.red-confirmaciones input,.red-confirmar input{width:18px;height:18px;min-height:18px;flex-shrink:0;margin:1px 0;accent-color:var(--blue)}
+.red-acciones{margin-top:12px}
+.red-acciones .muted,.red-nota{font-size:12px}
+#red-mensaje{margin:9px 0;min-height:0}
+#red-mensaje:empty{display:none}
+.red-niveles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px;margin-top:12px}
+.red-nivel{border:1px solid var(--line);border-radius:8px;min-width:0;overflow:hidden;background:white}
+.red-nivel-cab{background:var(--navy);color:white;padding:8px 12px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.red-nivel-contenido{padding:12px;display:grid;gap:9px}
+.red-medidas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.red-medida{background:#f5f8fb;padding:8px 10px;min-width:0}
+.red-medida span{display:block;font-size:11px;color:var(--muted)}
+.red-medida strong{font-size:17px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.red-confirmar{font-size:12px;color:var(--muted)}
+.red-metricas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.red-metricas .red-medida{background:#eaf3fa;border-radius:6px}
+.red-motivos{font-size:12px;color:#805208;margin:0;overflow-wrap:anywhere}
+.red-nivel .red-campo input{min-height:40px}
+.red-graficas{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.red-graficas .panel{min-width:0}
+.red-graficas svg{width:100%;max-height:325px;display:block}
+.red-vacio{padding:24px 8px;color:var(--muted);background:#f7fafc;border:1px dashed var(--line);border-radius:7px;text-align:center;font-size:14px}
+.red-seccion table{min-width:680px}
+.red-seccion table th,.red-seccion table td{text-align:center;padding:9px 10px}
+.red-seccion table td:first-child{font-weight:600}
+.red-seccion table button{font-size:12px;min-height:33px;padding:5px 9px}
+.red-enlace{color:var(--blue);font-weight:650;font-size:13px}
+.red-comparacion{border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:12px 0}
+.red-comparacion h4{margin:0;padding:10px 14px;background:var(--navy);color:white}
+.red-comparacion-grid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line)}
+.red-comparacion-grid>div{background:white;padding:14px;min-width:0}
+.red-comparacion-grid h5{font-size:14px;margin:0 0 8px}
+.red-comparacion-grid dl{margin:0}
+.red-comparacion-grid dl>div{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
+.red-comparacion-grid dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere;min-width:0}
+.red-comparacion-grid dt{color:var(--muted)}
+@media(max-width:850px){.red-filtros{grid-template-columns:repeat(2,minmax(0,1fr))}.red-fechas{grid-template-columns:repeat(3,minmax(0,1fr))}.red-tabs button{font-size:12px}.red-graficas{grid-template-columns:1fr}}
+@media(max-width:540px){.red-contexto,.red-seccion .panel{padding:13px}.red-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.red-filtros,.red-fechas{grid-template-columns:1fr}.red-comparacion-grid{grid-template-columns:1fr}.red-acciones button{width:100%}}
+.red-seccion table.red-metricas-tabla{min-width:0;font-size:12px}
+.red-seccion table.red-metricas-tabla th,.red-seccion table.red-metricas-tabla td{padding:8px 5px;white-space:normal}
+.red-modulos a{text-align:center;background:white!important}
+
+/* Continuidad de la identidad visual CCE 6.1A/6.2 local. */
+#contenido .red-tabs{margin:0 18px 16px}
+#contenido .red-contexto,#contenido .red-seccion,#contenido #red-mensaje{margin-left:18px;margin-right:18px}
+#contenido .red-seccion{margin-bottom:14px}
+@media(max-width:700px){#contenido .red-tabs,#contenido .red-contexto,#contenido .red-seccion,#contenido #red-mensaje{margin-left:12px;margin-right:12px}}
+.red-eta-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end;margin-top:8px}
+.red-eta-form button{align-self:end;justify-self:start}
+.red-eta-resumen{border:1px solid var(--line);border-radius:8px;padding:12px;background:#f5f8fb;margin:10px 0;display:grid;gap:8px}
+.red-eta-resumen button{justify-self:start}
+.red-eta-panel .mensaje{margin:6px 0;min-height:0}
+@media(max-width:750px){.red-eta-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:530px){.red-eta-form{grid-template-columns:1fr}}
+/* ETa por procedimiento, integrado en Datos. */
+.red-eta-lectura{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;background:#f1f6fb;border:1px solid var(--line);border-radius:6px;padding:10px 14px}
+.red-eta-lectura strong{font-size:24px;color:var(--navy);font-variant-numeric:tabular-nums}
+.red-eta-lectura span{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.red-eta-botones{display:flex;gap:8px;flex-wrap:wrap}
+.red-eta-panel h4,#red-eta-historial h4{margin:10px 0;color:var(--navy);font-size:14px}
+.red-eta-confirmacion{grid-column:1/-1;padding:10px;border:1px solid var(--line);border-radius:6px;background:#f5f8fb}
+#red-eta-tabla{margin-top:12px}
+#red-eta-tabla table td{white-space:normal}
+.red-archivo-guardar .red-archivo-form{display:grid;grid-template-columns:1fr 1fr auto;gap:14px;align-items:center}
+.red-archivo-guardar .mensaje{margin:10px 0 5px;min-height:0}
+.red-archivo-card{border:1px solid var(--line);border-radius:8px;background:#fff;padding:12px;margin:10px 0}
+.red-archivo-card h4{margin:0;font-size:14px;color:var(--navy)}
+.red-archivo-card .tabla-scroll{margin:10px 0}
+.red-archivo-evidencia{padding:10px;background:#f5f8fb;border:1px solid var(--line);border-radius:6px;margin-top:8px}
+.red-archivo-evidencia h5{margin:0 0 5px}
+@media(max-width:750px){.red-archivo-guardar .red-archivo-form{grid-template-columns:1fr}}
+
+/* PACAL: envío, informe y contraste documental. */
+.pacal-montaje{display:grid;gap:12px}
+.pacal-montaje>div:empty,.pacal-montaje .mensaje:empty,.pacal-analisis-previo:empty{display:none}
+.pacal-panel{min-width:0}
+.pacal-panel>.tabla-scroll,.pacal-panel>div>.tabla-scroll{margin:12px 0}
+.pacal-form{display:grid;gap:12px;margin-top:12px}
+.pacal-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.pacal-form>.primario,.pacal-form>.secundario{justify-self:start}
+.pacal-form .red-confirmar{padding:10px;border:1px solid var(--line);background:#f5f8fb;border-radius:6px}
+.pacal-panel .red-comparacion>div:last-child:not(.red-comparacion-grid){padding:12px;background:#fff}
+.pacal-panel .red-comparacion-grid h5:not(:first-child){margin-top:12px}
+.pacal-panel h4{margin:12px 0 6px}
+.pacal-panel .red-eta-botones{margin-top:8px;align-items:center}
+@media(max-width:850px){.pacal-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:540px){.pacal-grid{grid-template-columns:1fr}}
+
+/* Historial completo: identidad archivada y evidencia sin modificar. */
+.hist-completo{display:grid;gap:14px;min-width:0;padding:12px 0}
+.hist-lectura{border-left:4px solid var(--blue);background:#eaf3fa;border-radius:5px;padding:10px 12px;color:var(--navy);font-size:13px;margin:0}
+.hist-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.hist-caja,.hist-nivel{border:1px solid var(--line);border-radius:8px;min-width:0;overflow:hidden;background:#fff}
+.hist-caja{padding:12px}
+.hist-completo .hist-subtitulo{font-size:15px;color:var(--navy);margin:0 0 10px}
+.hist-completo .hist-datos{margin:0;display:grid;gap:0}
+.hist-datos>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:10px;padding:6px 0;border-bottom:1px solid var(--line);align-items:start;font-size:12px}
+.hist-datos dt{color:var(--muted)}
+.hist-datos dd{margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere}
+.hist-eta{font-size:24px;color:var(--navy);font-weight:750;background:#f1f6fb;padding:8px;border-radius:6px}
+.hist-graficas .tabla-scroll table{min-width:0;font-size:11px}
+.hist-graficas .tabla-scroll table td,.hist-graficas .tabla-scroll table th{padding:7px 5px}
+.hist-graficas svg,.hist-nivel svg{width:100%;max-height:340px;display:block}
+.hist-graficas h5{margin:12px 0 3px;color:var(--navy)}
+.hist-indicadores{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:6px;margin-bottom:12px}
+.hist-indicadores>.red-medida{border:1px solid var(--line);border-radius:6px}
+.hist-nivel-body{padding:12px;display:grid;gap:9px;min-width:0}
+.hist-nivel-body>.tabla-scroll{margin:0;max-height:450px;overflow:auto}
+.hist-nivel-body .tabla-scroll th{position:sticky;top:0;background:var(--navy);z-index:1}
+.hist-grupo{border:1px solid var(--line);border-radius:6px;padding:10px;min-width:0}
+.hist-grupo h5{margin:0 0 8px}
+.hist-detalles{border:1px solid var(--line);border-radius:6px;padding:10px;background:#f8fafc;min-width:0}
+.hist-detalles summary{font-weight:650;color:var(--blue);cursor:pointer;overflow-wrap:anywhere}
+.hist-detalles[open]>summary{margin-bottom:10px}
+.hist-lista-analisis .red-head button[aria-pressed=true]{color:var(--navy);background:#eaf3fa;opacity:1}
+.hist-seleccion-detalle{min-width:0}
+.hist-vinculado{margin-top:12px}
+@media(max-width:950px){.hist-meta{grid-template-columns:1fr 1fr}}
+@media(max-width:620px){.hist-meta{grid-template-columns:1fr}.hist-datos>div{grid-template-columns:1fr;gap:3px}.hist-datos dd{text-align:left}}
+.hist-accesos{display:flex;flex-wrap:wrap;gap:6px;border:1px solid var(--line);border-radius:8px;background:white;padding:7px}
+.hist-accesos a{flex:1 1 auto;text-align:center;color:var(--blue);font-size:13px;font-weight:650;padding:9px;border-radius:5px;text-decoration:none}
+.hist-accesos a:hover,.hist-accesos a:focus-visible{background:#eaf3fa;text-decoration:underline}
+
+/* Cartas OPSpecs documentales; conserva la relación de aspecto y la escala de origen. */
+.red-graficas{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}
+.opspecs-view{display:grid;gap:9px;min-width:0}
+.opspecs-cab{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
+.opspecs-selector{flex:1 1 240px;min-width:0;display:grid;gap:5px;font-size:13px;font-weight:600;color:var(--navy)}
+.opspecs-selector select{width:100%}
+.opspecs-lienzo{overflow:auto;min-width:0;border:1px solid var(--line);border-radius:6px;background:white}
+.opspecs-lienzo>svg{display:block;width:100%;min-width:590px;height:auto;max-height:none}
+.opspecs-ampliada .opspecs-lienzo>svg{min-width:1100px}
+.opspecs-niveles{display:flex;flex-wrap:wrap;gap:6px}
+.opspecs-nivel-dato{display:flex;align-items:center;gap:5px;border-radius:5px;background:#f1f6fb;border:1px solid var(--line);padding:6px 8px;color:var(--navy);font-size:12px}
+.opspecs-nivel-dato>svg{width:16px;height:16px;flex:0 0 16px}
+.opspecs-estado{font-size:12px;color:#8a5b06;margin:0}
+.opspecs-estado:empty,.opspecs-niveles:empty{display:none}
+.opspecs-view .red-nota{margin:0;line-height:1.5}
+@media(max-width:1050px){.red-graficas{grid-template-columns:1fr}}
+.red-graficas:has(.opspecs-ampliada){grid-template-columns:1fr}
